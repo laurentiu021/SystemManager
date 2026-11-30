@@ -23,7 +23,7 @@
     <PackageVersion Include="OpenTK.GLWpfControl" Version="3.3.0" />
     <PackageVersion Include="SkiaSharp.Views.WPF" Version="3.119.0" />
     <PackageVersion Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <PackageVersion Include="NvAPIWrapper.Net" Version="0.8.1.101" />
     <PackageVersion Include="WPF-UI" Version="4.3.0" />
     <PackageVersion Include="Serilog" Version="4.4.0" />

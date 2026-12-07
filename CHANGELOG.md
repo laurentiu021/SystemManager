@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.5] - 2026-12-07
+
+**A screen reader now says how many tabs the sidebar search found, or that it found none.**
+
+### Fixed
+- Typing in "Search all tabs" updates a line under the box: "3 tabs", "1 tab", or "No tabs match". Focus stays in the
+  box, so that line is never focused, and it was a plain caption. Narrator and other screen readers read the typed
+  letters and never said whether anything matched. The line is now announced as it changes, like the status lines
+  of every tab (#3515). It had been silent since the search was added.
+
 ## [1.137.4] - 2026-12-07
 
 **Bandwidth Monitor's history keeps the hour the clock repeats when summer time ends as two separate hours.**

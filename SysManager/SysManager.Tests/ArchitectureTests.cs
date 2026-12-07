@@ -14278,6 +14278,25 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// The sidebar search's result line, "3 tabs" or "No tabs match …", is announced as it changes (#3515).
+    /// </summary>
+    /// <remarks>
+    /// Focus stays in the search box while the user types, so the line under it is never focused. It took the plain
+    /// <c>Caption</c> style, and a screen reader read out the typed characters but never said whether anything matched.
+    /// </remarks>
+    [Fact]
+    public void TheSidebarSearchResultLine_IsALiveRegion()
+    {
+        var root = System.Xml.Linq.XDocument.Load(Path.Combine(TestPaths.AppProject(), "MainWindow.xaml")).Root!;
+
+        var line = Assert.Single(root.Descendants(), e => e.Name.LocalName == "TextBlock"
+            && BoundProperty(Attr(e, "Text")) == "NavResultSummary");
+
+        Assert.True(IsAnnounced(line, ["{StaticResource StatusLine}", "{StaticResource SubtleStatusLine}"]),
+            "the sidebar search's result line is not a live region, so a screen reader never says what matched.");
+    }
+
+    /// <summary>
     /// Every line marked as a live region is announced when its text changes, and only lines are marked.
     /// </summary>
     /// <remarks>

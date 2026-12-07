@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.136.218] - 2026-12-07
+
+**Services now says what it is waiting for while a service starts or stops, and a refresh meanwhile no longer
+leaves the wrong state on screen.**
+
+### Fixed
+- Starting or stopping a service can wait up to 30 seconds, and the Services tab showed nothing while it did: no
+  progress bar, and the status line kept saying what it said before (#3310). Refresh (F5) stayed available, and a
+  refresh in that time replaced every row, so when the service had started the tab wrote that on a row no longer
+  listed: the grid still showed it stopped while the status line said it had started. Start, Stop, Disable and
+  Enable now show the progress bar and say what they are doing ("Starting Print Spooler…"), Refresh waits for them,
+  and the result goes to the row the list shows when the change ends.
+
 ## [1.136.217] - 2026-12-07
 
 **In Startup Manager and Right-Click Menu, Refresh and the other buttons wait while an on/off switch is still

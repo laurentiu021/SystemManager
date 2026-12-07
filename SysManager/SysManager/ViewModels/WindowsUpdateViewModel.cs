@@ -180,6 +180,14 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
     [ObservableProperty] private bool _allSelected;
     private bool _suppressAllSelected;
 
+    // The rows whose tick the header follows, so their handlers can be taken off when the list is replaced. The header
+    // was written only when clicked and at the end of a list, so unticking a row left it ticked (#3361).
+    private readonly List<UpdateEntry> _watchedRows = [];
+
+    // Set while Select all, Deselect all or a header click applies one value to every row, so each row's change does
+    // not set the header part way through.
+    private bool _applyingToRows;
+
     // Update deferral policy (registry-backed, reversible).
     [ObservableProperty] private string _policySummary = "";
     [ObservableProperty] private int _deferDays = 30;
@@ -224,6 +232,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
         // long-running commands' CanExecute (disabling them while one runs prevents
         // a second command disposing the shared CTS the first is still awaiting).
         PropertyChanged += OnVmPropertyChanged;
+        Updates.CollectionChanged += (_, _) => WatchTheRows();
         _isElevatedProbe = isElevated ?? throw new ArgumentNullException(nameof(isElevated));
         IsElevated = _isElevatedProbe();
         // PSWindowsUpdate is only needed for the History view, so we don't
@@ -575,7 +584,6 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
             Updates.ReplaceWith(fresh);
 
             UpdateCount = Updates.Count;
-            HeaderFollowsTheRows();
             TableSummary = UpdateCount > 0
                 ? $"{UpdateCount} updates found."
                 : "No updates available.";
@@ -800,8 +808,8 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Unticks each row of <paramref name="selected"/> the install put in, which keeps saying so, and has the header
-    /// checkbox follow.
+    /// Unticks each row of <paramref name="selected"/> the install put in, which keeps saying so. The header follows,
+    /// as it follows every row's tick.
     /// </summary>
     /// <remarks>
     /// Left ticked, Install selected again, the retry after an update failed, counted them in its question and sent
@@ -812,7 +820,24 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
     {
         foreach (var u in selected.Where(s => s.Status.StartsWith("Installed", StringComparison.Ordinal)))
             u.IsSelected = false;
+    }
+
+    /// <summary>Follows the tick of each row the grid now holds, and no longer those it dropped.</summary>
+    private void WatchTheRows()
+    {
+        foreach (var row in _watchedRows) row.PropertyChanged -= OnRowChanged;
+        _watchedRows.Clear();
+        foreach (var row in Updates)
+        {
+            row.PropertyChanged += OnRowChanged;
+            _watchedRows.Add(row);
+        }
         HeaderFollowsTheRows();
+    }
+
+    private void OnRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(UpdateEntry.IsSelected) && !_applyingToRows) HeaderFollowsTheRows();
     }
 
     /// <summary>
@@ -898,7 +923,15 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
     /// </summary>
     private void SetAllSelected(bool value)
     {
-        foreach (var u in Updates) u.IsSelected = value;
+        _applyingToRows = true;
+        try
+        {
+            foreach (var u in Updates) u.IsSelected = value;
+        }
+        finally
+        {
+            _applyingToRows = false;
+        }
         if (AllSelected != value)
         {
             _suppressAllSelected = true;
@@ -943,6 +976,8 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
                 Date = ParseDate(el.TryGetProperty("Date", out var dt) ? dt : default),
                 IsHidden = el.TryGetProperty("IsHidden", out var ih) && ih.ValueKind == JsonValueKind.True,
                 Category = el.TryGetProperty("Category", out var cat) ? cat.GetString() ?? "" : "",
+                // Nothing can act on a past update, and each was shown ticked under an unticked header (#3361).
+                IsSelected = false,
             }))
             {
                 Updates.Add(entry);

@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.136.216] - 2026-12-07
+
+**Windows Update's select-all box now follows the ticks on the rows, and the update history no longer shows every
+past update ticked.**
+
+### Fixed
+- The select-all box at the top of Windows Update's tick column changed only when clicked and once at the end of
+  a list (#3361). Unticking an update left it ticked, and clicking it then unticked every update instead of ticking
+  the one left out. It now follows the rows: ticked when every update is, empty otherwise.
+- In the update history, every past update was shown ticked under an empty select-all box, though nothing can be
+  done to a past update there. History rows are now listed unticked.
+
 ## [1.136.215] - 2026-11-27
 
 **Windows Update's History no longer depends on the PC's calendar for the year it shows.**

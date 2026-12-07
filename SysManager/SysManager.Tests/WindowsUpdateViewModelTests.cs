@@ -1101,6 +1101,53 @@ public sealed class WindowsUpdateViewModelTests : IDisposable
         Assert.All(vm.Updates, u => Assert.False(u.IsSelected));
     }
 
+    // ---------- the select-all header follows the rows (#3361) ----------
+    // It was written only when clicked and once at the end of a list, so unticking a row left it ticked, and clicking
+    // it then unticked every row instead of ticking the one left out.
+
+    [Fact]
+    public async Task UntickingOneRow_ClearsTheHeader_AndTickingItBackSetsIt()
+    {
+        var vm = VmOverScans(["a", "b"]);
+        await vm.ListUpdatesCommand.ExecuteAsync(null);
+        Assert.True(vm.AllSelected);
+        var b = Assert.Single(vm.Updates, u => u.UpdateId == "b");
+
+        b.IsSelected = false;
+        Assert.False(vm.AllSelected);
+
+        b.IsSelected = true;
+        Assert.True(vm.AllSelected);
+    }
+
+    [Fact]
+    public async Task TheHeaderClickedAfterARowWasUnticked_TicksEveryRow()
+    {
+        var vm = VmOverScans(["a", "b"]);
+        await vm.ListUpdatesCommand.ExecuteAsync(null);
+        Assert.Single(vm.Updates, u => u.UpdateId == "b").IsSelected = false;
+
+        vm.AllSelected = !vm.AllSelected;   // what a click on the header does
+
+        Assert.All(vm.Updates, u => Assert.True(u.IsSelected));
+        Assert.True(vm.AllSelected);
+    }
+
+    [Fact]
+    public void TheHistory_ListsEachPastUpdateUnticked()
+    {
+        // Nothing can act on a past update, and every row was shown ticked under an unticked header.
+        var vm = NewVm();
+        var parse = typeof(WindowsUpdateViewModel)
+            .GetMethod("ParseUpdateJson", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+        parse.Invoke(vm, ["""[{"Title":"a","Status":"Succeeded"},{"Title":"b","Status":"Failed"}]"""]);
+
+        Assert.Equal(2, vm.Updates.Count);
+        Assert.All(vm.Updates, u => Assert.False(u.IsSelected));
+        Assert.False(vm.AllSelected);
+    }
+
     // ── re-entrancy guard (regression: shared CTS disposed mid-flight) ──
 
     [Fact]

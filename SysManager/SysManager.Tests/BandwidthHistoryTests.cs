@@ -85,6 +85,26 @@ public class BandwidthHistoryTests
         Assert.Equal([spaced], BandwidthHistoryService.Prune(lines, now, TimeSpan.FromDays(7)));
     }
 
+    /// <summary>
+    /// A prune keeps the two passes through the repeated autumn hour in the order they happened (#3265). Sorted as
+    /// local times they interleaved, on a PC whose time zone has summer time.
+    /// </summary>
+    [Fact]
+    public void Prune_KeepsTheRepeatedAutumnHourInTheOrderItHappened()
+    {
+        var firstPass = new DateTimeOffset(2026, 10, 25, 3, 50, 0, TimeSpan.FromHours(3));
+        var secondPass = new DateTimeOffset(2026, 10, 25, 3, 10, 0, TimeSpan.FromHours(2));
+        string[] lines =
+        [
+            BandwidthHistoryService.Serialize(new(secondPass, 2, 2)),
+            BandwidthHistoryService.Serialize(new(firstPass, 1, 1)),
+        ];
+
+        var kept = BandwidthHistoryService.Prune(lines, secondPass.AddMinutes(30), TimeSpan.FromDays(7));
+
+        Assert.Equal([lines[1], lines[0]], kept);
+    }
+
     [Fact]
     public void Downsample_AtOrBelowCap_ReturnsUnchanged()
     {

@@ -912,7 +912,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
     {
         var ticks = new DateTime(2026, 8, 4, 13, 45, 30).Ticks;
 
-        Assert.Equal("13:45:30", BandwidthMonitorViewModel.FormatAxisTick(ticks, TimeSpan.Zero));
+        Assert.Equal("13:45:30", BandwidthMonitorViewModel.FormatAxisTick(ticks, TimeSpan.Zero, TimeZoneInfo.Utc));
     }
 
     [Fact]
@@ -920,7 +920,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
     {
         var ticks = new DateTime(2026, 8, 4, 13, 45, 30).Ticks;
 
-        Assert.Equal("13:45", BandwidthMonitorViewModel.FormatAxisTick(ticks, TimeSpan.FromHours(1)));
+        Assert.Equal("13:45", BandwidthMonitorViewModel.FormatAxisTick(ticks, TimeSpan.FromHours(1), TimeZoneInfo.Utc));
     }
 
     [Fact]
@@ -929,7 +929,8 @@ public class BandwidthMonitorViewModelTests : IDisposable
         // Over a week, a bare clock time repeats seven times and hides which day a spike was on.
         var ticks = new DateTime(2026, 8, 4, 13, 45, 30).Ticks;
 
-        Assert.Equal("08-04 13:45", BandwidthMonitorViewModel.FormatAxisTick(ticks, TimeSpan.FromDays(7)));
+        Assert.Equal("08-04 13:45",
+            BandwidthMonitorViewModel.FormatAxisTick(ticks, TimeSpan.FromDays(7), TimeZoneInfo.Utc));
     }
 
     [Theory]
@@ -945,6 +946,22 @@ public class BandwidthMonitorViewModelTests : IDisposable
     [Fact]
     public void FormatAxisTick_AtTheMaximumTickValue_YieldsAnEmptyLabel()
         => Assert.Equal("", BandwidthMonitorViewModel.FormatAxisTick(DateTime.MaxValue.Ticks, TimeSpan.Zero));
+
+    /// <summary>
+    /// The two passes through the hour the clock repeats are two points an hour apart on the axis, each labelled with
+    /// the time the clock showed (#3265).
+    /// </summary>
+    [Fact]
+    public void FormatAxisTick_TheRepeatedAutumnHour_IsTwoInstants_LabelledInLocalTime()
+    {
+        var bucharest = TimeZoneInfo.FindSystemTimeZoneById("GTB Standard Time");
+        var firstPass = new DateTimeOffset(2026, 10, 25, 3, 45, 0, TimeSpan.FromHours(3)).UtcTicks;
+        var secondPass = new DateTimeOffset(2026, 10, 25, 3, 45, 0, TimeSpan.FromHours(2)).UtcTicks;
+
+        Assert.Equal(TimeSpan.FromHours(1), TimeSpan.FromTicks(secondPass - firstPass));
+        Assert.Equal("03:45", BandwidthMonitorViewModel.FormatAxisTick(firstPass, TimeSpan.FromHours(1), bucharest));
+        Assert.Equal("03:45", BandwidthMonitorViewModel.FormatAxisTick(secondPass, TimeSpan.FromHours(1), bucharest));
+    }
 
     // ── The window-visibility poll gate ─────────────────────────────────────
     // Closing to the tray calls Hide(), which does NOT deselect the open tab — so before this the

@@ -75,7 +75,7 @@ public sealed class BandwidthHistoryService
         try
         {
             if (!File.Exists(_dataPath)) return [];
-            var cutoff = _time.GetLocalNow().DateTime - range;
+            var cutoff = _time.GetUtcNow() - range;
             var samples = new List<BandwidthSample>();
             await foreach (var line in TailLines.ReadBackwardAsync(_dataPath, ct).ConfigureAwait(false))
             {
@@ -100,7 +100,7 @@ public sealed class BandwidthHistoryService
         {
             if (!File.Exists(_dataPath)) return;
             var lines = await File.ReadAllLinesAsync(_dataPath, ct).ConfigureAwait(false);
-            var kept = Prune(lines, _time.GetLocalNow().DateTime, TimeSpan.FromDays(RetentionDays));
+            var kept = Prune(lines, _time.GetUtcNow(), TimeSpan.FromDays(RetentionDays));
             if (kept.Count == lines.Length) return;
             // AtomicFile names the temp, flushes it onto the device and swaps it in. Doing it here
             // meant a fixed "<path>.tmp" that two writers would share, and no cleanup when the swap
@@ -132,7 +132,7 @@ public sealed class BandwidthHistoryService
     }
 
     /// <summary>Returns the input lines that parse and are newer than <paramref name="now"/> minus retention, oldest-first.</summary>
-    public static List<string> Prune(IEnumerable<string> lines, DateTime now, TimeSpan retention)
+    public static List<string> Prune(IEnumerable<string> lines, DateTimeOffset now, TimeSpan retention)
     {
         var cutoff = now - retention;
 
@@ -140,7 +140,7 @@ public sealed class BandwidthHistoryService
         // oldest-first contract while handing back the exact text that was read, so a prune no longer
         // re-serialises every line it keeps -- work the caller discards outright whenever nothing was
         // dropped, which is almost every call.
-        var kept = new List<(DateTime Stamp, string Line)>();
+        var kept = new List<(DateTimeOffset Stamp, string Line)>();
         foreach (var line in lines)
             if (TryParse(line, out var s) && s!.Timestamp >= cutoff)
                 kept.Add((s!.Timestamp, line));

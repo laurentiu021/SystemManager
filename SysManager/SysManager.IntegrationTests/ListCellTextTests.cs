@@ -205,6 +205,39 @@ public sealed class ListCellTextTests
         });
     }
 
+    /// <summary>
+    /// Windows Update's KB column shows every article number of an update that has several. Since 1.136.214 each number
+    /// has its own prefix (#3389), and at 100 px the second one was cut off.
+    /// </summary>
+    [Theory]
+    [InlineData("KB5034441")]
+    [InlineData("KB5034441, KB5034442")]
+    [InlineData("KB5034441, KB5034442, KB5034443")]
+    public void WindowsUpdatesKbColumn_ShowsEveryArticleNumberWhole(string kb)
+    {
+        StaHelper.Run(() =>
+        {
+            AppResources.Ensure();
+            var view = Assert.Single(LogicalDescendants<DataGrid>(new SysManager.Views.WindowsUpdateView()));
+            var column = Assert.Single(view.Columns, c => c.SortMemberPath == "KB");
+            view.Columns.Remove(column);
+            var grid = new DataGrid
+            {
+                AutoGenerateColumns = false,
+                HeadersVisibility = DataGridHeadersVisibility.Column,
+                ItemsSource = new[] { new SysManager.Models.UpdateEntry { Title = "Update", KB = kb } },
+            };
+            var host = new Grid { Width = 1000, Height = 200 };
+            host.Children.Add(grid);
+            Lay(host);
+            grid.Columns.Add(column);
+            Lay(host);
+
+            var number = CellText(grid, kb);
+            Assert.False(CutText.IsCut(number), $"\"{kb}\" is cut in the KB column, {number.ActualWidth:F0} px wide");
+        });
+    }
+
     [Fact]
     public void ATooltipThatExplainsTheValue_OpensWhetherOrNotTheValueIsCut()
     {

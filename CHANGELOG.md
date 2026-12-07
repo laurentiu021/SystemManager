@@ -10,6 +10,15 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.136.219] - 2026-12-07
+
+**Windows Update's KB column now widens to show every article number of an update that has several.**
+
+### Fixed
+- Since 1.136.214 each Knowledge Base number of an update with more than one has its own "KB" (#3389), but the KB
+  column was a fixed 100 pixels wide, so the second number was cut off. The column now sizes itself to the longest
+  KB list in the grid, and is never narrower than before.
+
 ## [1.136.218] - 2026-12-07
 
 **Services now says what it is waiting for while a service starts or stops, and a refresh meanwhile no longer

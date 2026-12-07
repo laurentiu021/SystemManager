@@ -11,7 +11,7 @@
   </trustInfo>
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
-      <!-- Windows 10 / 11 (the only targets; .NET 11 cannot run on Windows 8.1) -->
+      <!-- Windows 10 / 11 (the only targets; .NET 10 cannot run on Windows 8.1) -->
       <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
     </application>
   </compatibility>

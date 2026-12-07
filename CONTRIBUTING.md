@@ -39,7 +39,7 @@ follows, and what to expect when you open a pull request.
 **Prerequisites**
 
 - Windows 10 or later (WPF + Windows APIs won't build elsewhere).
-- The exact [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) `global.json`
+- The exact [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) `global.json`
   pins. It sets `"rollForward": "disable"`, so a different patch of the 10.0 SDK will refuse to
   build rather than quietly produce different bytes — `dotnet --list-sdks` shows what you have,
   and the version to match is in `global.json`. Dependabot raises that pin, so it does not go
@@ -223,7 +223,7 @@ project the class lives in first — `PingMonitorServiceTests` is an integration
 
 ```powershell
 dotnet build SysManager/SysManager.IntegrationTests/SysManager.IntegrationTests.csproj -c Release
-./SysManager/SysManager.IntegrationTests/bin/Release/net11.0-windows/SysManager.IntegrationTests.exe `
+./SysManager/SysManager.IntegrationTests/bin/Release/net10.0-windows/SysManager.IntegrationTests.exe `
     -class SysManager.IntegrationTests.PingMonitorServiceTests
 ```
 

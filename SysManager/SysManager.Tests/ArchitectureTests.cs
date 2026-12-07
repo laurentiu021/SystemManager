@@ -12903,6 +12903,57 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// Every pull request starts the published exe the way the release's smoke check does, so an exe that dies at once
+    /// stops the pull request and not the release (#3512).
+    /// </summary>
+    /// <remarks>
+    /// The tests never start the single-file bundle users download. The move to .NET 11 passed every check and was
+    /// merged and tagged before the release's smoke check found that the exe closed at once (#3506, #3509). The pull
+    /// request's copy is the start alone. The release still checks the version stamp, the version the running app
+    /// reports, and the start without elevation. This keeps the part the two share from drifting apart.
+    /// </remarks>
+    [Fact]
+    public void EveryPullRequest_StartsThePublishedExe_AsTheReleaseDoes()
+    {
+        var dir = Path.Combine(TestPaths.RepoRoot(), ".github", "workflows");
+        var ci = File.ReadAllLines(Path.Combine(dir, "ci.yml"));
+        var at = ReleaseStepLine(ci, "Start the published exe");
+        var unit = ReleaseStepLine(ci, "Run unit tests");
+        Assert.True(
+            unit < at && WorkflowJobs.Containing(ci, at).Contains("- name: Run unit tests", StringComparison.Ordinal),
+            $"the start check (line {at + 1}) must run in the job that gates a merge, after its tests "
+            + $"(line {unit + 1}).");
+
+        // Bounded at the next step or the next job: it is the job's last step, so the next "- name:" belongs to the
+        // job after it, whose own if: and runs-on: would otherwise be read as this step's.
+        var end = Array.FindIndex(ci, at + 1, l => l.TrimStart().StartsWith("- name:", StringComparison.Ordinal)
+                                                  || (l.Length > 2 && l[..2] == "  " && l[2] != ' '));
+        var code = string.Join('\n', ci[(at + 1)..(end < 0 ? ci.Length : end)]
+            .Where(l => !l.TrimStart().StartsWith('#')));
+
+        var release = File.ReadAllLines(Path.Combine(dir, "release.yml"));
+        var released = ReleaseStepCode(release, ReleaseStepLine(release, "Smoke-check the published exe"));
+        foreach (var shared in new[]
+                 {
+                     "$env:DOTNET_STARTUP_HOOKS = $hook", "Start-Process -FilePath $exe -PassThru",
+                     "Remove-Item Env:DOTNET_STARTUP_HOOKS", "Start-Sleep -Seconds 25", "$app.Kill()",
+                     @"-match '\[(ERR|FTL)\]'", "last-crash.json",
+                     "throw \"The published exe exited on its own within 25 seconds",
+                 })
+        {
+            Assert.Contains(shared, code, StringComparison.Ordinal);
+            Assert.Contains(shared, released, StringComparison.Ordinal);
+        }
+
+        // Built as the release builds it, and able to fail the job: for an exit, for no log, and for a logged error.
+        Assert.Contains("./publish.ps1 -Configuration Release -Runtime win-x64", code, StringComparison.Ordinal);
+        Assert.True(code.Split('\n').Count(l => l.TrimStart().StartsWith("throw ", StringComparison.Ordinal)) >= 3,
+            "the start check must throw for an exe that exits, one that writes no log, and one that logs an error.");
+        Assert.DoesNotContain("continue-on-error", code, StringComparison.Ordinal);
+        Assert.DoesNotContain(code.Split('\n'), l => l.TrimStart().StartsWith("if:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// The explanation of the winget fork sync sits above the sync step, not above the token check (#3420).
     /// </summary>
     /// <remarks>

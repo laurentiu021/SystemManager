@@ -304,7 +304,9 @@
                                 Visibility="{Binding NavFilter, Converter={StaticResource FlexVis}}"/>
                     </Grid>
 
-                    <TextBlock Text="{Binding NavResultSummary}" Style="{StaticResource Caption}"
+                    <!-- Announced as it changes: focus stays in the box while the user types, so this line is
+                         never focused, and as a plain caption a screen reader never said what matched (#3515). -->
+                    <TextBlock Text="{Binding NavResultSummary}" Style="{StaticResource StatusLine}"
                                Margin="0,6,0,0"
                                Visibility="{Binding IsSearchingNav, Converter={StaticResource BoolToVis}}"/>
                 </StackPanel>

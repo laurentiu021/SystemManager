@@ -217,7 +217,9 @@
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
 
-                    <DataGridTextColumn IsReadOnly="True" Binding="{Binding KB}" Width="100" MinWidth="70"
+                    <!-- Auto, never under 100 px: an update with several KB articles lists each with its own
+                         prefix, and the second was cut off at a fixed 100 px (#3389). -->
+                    <DataGridTextColumn IsReadOnly="True" Binding="{Binding KB}" Width="Auto" MinWidth="100"
                                         SortMemberPath="KB">
                         <DataGridTextColumn.Header>
                             <TextBlock Text="KB"

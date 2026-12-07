@@ -10,9 +10,25 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.1] - 2026-12-07
+
+**SysManager stays on .NET 10 for now: built on .NET 11, the single-file exe did not start, so 1.137.0 was never
+published.**
+
+### Fixed
+- 1.137.0 moved SysManager to .NET 11. Every test passed, but the release's last check starts the published exe, and
+  it closed on its own at once: a WPF app published as one self-contained file does not start on .NET 11.0.0. Since .NET
+  11, a WPF file it loads first (DirectWriteForwarder.dll) contains native code, which cannot be loaded from inside a
+  single-file bundle (dotnet/wpf#11842, still open). The check refused to publish, so nobody received that build.
+  The app goes back to .NET 10 and its packages; Dependabot no longer proposes the .NET 11 SDK. The move to .NET 11
+  comes again once Microsoft fixes the problem.
+
 ## [1.137.0] - 2026-12-07
 
 **SysManager now runs on .NET 11, the newest .NET, released in November 2026. Nothing changes in how you use it.**
+
+**Never published.** The release's start check found that this build does not start, and refused to publish it.
+See 1.137.1.
 
 ### Changed
 - The exe now carries the .NET 11 runtime instead of .NET 10, and is built with the .NET 11 SDK and C# 15. Both

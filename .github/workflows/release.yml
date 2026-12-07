@@ -133,7 +133,7 @@ jobs:
           }
           Write-Host "Building $built, this run's own commit."
 
-      - name: Setup the .NET SDK global.json pins
+      - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           # The SDK global.json pins, not "whatever 10.0 is newest today". A self-contained publish
@@ -607,7 +607,7 @@ jobs:
             --output publish `
             --filename "SysManager-v${ver}.sbom.json" `
             --output-format Json `
-            --framework net11.0-windows `
+            --framework net10.0-windows `
             --runtime win-x64 `
             --exclude-dev `
             --set-name SysManager `

@@ -22,7 +22,7 @@ controls, app updates and hardware health, with no telemetry and no account.
 winget install laurentiu021.SysManager
 ```
 
-…or [**download the portable `.exe`**](https://github.com/laurentiu021/SystemManager/releases/latest) — self-contained, no installer, no .NET runtime needed. Runs on Windows 10/11, on a processor with SSE4.2: any Intel from 2008 on, any AMD from 2011 on.
+…or [**download the portable `.exe`**](https://github.com/laurentiu021/SystemManager/releases/latest) — self-contained, no installer, no .NET runtime needed. Runs on Windows 10/11.
 
 > ⭐ **If SysManager saves you a reinstall or a head-scratch, please [star the repo](https://github.com/laurentiu021/SystemManager/stargazers)** — it's the single biggest help for a solo project and how others discover it.
 
@@ -3251,7 +3251,7 @@ To remove it completely:
 
 ## Build from source
 
-Prerequisites: Windows 10 or newer and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
+Prerequisites: Windows 10 or newer and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```powershell
 git clone https://github.com/laurentiu021/SystemManager.git
@@ -3285,9 +3285,7 @@ produce the same bytes; the release workflow also refuses to replace a published
 different hash.
 
 The resulting `SysManager.exe` lands in `publish/` and runs standalone on any
-Windows 10 / 11 x64 machine whose processor has SSE4.2 and POPCNT (x86-64-v2), the floor .NET 11 sets. Every
-Intel processor from 2008 on and AMD one from 2011 on has them, and so does every one Windows 11 supports. On an
-older one, .NET does not start.
+Windows 10 / 11 x64 machine.
 
 ### After a dependency changes
 
@@ -3364,7 +3362,7 @@ SysManager could not log itself into one zip you can attach; nothing is sent.
 
 ## Tech stack
 
-- .NET 11 (WPF, C# 15)
+- .NET 10 (WPF, C# 14)
 - CommunityToolkit.Mvvm for MVVM plumbing
 - Microsoft.Extensions.DependencyInjection for IoC
 - WPF-UI (lepoco/wpfui) for the base Fluent theme and control styles

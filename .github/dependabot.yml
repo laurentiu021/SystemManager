@@ -22,10 +22,10 @@ updates:
           - "minor"
           - "patch"
     ignore:
-      # These follow the runtime's major version, and PowerShell's minor version follows it too: PowerShell 7.7 targets
-      # .NET 11 only, and its bump broke the restore of a whole minor-and-patch group while the app was on .NET 10
-      # (NU1202). They move together with the SDK in global.json, in one deliberate change, when the dotnet-sdk entry
-      # below proposes the next .NET; update these then.
+      # The app targets .NET 10, the LTS release, and these follow the runtime's major version. PowerShell 7.7 targets
+      # .NET 11 only, so its "minor" bump broke the restore of the whole minor-and-patch group (NU1202), and
+      # System.Management 11 brought a new package (System.CodeDom) into the exe. They move together with the SDK in
+      # global.json, in one deliberate change, when the app moves to a new .NET; remove these entries then.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "System.Management"
@@ -33,7 +33,7 @@ updates:
       - dependency-name: "System.ServiceProcess.ServiceController"
         update-types: ["version-update:semver-major"]
       - dependency-name: "System.Management.Automation"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+        versions: [">= 7.7"]
       # Referenced only to waive NU1701 for what LiveChartsCore.SkiaSharpView.WPF resolves (see
       # Directory.Packages.props), so their major version is the chart library's to choose. LiveCharts 2.2 still
       # depends on SkiaSharp 3, which brings OpenTK 3; pinning OpenTK 4 or SkiaSharp 4 over it swaps the renderer
@@ -80,3 +80,10 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+    ignore:
+      # .NET 11 is held back: a WPF app published as one self-contained file does not start on it. Since .NET 11,
+      # DirectWriteForwarder.dll is a mixed-mode assembly, which cannot load from inside the bundle, so the exe dies in
+      # Application's type initializer (dotnet/wpf#11842, still open on 11.0.0). 1.137.0 was built on .NET 11 and the
+      # release's start check refused to publish it. Remove this entry once that issue is fixed in a release.
+      - dependency-name: "dotnet-sdk"
+        versions: [">= 11"]

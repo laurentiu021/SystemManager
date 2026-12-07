@@ -398,7 +398,7 @@ public sealed class DuplicateFileService
     }
 
     // The system folders and files Large Files leaves out too, held once in ScanExclusions.
-    private static bool ShouldSkipDir(string path) => path.AsSpan().ContainsAny(ScanExclusions.SystemFolders);
+    private static bool ShouldSkipDir(string path) => ScanExclusions.SystemFolders.Covers(path);
 
     private static bool ShouldSkipFile(string name) => ScanExclusions.WindowsManagedFiles.Contains(name);
 }

@@ -4,6 +4,7 @@
 
 using System.Buffers;
 using System.Collections.Frozen;
+using System.IO;
 
 namespace SysManager.Helpers;
 
@@ -20,11 +21,10 @@ namespace SysManager.Helpers;
 /// </remarks>
 internal static class ScanExclusions
 {
-    /// <summary>The system folders a scan does not enter, found anywhere in a folder's path, in any case.</summary>
-    internal static readonly SearchValues<string> SystemFolders = SearchValues.Create(
+    /// <summary>The system folders a scan does not enter, as whole folders anywhere in a path, in any case.</summary>
+    internal static readonly ExcludedFolders SystemFolders = new(
         [@"\$recycle.bin", @"\system volume information", @"\windows\winsxs", @"\windows\system32\config",
-         @"\windows\csc"],
-        StringComparison.OrdinalIgnoreCase);
+         @"\windows\csc"]);
 
     /// <summary>
     /// Files Windows manages itself, matched by exact name in any case.
@@ -42,4 +42,41 @@ internal static class ScanExclusions
     /// </remarks>
     internal static readonly FrozenSet<string> WindowsManagedFiles =
         new[] { "pagefile.sys", "hiberfil.sys", "swapfile.sys" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// Folders a scan leaves out, each matched as a whole folder anywhere in a path, in any case: the folder itself and
+/// everything inside it, and no folder whose name only begins the same way.
+/// </summary>
+/// <remarks>
+/// The entries were looked for anywhere in a path with nothing closing them, so "System Volume Information Notes",
+/// "WinSxS-backup" and "windows\cscripts" were left out with everything in them (#3371). A path is now covered when
+/// it ends with an entry, or holds one followed by a separator. The second test is one <see cref="SearchValues{T}"/>
+/// pass, and the first a few comparisons of the path's end, so a scan still allocates nothing per folder (#2854).
+/// </remarks>
+internal sealed class ExcludedFolders
+{
+    private readonly string[] _folders;
+    private readonly SearchValues<string> _withAFolderInside;
+
+    /// <summary>Folders to leave out, matched in any case.</summary>
+    /// <param name="folders">Each folder from its leading separator, as in <c>\windows\winsxs</c>.</param>
+    internal ExcludedFolders(string[] folders)
+    {
+        _folders = folders;
+        _withAFolderInside = SearchValues.Create(
+            [.. folders.Select(f => f + @"\")], StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether <paramref name="path"/> is one of the folders, or lies inside one.</summary>
+    internal bool Covers(ReadOnlySpan<char> path)
+    {
+        path = Path.TrimEndingDirectorySeparator(path);
+        if (path.ContainsAny(_withAFolderInside)) return true;
+        foreach (var folder in _folders)
+        {
+            if (path.EndsWith(folder, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
 }

@@ -287,6 +287,47 @@ public class StartupViewModelTests
         Assert.True(vm.EnableAllCommand.CanExecute(null));
         Assert.True(vm.ToggleEntryCommand.CanExecute(null));
     }
+
+    /// <summary>
+    /// While the switch waits for its change, Refresh and Enable All cannot run, and they can again once it is made
+    /// (#3373).
+    /// </summary>
+    /// <remarks>
+    /// The switch never set the busy state, so a Refresh during a scheduled task's change, which can take ten seconds,
+    /// read the task before the change landed and replaced every row: the new row showed the old state while the status
+    /// line said it had changed.
+    /// </remarks>
+    [Fact]
+    public async Task TheSwitch_HoldsRefreshAndEnableAll_UntilItsChangeIsMade()
+    {
+        var change = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var vm = NewVm(setEnabled: (_, _) => change.Task);
+        await vm.InitializationComplete;
+        var entry = new StartupEntry
+        {
+            Name = "Helper",
+            Command = "helper.exe",
+            Location = "HKCU Run",
+            IsEnabled = false,
+        };
+
+        var toggle = vm.ToggleEntryCommand.ExecuteAsync(entry);
+        try
+        {
+            Assert.True(vm.IsBusy);
+            Assert.False(vm.ScanCommand.CanExecute(null));
+            Assert.False(vm.EnableAllCommand.CanExecute(null));
+        }
+        finally
+        {
+            change.SetResult(true);
+            await toggle;
+        }
+
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.ScanCommand.CanExecute(null));
+        Assert.True(vm.EnableAllCommand.CanExecute(null));
+    }
     // ---------- boot impact attribution (#1587) ----------
 
     private static BootDegradation Slow(string name, long ms, int day = 1, string kind = "Application")

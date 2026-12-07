@@ -10,6 +10,20 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.3] - 2026-12-07
+
+**Disk Analyzer, Large Files and Duplicate Finder no longer skip a folder just because its name begins like a Windows
+system folder.**
+
+### Fixed
+- The three scans leave out a few Windows folders, such as System Volume Information and Windows\WinSxS. They found
+  those names anywhere in a path, with nothing marking where the name ended, so a folder whose name only began the
+  same way was left out with everything in it: "System Volume Information Notes", "WinSxS-backup", or a
+  "windows\cscripts" folder in Documents. Disk Analyzer's total came out short with no warning, and Large Files and
+  Duplicate Finder never listed the files inside. Now a folder is left out only when its name is exactly one of
+  those, and so is everything inside it (#3371). The check has worked this way since each scan's list was first
+  written.
+
 ## [1.137.2] - 2026-12-07
 
 **Disk Analyzer no longer counts the files lying directly in a folder as one more folder, and a real folder named

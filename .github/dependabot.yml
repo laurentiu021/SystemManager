@@ -21,6 +21,29 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # The app targets .NET 10, the LTS release, and these follow the runtime's major version. PowerShell 7.7 targets
+      # .NET 11 only, so its "minor" bump broke the restore of the whole minor-and-patch group (NU1202), and
+      # System.Management 11 brought a new package (System.CodeDom) into the exe. They move together with the SDK in
+      # global.json, in one deliberate change, when the app moves to a new .NET; remove these entries then.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Management"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.ServiceProcess.ServiceController"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Management.Automation"
+        versions: [">= 7.7"]
+      # Referenced only to waive NU1701 for what LiveChartsCore.SkiaSharpView.WPF resolves (see
+      # Directory.Packages.props), so their major version is the chart library's to choose. LiveCharts 2.2 still
+      # depends on SkiaSharp 3, which brings OpenTK 3; pinning OpenTK 4 or SkiaSharp 4 over it swaps the renderer
+      # under a library built against the older one.
+      - dependency-name: "OpenTK"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "OpenTK.GLWpfControl"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "SkiaSharp.Views.WPF"
+        update-types: ["version-update:semver-major"]
 
   # Keep GitHub Actions current.
   - package-ecosystem: "github-actions"

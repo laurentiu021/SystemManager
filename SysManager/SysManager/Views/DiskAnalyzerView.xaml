@@ -248,13 +248,25 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
-                            <!-- Drill-down button -->
+                            <!-- Drill-down button. Hidden on the row of the files lying in the folder itself, which
+                                 is no folder to open, so there is never a button that does nothing. Hidden rather
+                                 than collapsed, so that row's name stays in line with the names above (#3330). -->
                             <Button Grid.Column="0" Content="→" ToolTip="Drill into folder"
                                     AutomationProperties.Name="{Binding Name, StringFormat='Drill into {0}'}"
                                     Command="{Binding DataContext.DrillDownCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
                                     CommandParameter="{Binding}"
-                                    Style="{StaticResource GhostButton}" Padding="4,2" FontSize="12"
-                                    Margin="0,0,8,0"/>
+                                    Padding="4,2" FontSize="12"
+                                    Margin="0,0,8,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsLooseFiles}" Value="True">
+                                                <Setter Property="Visibility" Value="Hidden"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
 
                             <!-- Name + file count -->
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">

@@ -312,16 +312,19 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
             EntryCount = Entries.Count;
             TotalSize = Entries.Sum(e => e.SizeBytes);
             TotalFiles = Entries.Sum(e => e.FileCount);
+            // The rows, less the one holding the files that lie in the folder itself, which is no folder (#3513).
+            var folders = Entries.Count(e => !e.IsLooseFiles);
 
             ScanSummary = EntryCount == 0
                 ? "No subfolders found."
-                : string.Create(CultureInfo.InvariantCulture, $"{EntryCount} folders · {FormatSize(TotalSize)} total · {TotalFiles:N0} files");
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"{folders} folders · {FormatSize(TotalSize)} total · {TotalFiles:N0} files");
             HasScanned = true;
             await UpdateTrendAndRememberAsync(path, ct).ConfigureAwait(true);
             StatusMessage = "Analysis complete.";
-            ToastService.Instance.Show("Disk Analysis complete", $"{EntryCount} folders, {FormatSize(TotalSize)} total");
+            ToastService.Instance.Show("Disk Analysis complete", $"{folders} folders, {FormatSize(TotalSize)} total");
             Log.Information("Disk analysis completed: {Folders} folders, {Size} total",
-                EntryCount, FormatSize(TotalSize));
+                folders, FormatSize(TotalSize));
         }
         catch (OperationCanceledException)
         {
@@ -498,7 +501,7 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task DrillDown(DiskUsageEntry? entry)
     {
-        if (entry is null || entry.Name == DiskAnalyzerService.LooseFilesName) return;
+        if (entry is null || entry.IsLooseFiles) return;
         SelectedPath = entry.FullPath;
         if (!PresetPaths.Contains(entry.FullPath))
             PresetPaths.Add(entry.FullPath);

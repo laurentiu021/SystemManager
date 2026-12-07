@@ -111,6 +111,25 @@ public class DiskAnalyzerServiceTests : IDisposable
         Assert.Equal(1, result[0].FolderCount); // "child" subfolder
     }
 
+    /// <summary>
+    /// Only the row the service makes for the loose files says it is that row. A real folder can carry the row's name,
+    /// and it was taken for the row by that name (#3330).
+    /// </summary>
+    [Fact]
+    public async Task Analyze_MarksTheLooseFilesRow_AndNoFolderNamedLikeIt()
+    {
+        CreateFile("loose.bin", 512);
+        CreateFile(Path.Combine(DiskAnalyzerService.LooseFilesName, "inside.bin"), 1024);
+
+        var entries = (await _service.AnalyzeAsync(_root)).Entries;
+
+        var loose = Assert.Single(entries, e => e.IsLooseFiles);
+        Assert.Equal((_root, 512L, 1), (loose.FullPath, loose.SizeBytes, loose.FileCount));
+        var folder = Assert.Single(entries, e => !e.IsLooseFiles);
+        Assert.Equal(DiskAnalyzerService.LooseFilesName, folder.Name);
+        Assert.Equal(1024, folder.SizeBytes);
+    }
+
     /// <summary>Hidden and system files, and a hidden folder, count toward their folder as before (#2854).</summary>
     /// <remarks>
     /// A folder is read in one pass now, through a <c>FileSystemEnumerable</c>, where it was listed with GetFiles and

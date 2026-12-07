@@ -195,7 +195,7 @@ public sealed partial class DiskTreemap : ObservableObject, IDisposable
 
     private static string Hex(Color c) => string.Create(CultureInfo.InvariantCulture, $"#{c.R:X2}{c.G:X2}{c.B:X2}");
 
-    private static bool IsLooseFiles(DiskUsageEntry e) => e.Name == DiskAnalyzerService.LooseFilesName;
+    private static bool IsLooseFiles(DiskUsageEntry e) => e.IsLooseFiles;
 
     public void Dispose()
     {

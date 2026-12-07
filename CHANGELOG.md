@@ -10,6 +10,21 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.2] - 2026-12-07
+
+**Disk Analyzer no longer counts the files lying directly in a folder as one more folder, and a real folder named
+"(files in root)" now opens like any other.**
+
+### Fixed
+- When the analysed folder holds files of its own, the list shows them on a "(files in root)" row. The summary and
+  the "Disk Analysis complete" notification counted that row as a folder, so a folder with one file and no subfolders
+  read "1 folders", and any folder with both read one folder too many. The count now leaves that row out (#3513).
+  It had counted it since the tab first shipped.
+- The app told that row apart by its name alone. Its drill button looked like it worked but did nothing, and a real
+  folder named "(files in root)" could not be opened, from the list or from the map, which also put it in its "Other"
+  block. The analysis now marks the row it makes, the row has no drill button, and a folder with that name is a
+  folder like any other (#3330).
+
 ## [1.137.1] - 2026-12-07
 
 **SysManager stays on .NET 10 for now: built on .NET 11, the single-file exe did not start, so 1.137.0 was never

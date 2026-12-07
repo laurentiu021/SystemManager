@@ -956,6 +956,96 @@ public class DiskAnalyzerViewModelTests
         }
     }
 
+    // ---------- the loose files row is not a folder (#3513, #3330) ----------
+
+    [Fact]
+    public async Task AFolderHoldingOnlyAFile_CountsNoFolders()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "note.txt"), new byte[17]);
+        try
+        {
+            var vm = NewVm();
+            vm.SelectedPath = dir;
+
+            await vm.AnalyzeCommand.ExecuteAsync(null);
+
+            Assert.Single(vm.Entries);
+            Assert.StartsWith("0 folders · ", vm.ScanSummary, StringComparison.Ordinal);
+            Assert.EndsWith(" · 1 files", vm.ScanSummary, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task FilesBesideSubfolders_AddNoFolderToTheCount()
+    {
+        var dir = FolderWithThreeSubfolders();
+        try
+        {
+            var vm = NewVm();
+            vm.SelectedPath = dir;
+
+            await vm.AnalyzeCommand.ExecuteAsync(null);
+
+            Assert.Equal(4, vm.Entries.Count);
+            Assert.StartsWith("3 folders · ", vm.ScanSummary, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AFolderNamedLikeTheLooseFilesRow_OpensLikeAnyOther()
+    {
+        var dir = FolderWithThreeSubfolders();
+        var named = Path.Combine(dir, DiskAnalyzerService.LooseFilesName);
+        Directory.CreateDirectory(named);
+        File.WriteAllBytes(Path.Combine(named, "inside.bin"), new byte[500]);
+        try
+        {
+            var vm = NewVm();
+            vm.SelectedPath = dir;
+            await vm.AnalyzeCommand.ExecuteAsync(null);
+            var row = Assert.Single(vm.Entries, e => e.FullPath == named);
+
+            await vm.DrillDownCommand.ExecuteAsync(row);
+
+            Assert.Equal(named, vm.SelectedPath);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TheLooseFilesRow_OpensNothing()
+    {
+        var dir = FolderWithThreeSubfolders();
+        try
+        {
+            var vm = NewVm();
+            vm.SelectedPath = dir;
+            await vm.AnalyzeCommand.ExecuteAsync(null);
+            var loose = Assert.Single(vm.Entries, e => e.IsLooseFiles);
+
+            await vm.DrillDownCommand.ExecuteAsync(loose);
+
+            Assert.Equal(dir, vm.SelectedPath);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     // ---------- F5 (#2598) ----------
 
     [Fact]

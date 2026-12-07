@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.4] - 2026-12-07
+
+**Bandwidth Monitor's history keeps the hour the clock repeats when summer time ends as two separate hours.**
+
+### Fixed
+- Bandwidth Monitor saved each history sample with the local clock time and compared samples as local times. When
+  summer time ends the clock runs through the same hour twice, and both passes read back as the same times. During
+  that hour "Last hour" took in samples up to two hours old. The chart's time line jumped back an hour at the change,
+  and the first clean-up of old samples afterwards mixed the two passes in the saved file. Samples are now times with
+  their UTC offset, compared as instants, and the chart is labelled in local time (#3265). Resource History had the
+  same fix in 1.136.114; Bandwidth Monitor's history had worked on local times since it was added.
+
 ## [1.137.3] - 2026-12-07
 
 **Disk Analyzer, Large Files and Duplicate Finder no longer skip a folder just because its name begins like a Windows

@@ -382,19 +382,19 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
         // ReloadHistoryAsync was rebuilding it — LiveCharts observes those buffers and throws
         // "Collection was modified" when it sees one mutate mid-notification.
         if (!_historyOwnsChart)
-            AppendToLiveChart(DateTime.Now, snap.TotalDownBytesPerSec, snap.TotalUpBytesPerSec);
+            AppendToLiveChart(_time.GetUtcNow().UtcDateTime, snap.TotalDownBytesPerSec, snap.TotalUpBytesPerSec);
         MergeInto(snap.Processes);
         HasProcesses = Processes.Count > 0;
 
         // Feed the history graph at most once per ~5s so the file grows at a bounded rate even
         // though we poll every second (matches ResourceHistory's 10s-ish cadence intent). The GATE is
-        // monotonic (#2855); the SAMPLE's own timestamp stays DateTime.Now, because that value is shown
-        // on the chart and saved to the history file.
+        // monotonic (#2855); the SAMPLE's own timestamp is the instant from the clock, which is what the chart
+        // plots and the history file keeps, so the hour repeated each autumn stays two hours (#3265).
         if (_time.GetElapsedTime(_lastHistoryWriteStamp).TotalSeconds >= HistoryWriteIntervalSeconds)
         {
             _lastHistoryWriteStamp = _time.GetTimestamp();
             await _history.AppendAsync(
-                new BandwidthSample(DateTime.Now, snap.TotalDownBytesPerSec, snap.TotalUpBytesPerSec), ct)
+                new BandwidthSample(_time.GetUtcNow(), snap.TotalDownBytesPerSec, snap.TotalUpBytesPerSec), ct)
                 .ConfigureAwait(true);
         }
 
@@ -582,8 +582,10 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
 
                 var points = BandwidthHistoryService.Downsample(loaded, MaxHistoryPoints);
 
-                _downBuffer.ReplaceWith(points.Select(p => new DateTimePoint(p.Timestamp, p.DownBytesPerSec)));
-                _upBuffer.ReplaceWith(points.Select(p => new DateTimePoint(p.Timestamp, p.UpBytesPerSec)));
+                // At each sample's instant, as the live points are; the axis labels them in local time (#3265).
+                _downBuffer.ReplaceWith(
+                    points.Select(p => new DateTimePoint(p.Timestamp.UtcDateTime, p.DownBytesPerSec)));
+                _upBuffer.ReplaceWith(points.Select(p => new DateTimePoint(p.Timestamp.UtcDateTime, p.UpBytesPerSec)));
 
                 ShowingHistory = true;
                 HistoryIsEmpty = loaded.Count == 0;
@@ -759,17 +761,23 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
         };
     }
 
+    /// <summary>An axis tick, an instant in UTC, as a time in this PC's time zone.</summary>
+    internal static string FormatAxisTick(double ticks, TimeSpan range) =>
+        FormatAxisTick(ticks, range, TimeZoneInfo.Local);
+
     /// <summary>
-    /// Formats an axis tick. The live window spans two minutes so it needs seconds; a stored range
-    /// spans hours or days, where "HH:mm:ss" repeats the same label across a whole screen and hides
-    /// which day a spike was on. <paramref name="range"/> at or below zero means the live window.
+    /// Formats an axis tick, an instant in UTC, as a time in <paramref name="zone"/>. The live window spans two minutes
+    /// so it needs seconds; a stored range spans hours or days, where "HH:mm:ss" repeats the same label across a whole
+    /// screen and hides which day a spike was on. <paramref name="range"/> at or below zero means the live window.
     /// </summary>
-    internal static string FormatAxisTick(double ticks, TimeSpan range)
+    /// <remarks>
+    /// The chart plots each point at its instant, so the hour the clock repeats each autumn runs on along the axis
+    /// instead of back over itself, and is labelled in the time people read (#3265).
+    /// </remarks>
+    internal static string FormatAxisTick(double ticks, TimeSpan range, TimeZoneInfo zone)
     {
-        if (ticks <= 0 || ticks >= DateTime.MaxValue.Ticks) return "";
-        var at = new DateTime((long)ticks);
-        if (range <= TimeSpan.Zero) return at.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-        return range > TimeSpan.FromHours(24) ? at.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture) : at.ToString("HH:mm", CultureInfo.InvariantCulture);
+        var format = range <= TimeSpan.Zero ? "HH:mm:ss" : range > TimeSpan.FromHours(24) ? "MM-dd HH:mm" : "HH:mm";
+        return ChartAxisLabels.TimeOfUtc(ticks, format, zone);
     }
 
     private void RefreshTimeAxisLabeler()

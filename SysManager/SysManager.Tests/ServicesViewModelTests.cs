@@ -522,6 +522,77 @@ public class ServicesViewModelTests
         Assert.Equal((1, 0), (vm.RunningCount, vm.StoppedCount));
     }
 
+    // ---------- Start and Stop say what they wait for, and hold Refresh (#3310) ----------
+    // They waited up to 30 seconds with no busy state and no status line, Refresh stayed live, and a refresh meanwhile
+    // replaced every row, so the result was written to a row no longer listed.
+
+    /// <summary>
+    /// A Print Spooler that reads as a new row, stopped, at every read of the list, as the real read does.
+    /// </summary>
+    private static ServicesViewModel VmOverFreshReads(Func<string, Task> startService)
+        => new(Substitute.For<IPowerShellRunner>(),
+            new ServiceStartupLedgerService(UnwrittenLedgerDir(), machineRoot: null),
+            readServices: () =>
+            [
+                new()
+                {
+                    Name = "Spooler",
+                    DisplayName = "Print Spooler",
+                    Status = "Stopped",
+                    StartType = "Manual",
+                    SafetyLevel = Models.SafetyLevel.Safe,
+                },
+            ],
+            startService: startService,
+            refreshStatus: entry => entry.Status = "Running");
+
+    [Fact]
+    public async Task AStart_SaysWhatItWaitsFor_AndHoldsRefresh_UntilItEnds()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var vm = VmOverFreshReads(_ => start.Task);
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        var starting = vm.StartServiceCommand.ExecuteAsync(vm.Services[0]);
+        try
+        {
+            Assert.True(vm.IsBusy);
+            Assert.True(vm.IsProgressIndeterminate);
+            Assert.Equal("Starting Print Spooler…", vm.StatusMessage);
+            Assert.False(vm.RefreshCommand.CanExecute(null));
+        }
+        finally
+        {
+            start.SetResult();
+            await starting;
+        }
+
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.RefreshCommand.CanExecute(null));
+        Assert.Equal("✓ Print Spooler started.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task AStart_WritesItsResult_OnTheRowListedWhenItEnds()
+    {
+        // The list can still be read again while a start waits, after Undo Changes turned services back on.
+        using var elevated = AdminHelper.ForceElevation(true);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var vm = VmOverFreshReads(_ => start.Task);
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        var starting = vm.StartServiceCommand.ExecuteAsync(vm.Services[0]);
+        await vm.RefreshCommand.ExecuteAsync(null);
+        start.SetResult();
+        await starting;
+
+        Assert.Equal("Running", Assert.Single(vm.Services).Status);
+        Assert.Equal((1, 0), (vm.RunningCount, vm.StoppedCount));
+    }
+
     // ── StopService: boot-critical guard (regression) ──
 
     [Fact]

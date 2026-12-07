@@ -111,8 +111,49 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
         _stopService = stopService ?? ServiceManagerService.StopServiceAsync;
         _refreshStatus = refreshStatus ?? ServiceManagerService.RefreshStatus;
         if (_putBack is not null) _putBack.PutBack += OnPutBack;
+        PropertyChanged += OnBusyChanged;
         InitializeAsync(InitAsync);
     }
+
+    /// <summary>Refresh waits while the list is read and while a service is changed (#3310).</summary>
+    private bool NotBusy => !IsBusy;
+
+    private void OnBusyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IsBusy)) RefreshCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Shows the bar and <paramref name="status"/> while <paramref name="change"/> waits for a service, so Refresh
+    /// waits for it too.
+    /// </summary>
+    /// <remarks>
+    /// A start or stop waits up to 30 seconds. It set no busy state and said nothing, Refresh stayed live, and a
+    /// refresh meanwhile replaced every row, so the result was written to a row no longer listed (#3310).
+    /// </remarks>
+    private async Task WhileChangingAsync(string status, Func<Task> change)
+    {
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        StatusMessage = status;
+        try
+        {
+            await change();
+        }
+        finally
+        {
+            IsBusy = false;
+            IsProgressIndeterminate = false;
+        }
+    }
+
+    /// <summary>
+    /// The row the list holds now for <paramref name="entry"/>'s service, which a read during the change may have
+    /// replaced, or <paramref name="entry"/> when the list has no row for it.
+    /// </summary>
+    private ServiceEntry Listed(ServiceEntry entry) =>
+        _allServices.FirstOrDefault(s => string.Equals(s.Name, entry.Name, StringComparison.OrdinalIgnoreCase))
+        ?? entry;
 
     /// <summary>The list the tab re-read after Undo Changes turned services back on. Internal so a test can await it.</summary>
     internal Task PutBackReload { get; private set; } = Task.CompletedTask;
@@ -139,7 +180,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
     partial void OnFilterTextChanged(string value) => ApplyFilter();
     partial void OnSelectedFilterChanged(string value) => ApplyFilter();
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private Task RefreshAsync() => LoadAsync(afterPutBack: false);
 
     private async Task LoadAsync(bool afterPutBack)
@@ -256,8 +297,8 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
         {
             // Resume on the UI thread (no ConfigureAwait(false)): the continuation updates
             // bound state (RefreshStatus + StatusMessage), matching Enable/DisableServiceAsync.
-            await _startService(entry.Name);
-            _refreshStatus(entry);
+            await WhileChangingAsync($"Starting {entry.DisplayName}…", () => _startService(entry.Name));
+            _refreshStatus(Listed(entry));
             CountServices();
             StatusMessage = $"✓ {entry.DisplayName} started.";
             Log.Information("Service started: {ServiceName}", entry.Name);
@@ -316,8 +357,8 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
         try
         {
             // Resume on the UI thread — see StartServiceAsync.
-            await _stopService(entry.Name);
-            _refreshStatus(entry);
+            await WhileChangingAsync($"Stopping {entry.DisplayName}…", () => _stopService(entry.Name));
+            _refreshStatus(Listed(entry));
             CountServices();
             StatusMessage = $"✓ {entry.DisplayName} stopped.";
             Log.Information("Service stopped: {ServiceName}", entry.Name);
@@ -400,10 +441,12 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
 
         try
         {
-            await ServiceManagerService.SetStartupTypeAsync(entry.Name, "disabled", _ps);
+            await WhileChangingAsync($"Disabling {entry.DisplayName}…",
+                () => ServiceManagerService.SetStartupTypeAsync(entry.Name, "disabled", _ps));
+            var listed = Listed(entry);
             // The ledger's rule for the in-memory copy too: only a type Enable can put back is worth keeping.
-            entry.PreviousStartType = ServiceManagerService.IsRestorable(previous) ? previous : null;
-            _refreshStatus(entry);
+            listed.PreviousStartType = ServiceManagerService.IsRestorable(previous) ? previous : null;
+            _refreshStatus(listed);
             CountServices();
             StatusMessage = $"✓ {entry.DisplayName} set to Disabled.";
             Log.Information("Service disabled: {ServiceName} (was {Previous})", entry.Name, previous);
@@ -532,11 +575,13 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
 
         try
         {
-            await ServiceManagerService.PutBackStartupTypeAsync(entry.Name, previous, _ps, _ledger);
-            entry.PreviousStartType = null;
-            _refreshStatus(entry);
+            await WhileChangingAsync($"Enabling {entry.DisplayName}…",
+                () => ServiceManagerService.PutBackStartupTypeAsync(entry.Name, previous, _ps, _ledger));
+            var listed = Listed(entry);
+            listed.PreviousStartType = null;
+            _refreshStatus(listed);
             CountServices();
-            var now = ServiceManagerService.StartTypeWithDelay(entry);
+            var now = ServiceManagerService.StartTypeWithDelay(listed);
             StatusMessage = $"✓ {entry.DisplayName} set to {now}.";
             Log.Information("Service enabled: {ServiceName} -> {StartType}", entry.Name, now);
         }
@@ -661,6 +706,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
         // The signal is a singleton that outlives this tab, so the handler comes off with it.
         if (disposing && _putBack is not null)
             _putBack.PutBack -= OnPutBack;
+        if (disposing) PropertyChanged -= OnBusyChanged;
         base.Dispose(disposing);
     }
 }

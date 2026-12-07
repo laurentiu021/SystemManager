@@ -213,11 +213,26 @@ public sealed partial class StartupViewModel : ViewModelBase
         // this command runs. We use the current (already-flipped) value as
         // the desired new state.
         var desiredState = entry.IsEnabled;
-        // Resume on the UI thread (no ConfigureAwait(false)): the continuation reads/writes
-        // bound state (UpdateCounts enumerates the DataGrid-bound Entries, entry.IsEnabled,
-        // StatusMessage). SetEnabledAsync keeps its own internal ConfigureAwait(false).
-        // Matches the documented rule in ServicesViewModel.StartServiceAsync.
-        var success = await _setEnabled(entry, desiredState);
+        // Busy until the change is made, so Refresh and Enable All wait for it. A scheduled task's change can take ten
+        // seconds, and a Refresh meanwhile read the task before the change landed and replaced every row, so the new
+        // row showed the old state under a status line saying it had changed (#3373).
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        bool success;
+        try
+        {
+            // Resume on the UI thread (no ConfigureAwait(false)): the continuation reads/writes
+            // bound state (UpdateCounts enumerates the DataGrid-bound Entries, entry.IsEnabled,
+            // StatusMessage). SetEnabledAsync keeps its own internal ConfigureAwait(false).
+            // Matches the documented rule in ServicesViewModel.StartServiceAsync.
+            success = await _setEnabled(entry, desiredState);
+        }
+        finally
+        {
+            IsBusy = false;
+            IsProgressIndeterminate = false;
+        }
+
         if (success)
         {
             UpdateCounts();

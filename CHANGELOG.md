@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.136.217] - 2026-12-07
+
+**In Startup Manager and Right-Click Menu, Refresh and the other buttons wait while an on/off switch is still
+making its change, so a refresh can no longer show the old state.**
+
+### Fixed
+- Startup Manager's on/off switch did not mark the tab busy while Windows made the change, which for a scheduled
+  task can take up to ten seconds (#3373). Refresh (F5) and Enable All stayed available, and a refresh in that time
+  read the entry before the change landed: the row went back to its old position while the status line said it had
+  been switched. Right-Click Menu's switch had the same gap, with Refresh, Apply Preset and Restart Explorer
+  available during the backup each change makes first. Both switches now mark the tab busy until the change is made,
+  so those buttons, and the other switches, wait for it.
+
 ## [1.136.216] - 2026-12-07
 
 **Windows Update's select-all box now follows the ticks on the rows, and the update history no longer shows every

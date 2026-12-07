@@ -265,6 +265,45 @@ public class ContextMenuViewModelTests
         await service.Received(1).WriteStateAsync(files, desiredState);
     }
 
+    /// <summary>
+    /// While the switch waits for its change, Refresh, Apply Preset and Restart Explorer cannot run, and neither can a
+    /// second switch, until the change is made (#3373).
+    /// </summary>
+    /// <remarks>
+    /// The switch had no <c>CanExecute</c> and never set the busy state, and every change first exports the key with
+    /// reg.exe, so a scan could replace the list under a change that was still running.
+    /// </remarks>
+    [Fact]
+    public async Task TheSwitch_HoldsTheOtherCommands_UntilItsChangeIsMade()
+    {
+        var change = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = Substitute.For<IContextMenuService>();
+        service.ScanEntries().Returns([]);
+        service.WriteStateAsync(Arg.Any<ContextMenuEntry>(), Arg.Any<bool>()).Returns(change.Task);
+        var vm = new ContextMenuViewModel(service);
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(false);
+
+        var toggle = vm.ToggleEntryCommand.ExecuteAsync(NewEntry(enabled: false));
+        try
+        {
+            Assert.True(vm.IsBusy);
+            Assert.False(vm.RefreshCommand.CanExecute(null));
+            Assert.False(vm.ApplyPresetCommand.CanExecute("win11"));
+            Assert.False(vm.RestartExplorerCommand.CanExecute(null));
+            Assert.False(vm.ToggleEntryCommand.CanExecute(NewEntry(enabled: true)));
+        }
+        finally
+        {
+            change.SetResult(true);
+            await toggle;
+        }
+
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.RefreshCommand.CanExecute(null));
+        Assert.True(vm.ToggleEntryCommand.CanExecute(NewEntry(enabled: true)));
+    }
+
     [Fact]
     public async Task ToggleEntry_WithSomethingThatIsNotAnEntry_DoesNothing()
     {

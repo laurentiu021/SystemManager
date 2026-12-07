@@ -24,6 +24,12 @@ public sealed partial class DiskUsageEntry : ObservableObject
     [ObservableProperty] private int _folderCount;
     [ObservableProperty] private bool _isAccessDenied;
 
+    /// <summary>
+    /// Whether this row holds the files lying directly in the analysed folder rather than a subfolder. Set where the
+    /// service makes that row: the row was told apart by its name, which a real folder can carry too (#3330).
+    /// </summary>
+    public bool IsLooseFiles { get; init; }
+
     /// <summary>Formatted size for display.</summary>
     public string SizeDisplay => FormatHelper.FormatSize(SizeBytes);
 

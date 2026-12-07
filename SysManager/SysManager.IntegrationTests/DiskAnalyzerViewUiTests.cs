@@ -41,11 +41,20 @@ public sealed class DiskAnalyzerViewUiTests : IDisposable
         SizeBytes = (long)(gb * Gb),
     };
 
+    /// <summary>The row the service makes for the files lying in the folder itself.</summary>
+    private static DiskUsageEntry Loose(long bytes) => new()
+    {
+        Name = DiskAnalyzerService.LooseFilesName,
+        FullPath = @"C:\Users\Ana",
+        SizeBytes = bytes,
+        IsLooseFiles = true,
+    };
+
     private static List<DiskUsageEntry> Profile() =>
     [
         Folder("AppData", 38), Folder("Videos", 22), Folder("Downloads", 14), Folder("Documents", 6),
         Folder("Pictures", 4.5), Folder("Contacts", 0.01),
-        new() { Name = DiskAnalyzerService.LooseFilesName, FullPath = @"C:\Users\Ana", SizeBytes = Gb / 4 },
+        Loose(Gb / 4),
     ];
 
     /// <summary>Built off the STA thread with its own folders for history and preferences, then shown the entries.</summary>
@@ -168,10 +177,31 @@ public sealed class DiskAnalyzerViewUiTests : IDisposable
         });
     }
 
+    /// <summary>
+    /// The loose files row has no drill button, which did nothing there, and keeps the button's place so the names
+    /// stay in line with the rows above (#3330).
+    /// </summary>
+    [Fact]
+    public async Task TheLooseFilesRow_HasNoDrillButton_ButKeepsItsPlace()
+    {
+        var vm = await VmShowingAsync(Profile());
+
+        StaHelper.Run(() =>
+        {
+            var list = Assert.Single(Descendants<ListView>(Laid(vm)));
+            var drills = Descendants<Button>(list).Where(b => b.Command == vm.DrillDownCommand).ToList();
+
+            Assert.Equal(vm.Entries.Count, drills.Count);
+            var loose = Assert.Single(drills, b => b.CommandParameter is DiskUsageEntry { IsLooseFiles: true });
+            Assert.Equal(Visibility.Hidden, loose.Visibility);
+            Assert.All(drills.Where(b => b != loose), b => Assert.Equal(Visibility.Visible, b.Visibility));
+        });
+    }
+
     [Fact]
     public async Task WithNoSubfolderToDraw_ThereIsNoMapAtAll()
     {
-        var vm = await VmShowingAsync([new() { Name = DiskAnalyzerService.LooseFilesName, FullPath = @"C:\Users\Ana", SizeBytes = Gb }]);
+        var vm = await VmShowingAsync([Loose(Gb)]);
 
         StaHelper.Run(() =>
         {

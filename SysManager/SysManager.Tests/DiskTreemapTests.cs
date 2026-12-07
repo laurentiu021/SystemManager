@@ -35,6 +35,7 @@ public sealed class DiskTreemapTests
         FullPath = @"C:\Users\Ana",
         SizeBytes = (long)(gb * Gb),
         FileCount = 41,
+        IsLooseFiles = true,
     };
 
     /// <summary>The mockup's folder: six that can be labelled at 940 by 240, and a tail that cannot.</summary>
@@ -205,6 +206,17 @@ public sealed class DiskTreemapTests
         if (files) merged.Add(LooseFiles(0.1));
 
         Assert.Equal(expected, DiskTreemap.DescribeMerged(merged));
+    }
+
+    /// <summary>
+    /// A real folder named like the loose files row is drawn as the folder it is, not folded into "Other" (#3330).
+    /// </summary>
+    [Fact]
+    public void AFolderNamedLikeTheLooseFilesRow_HasABlockOfItsOwn()
+    {
+        var tiles = Build([Folder("AppData", 3), Folder(DiskAnalyzerService.LooseFilesName, 2)]);
+
+        Assert.Contains(tiles, t => t.Name == DiskAnalyzerService.LooseFilesName && !t.IsOther);
     }
 
     [Fact]

@@ -31,16 +31,19 @@ public sealed class BandwidthHistoryService
     private readonly SemaphoreSlim _fileLock = new(1, 1);
     private readonly string _dataDir;
     private readonly string _dataPath;
+    private readonly TimeProvider _time;
 
     /// <summary>
     /// Creates the service. <paramref name="configDir"/> is overridable so tests exercise the real
     /// append/load/prune paths against a temp directory instead of the user's own history file —
     /// same seam as <see cref="VolumePresetService"/> and <see cref="StandbyPreferenceService"/>.
+    /// <paramref name="time"/> is the clock the ranges and the retention are measured on.
     /// </summary>
-    public BandwidthHistoryService(string? configDir = null)
+    public BandwidthHistoryService(string? configDir = null, TimeProvider? time = null)
     {
         _dataDir = configDir ?? AppDataFolders.Local;
         _dataPath = Path.Join(_dataDir, "bandwidth-history.ndjson");
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>Appends one sample. Best-effort — an IO error is logged and swallowed.</summary>
@@ -72,7 +75,7 @@ public sealed class BandwidthHistoryService
         try
         {
             if (!File.Exists(_dataPath)) return [];
-            var cutoff = DateTime.Now - range;
+            var cutoff = _time.GetLocalNow().DateTime - range;
             var samples = new List<BandwidthSample>();
             await foreach (var line in TailLines.ReadBackwardAsync(_dataPath, ct).ConfigureAwait(false))
             {
@@ -97,7 +100,7 @@ public sealed class BandwidthHistoryService
         {
             if (!File.Exists(_dataPath)) return;
             var lines = await File.ReadAllLinesAsync(_dataPath, ct).ConfigureAwait(false);
-            var kept = Prune(lines, DateTime.Now, TimeSpan.FromDays(RetentionDays));
+            var kept = Prune(lines, _time.GetLocalNow().DateTime, TimeSpan.FromDays(RetentionDays));
             if (kept.Count == lines.Length) return;
             // AtomicFile names the temp, flushes it onto the device and swaps it in. Doing it here
             // meant a fixed "<path>.tmp" that two writers would share, and no cleanup when the swap

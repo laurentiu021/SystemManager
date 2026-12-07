@@ -138,6 +138,45 @@ public class BandwidthHistoryServiceDiskTests : IDisposable
 
     private string DataPath => Path.Combine(_dir, "bandwidth-history.ndjson");
 
+    /// <summary>A clock stopped at one instant, in Romania's time zone.</summary>
+    private sealed class StoppedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
+
+        public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.FindSystemTimeZoneById("GTB Standard Time");
+    }
+
+    /// <summary>One saved sample as the app writes it: the local time with its offset, and the download rate.</summary>
+    private static string Line(string timestamp, double down) =>
+        $$"""{"Timestamp":"{{timestamp}}","DownBytesPerSec":{{down}},"UpBytesPerSec":0}""";
+
+    /// <summary>
+    /// "Last hour" during the hour the clock repeats when summer time ends takes that hour only (#3265).
+    /// </summary>
+    /// <remarks>
+    /// Romania's clocks went back from 04:00 to 03:00 on 25 October 2026. At 03:45 the second time round (UTC+2), the
+    /// sample from 03:10 the first time round (UTC+3) is 95 minutes old. Compared as local times it read as 35 minutes
+    /// old, and the hour took it in. Resource History was fixed for the same case in #3162.
+    /// </remarks>
+    [Fact]
+    public async Task LoadAsync_ForTheLastHour_DuringTheRepeatedHour_TakesOnlyThatHour()
+    {
+        File.WriteAllLines(DataPath,
+        [
+            Line("2026-10-25T03:10:00+03:00", 1),
+            Line("2026-10-25T03:50:00+03:00", 2),
+            Line("2026-10-25T03:10:00+02:00", 3),
+            Line("2026-10-25T03:40:00+02:00", 4),
+        ]);
+        Assert.True(BandwidthHistoryService.TryParse(Line("2026-10-25T03:10:00+03:00", 1), out _), "a fixture line");
+        var service = new BandwidthHistoryService(_dir,
+            new StoppedClock(new DateTimeOffset(2026, 10, 25, 3, 45, 0, TimeSpan.FromHours(2))));
+
+        var loaded = await service.LoadAsync(TimeSpan.FromHours(1));
+
+        Assert.Equal([2d, 3d, 4d], loaded.Select(s => s.DownBytesPerSec));
+    }
+
     /// <summary>
     /// The last hour of a long file is read from its end: with the file's start locked against reading, it still
     /// loads. The load read the whole file first, so the lock failed it (#2853).

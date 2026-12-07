@@ -602,6 +602,77 @@ jobs:
           path: TestResults/**
           retention-days: 14
 
+      # Starts the exe users download, on every pull request. The tests load the assemblies into a test host and never
+      # start the single-file, self-contained bundle, so a build whose exe dies at once passed every check here. On
+      # .NET 11 that is exactly what happened: the exe crashed before writing a line of log (dotnet/wpf#11842), and
+      # the first thing to notice was release.yml's smoke check, after the merge and the tag (#3506, #3509). This
+      # is the same start as that check, moved forward to where a failure stops the pull request: it publishes with
+      # publish.ps1, starts the exe with a startup hook named that does not exist, holds it 25 seconds, and fails
+      # when it has exited, logged an error or fatal line, or logged nothing at all. The release keeps its own full
+      # check (version stamp, version the running app reports, the start without elevation), so a gap here is not a
+      # gap in what ships. Last in the job, so a failure here takes no report from the steps above.
+      - name: Start the published exe
+        shell: pwsh
+        run: |
+          ./publish.ps1 -Configuration Release -Runtime win-x64 -Output publish-check
+          $exe = Resolve-Path "publish-check/SysManager.exe"
+          $marker = Join-Path $env:LOCALAPPDATA 'SysManager\last-crash.json'
+          $logs = Join-Path $env:LOCALAPPDATA 'SysManager\logs'
+
+          # Nothing from an earlier start in this job may be read as this one's.
+          Remove-Item $marker -ErrorAction SilentlyContinue
+          Remove-Item (Join-Path $logs '*.log') -ErrorAction SilentlyContinue
+
+          # Set for this launch only: pwsh is a .NET program too, and would read it as it started.
+          $hook = Join-Path ([IO.Path]::GetTempPath()) "no-such-hook-$([guid]::NewGuid())\StartupHook.dll"
+          $env:DOTNET_STARTUP_HOOKS = $hook
+          $started = Get-Date
+          $app = Start-Process -FilePath $exe -PassThru
+          Remove-Item Env:DOTNET_STARTUP_HOOKS
+
+          Start-Sleep -Seconds 25
+          $alive = -not $app.HasExited
+          $exitCode = if ($app.HasExited) { $app.ExitCode } else { $null }
+          if ($alive) {
+              # Killed, not closed: a first start asks where the window should go when it is closed, and nobody
+              # answers that here. release.yml's smoke check says more.
+              $app.Kill()
+              if (-not $app.WaitForExit(10000)) {
+                  throw "The exe did not exit within 10 seconds of being killed."
+              }
+          }
+
+          $log = if (Test-Path $logs) {
+              Get-ChildItem $logs -Filter '*.log' | Where-Object { $_.LastWriteTime -ge $started } |
+                  Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          } else { $null }
+          if ($log) {
+              Write-Host "--- tail of $($log.Name) ---"
+              Get-Content $log.FullName -Tail 40 | ForEach-Object { Write-Host $_ }
+              Write-Host "--- end of log ---"
+          }
+
+          if (-not $alive) {
+              if (Test-Path $marker) {
+                  Write-Host "--- last-crash.json ---"
+                  Get-Content $marker -Raw | Write-Host
+              }
+              throw "The published exe exited on its own within 25 seconds (exit code $exitCode). It builds and " +
+                    "passes the tests but does not start, so this change would ship an app nobody can open. " +
+                    "An exit with no log is what a crash before the app's own code looks like."
+          }
+          if (-not $log) {
+              throw "The exe stayed alive but wrote no log. LogService.Init writes its first line before any " +
+                    "window appears, so a start with no log is not a start that can be trusted."
+          }
+          $faults = @(Get-Content $log.FullName | Where-Object { $_ -match '\[(ERR|FTL)\]' })
+          if ($faults.Count -gt 0) {
+              Write-Host "--- error and fatal lines from the start ---"
+              $faults | ForEach-Object { Write-Host $_ }
+              throw "The published exe logged $($faults.Count) error or fatal line(s) while it started."
+          }
+          Write-Host "The published exe started, stayed alive for 25s and logged no error."
+
   # Catches a version that was never tagged — otherwise INVISIBLE. auto-release.yml serialises on a
   # concurrency group, and GitHub keeps only ONE pending run per group, so merging two
   # release-triggering PRs in close succession can displace the older queued run. A displaced run

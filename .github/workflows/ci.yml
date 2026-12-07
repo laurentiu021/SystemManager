@@ -51,7 +51,7 @@ jobs:
           # tags, so that check would silently pass against nothing.
           fetch-depth: 0
 
-      - name: Setup .NET 10 SDK
+      - name: Setup the .NET SDK global.json pins
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           # The SDK global.json pins; release.yml's copy of this step explains why it is not
@@ -679,7 +679,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup .NET 10 SDK
+      - name: Setup the .NET SDK global.json pins
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           # The SDK global.json pins; release.yml's copy of this step explains why it is not
@@ -811,7 +811,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup .NET 10 SDK
+      - name: Setup the .NET SDK global.json pins
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           # The SDK global.json pins; release.yml's copy of this step explains why it is not

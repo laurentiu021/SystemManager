@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.0] - 2026-12-07
+
+**SysManager now runs on .NET 11, the newest .NET, released in November 2026. Nothing changes in how you use it.**
+
+### Changed
+- The exe now carries the .NET 11 runtime instead of .NET 10, and is built with the .NET 11 SDK and C# 15. Both
+  .NET releases get security fixes until November 2028, so the move costs no support time.
+- The Microsoft packages that follow the runtime moved with it: Microsoft.Extensions.DependencyInjection,
+  System.Management and System.ServiceProcess.ServiceController 11.0.0, and System.Management.Automation 7.7.0, the
+  PowerShell library SysManager runs its scripts through. The scripts still run in Windows' own PowerShell 5.1.
+- .NET 11 needs a processor with SSE4.2 and POPCNT (x86-64-v2): any Intel processor from 2008 on, any AMD from 2011
+  on, and every processor Windows 11 supports. On an older one the app does not start. The README says so.
+
 ## [1.136.219] - 2026-12-07
 
 **Windows Update's KB column now widens to show every article number of an update that has several.**

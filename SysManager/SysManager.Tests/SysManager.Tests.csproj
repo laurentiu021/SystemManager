@@ -1,12 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <OutputType>Exe</OutputType>
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- WFO2000, new in the .NET 11 desktop analyzers, flags a property that returns a new instance at every read.
+         Here that is the point: a fixture hands each test its own fresh copy, xUnit reads theory data from a
+         property, and the Windows Update stand-in mimics COM, whose properties return a new object at every
+         access. Waived for this project only; the app keeps the rule. -->
+    <NoWarn>$(NoWarn);WFO2000</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

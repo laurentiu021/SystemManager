@@ -80,7 +80,7 @@ starting the whole suite:
 
 ```powershell
 dotnet build SysManager/SysManager.Tests/SysManager.Tests.csproj -c Release
-./SysManager/SysManager.Tests/bin/Release/net10.0-windows/SysManager.Tests.exe `
+./SysManager/SysManager.Tests/bin/Release/net11.0-windows/SysManager.Tests.exe `
     -class SysManager.Tests.ArchitectureTests
 ```
 

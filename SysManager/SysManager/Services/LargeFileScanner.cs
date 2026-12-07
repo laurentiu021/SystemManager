@@ -186,7 +186,7 @@ public sealed class LargeFileScanner
     }
 
     // The system folders and files Duplicate Finder leaves out too, held once in ScanExclusions.
-    private static bool ShouldSkip(string path) => path.AsSpan().ContainsAny(ScanExclusions.SystemFolders);
+    private static bool ShouldSkip(string path) => ScanExclusions.SystemFolders.Covers(path);
 
     private static bool ShouldSkipFile(string name) => ScanExclusions.WindowsManagedFiles.Contains(name);
 }

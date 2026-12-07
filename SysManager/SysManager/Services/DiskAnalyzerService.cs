@@ -2,7 +2,6 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
-using System.Buffers;
 using System.Globalization;
 using System.IO;
 using System.IO.Enumeration;
@@ -58,11 +57,10 @@ public sealed class DiskAnalyzerService
     /// <param name="Failure"><see cref="AnalysisFailure.None"/> when the folder was measured.</param>
     public sealed record Analysis(IReadOnlyList<DiskUsageEntry> Entries, AnalysisFailure Failure);
 
-    // Skip system subtrees that are slow or inaccessible. SearchValues looks for all four in one pass over a path,
-    // without the closure and delegate per folder that Any with a lambda cost (#2854).
-    private static readonly SearchValues<string> SkipSegments = SearchValues.Create(
-        [@"\$recycle.bin", @"\system volume information", @"\windows\winsxs", @"\windows\csc"],
-        StringComparison.OrdinalIgnoreCase);
+    // Skip system subtrees that are slow or inaccessible, each as a whole folder (#3371), without the closure and
+    // delegate per folder that Any with a lambda cost (#2854).
+    private static readonly ExcludedFolders SkipSegments = new(
+        [@"\$recycle.bin", @"\system volume information", @"\windows\winsxs", @"\windows\csc"]);
 
     /// <summary>
     /// The excluded subtrees, in the form a user would recognise, so the UI can say exactly what is
@@ -292,7 +290,7 @@ public sealed class DiskAnalyzerService
     }
 
     // OrdinalIgnoreCase rather than a lowercase copy of the path (#296).
-    private static bool ShouldSkip(string path) => path.AsSpan().ContainsAny(SkipSegments);
+    private static bool ShouldSkip(string path) => SkipSegments.Covers(path);
 
     /// <summary>
     /// One entry of a folder as <see cref="MeasureFolder"/> reads it: a folder's path, or a file's length.

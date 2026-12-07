@@ -130,6 +130,24 @@ public class DiskAnalyzerServiceTests : IDisposable
         Assert.Equal(1024, folder.SizeBytes);
     }
 
+    /// <summary>
+    /// Folders whose names only begin like a system folder are measured like any other, and count toward the total
+    /// (#3371). "System Volume Information Notes" was left out whole.
+    /// </summary>
+    [Fact]
+    public async Task Analyze_AFolderNamedLikeASystemFolder_IsMeasured()
+    {
+        CreateFile(Path.Combine("Projects", "a.bin"), 1024);
+        CreateFile(Path.Combine("Projects", "Windows", "WinSxS-backup", "c.bin"), 512);
+        CreateFile(Path.Combine("System Volume Information Notes", "b.bin"), 2048);
+
+        var entries = (await _service.AnalyzeAsync(_root)).Entries;
+
+        Assert.Equal(["System Volume Information Notes", "Projects"], entries.Select(e => e.Name));
+        Assert.Equal(1024 + 512 + 2048, entries.Sum(e => e.SizeBytes));
+        Assert.Equal(2, entries.Single(e => e.Name == "Projects").FolderCount);
+    }
+
     /// <summary>Hidden and system files, and a hidden folder, count toward their folder as before (#2854).</summary>
     /// <remarks>
     /// A folder is read in one pass now, through a <c>FileSystemEnumerable</c>, where it was listed with GetFiles and

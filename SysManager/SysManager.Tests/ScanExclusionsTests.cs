@@ -9,81 +9,67 @@ using SysManager.Services;
 namespace SysManager.Tests;
 
 /// <summary>
-/// The folders and files the scans leave out answer exactly as the lists they replaced did (#2854).
+/// The folders the scans leave out are matched as whole folders, and the files Windows manages by their exact name.
 /// </summary>
 /// <remarks>
-/// Each scanner asked its own lists through <c>Any</c> with a lambda, a closure and a delegate for every file and
-/// folder. The lists are a <c>SearchValues</c> and a <c>FrozenSet</c> now, and these hold them to the answers of the
-/// old rule, written out here as it was, over paths and names chosen to sit on its edges: case, a folder name cut
-/// short or run on, one inside another folder, and characters outside ASCII.
+/// The lists are a <c>SearchValues</c> and a <c>FrozenSet</c>, so a scan allocates nothing per folder or file (#2854).
+/// The folder check looked for each entry anywhere in a path with nothing closing it, so a folder whose name only began
+/// like one was left out with everything in it: "System Volume Information Notes", "WinSxS-backup",
+/// "windows\cscripts" (#3371). Each scanner is asked through its own check, so none can keep the old rule unseen.
 /// </remarks>
 public class ScanExclusionsTests
 {
-    private static readonly string[] ScannerFolders =
-        [@"\$recycle.bin", @"\system volume information", @"\windows\winsxs", @"\windows\system32\config",
-         @"\windows\csc"];
-
-    private static readonly string[] DiskAnalyzerFolders =
-        [@"\$recycle.bin", @"\system volume information", @"\windows\winsxs", @"\windows\csc"];
-
     private static readonly string[] Files = ["pagefile.sys", "hiberfil.sys", "swapfile.sys"];
 
-    private static bool AsBefore(string[] folders, string path) =>
-        folders.Any(folder => path.Contains(folder, StringComparison.OrdinalIgnoreCase));
+    /// <summary>A scanner's own folder check, as the walk asks it.</summary>
+    private static bool Asks(Type scanner, string method, string path) =>
+        (bool)scanner.GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [path])!;
 
-    private static IEnumerable<string> Paths(string[] folders)
+    /// <summary>Paths on the rule's edges: case, a closing separator, a name cut short or run on, one inside.</summary>
+    public static TheoryData<string, bool> FolderPaths => new()
     {
-        foreach (var folder in ScannerFolders.Concat(folders).Distinct())
-        {
-            yield return @"C:" + folder;
-            yield return @"C:" + folder.ToUpperInvariant() + @"\inside";
-            yield return @"C:" + folder[..^1];
-            yield return @"X:\a" + folder + "b";
-            yield return @"\\server\share" + folder;
-        }
+        { @"C:\$Recycle.Bin", true },
+        { @"C:\$RECYCLE.BIN\S-1-5-21", true },
+        { @"C:\Ünïcödé\$RECYCLE.BIN\S-1-5-21", true },
+        { @"C:\System Volume Information", true },
+        { @"C:\System Volume Information\", true },
+        { @"\\server\share\System Volume Information\tracking.log", true },
+        { @"C:\Windows\WinSxS", true },
+        { @"C:\Windows\winsxs\amd64_x", true },
+        { @"C:\Windows\System32\config", true },
+        { @"C:\Windows\System32\Config\SAM", true },
+        { @"C:\Windows\CSC", true },
+        { @"D:\Docs\System Volume Information Notes", false },
+        { @"D:\Docs\System Volume Information Notes\2026", false },
+        { @"C:\Windows\WinSxS-backup", false },
+        { @"C:\Users\me\Documents\windows\cscripts", false },
+        { @"C:\windows\system32\configs", false },
+        { @"C:\windows\system32\configuration", false },
+        { @"C:\$recycle.bi", false },
+        { @"X:\a\$recycle.binb", false },
+        { @"C:\Windows", false },
+        { @"C:\Users\me\Documents", false },
+        { "", false },
+    };
 
-        yield return @"C:\Users\me\Documents";
-        yield return @"D:\Games\Steam\steamapps\common";
-        yield return @"C:\Windows\System32\Config\SAM";
-        yield return @"C:\windows\system32\configuration";
-        yield return @"C:\windows\system32\conf";
-        yield return @"C:\Ünïcödé\$RECYCLE.BIN\S-1-5-21";
-        yield return @"C:\Windows\WinSxS";
-        yield return @"C:\Windows";
-        yield return "";
-    }
+    [Theory]
+    [MemberData(nameof(FolderPaths))]
+    public void LargeFiles_LeavesOutWholeSystemFoldersOnly(string path, bool excluded)
+        => Assert.Equal(excluded, Asks(typeof(LargeFileScanner), "ShouldSkip", path));
 
-    [Fact]
-    public void TheScannersFolderCheck_AnswersAsTheListItReplaced()
+    [Theory]
+    [MemberData(nameof(FolderPaths))]
+    public void DuplicateFinder_LeavesOutWholeSystemFoldersOnly(string path, bool excluded)
+        => Assert.Equal(excluded, Asks(typeof(DuplicateFileService), "ShouldSkipDir", path));
+
+    [Theory]
+    [MemberData(nameof(FolderPaths))]
+    public void DiskAnalyzer_LeavesOutWholeSystemFoldersOnly_ButMeasuresSystem32Config(string path, bool excluded)
     {
-        var paths = Paths(ScannerFolders).ToList();
+        // Disk Analyzer reports how the space is used, so it counts what System32\config holds.
+        var config = excluded && path.Contains(@"\system32\config", StringComparison.OrdinalIgnoreCase);
 
-        foreach (var path in paths)
-        {
-            Assert.True(AsBefore(ScannerFolders, path) == path.AsSpan().ContainsAny(ScanExclusions.SystemFolders),
-                $"'{path}' is answered differently from the list it replaced");
-        }
-
-        // Vacuity floor: the corpus holds both answers.
-        Assert.Contains(paths, path => AsBefore(ScannerFolders, path));
-        Assert.Contains(paths, path => !AsBefore(ScannerFolders, path));
-    }
-
-    [Fact]
-    public void DiskAnalyzersFolderCheck_AnswersAsTheListItReplaced()
-    {
-        var shouldSkip = typeof(DiskAnalyzerService)
-            .GetMethod("ShouldSkip", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var paths = Paths(DiskAnalyzerFolders).ToList();
-
-        foreach (var path in paths)
-        {
-            Assert.True(AsBefore(DiskAnalyzerFolders, path) == (bool)shouldSkip.Invoke(null, [path])!,
-                $"'{path}' is answered differently from the list it replaced");
-        }
-
-        // Disk Analyzer measures System32\config, which the two file scanners do not enter.
-        Assert.False((bool)shouldSkip.Invoke(null, [@"C:\Windows\System32\config"])!);
+        Assert.Equal(excluded && !config, Asks(typeof(DiskAnalyzerService), "ShouldSkip", path));
     }
 
     [Theory]

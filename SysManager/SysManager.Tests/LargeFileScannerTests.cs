@@ -314,6 +314,18 @@ public class LargeFileScannerTests : IDisposable
         Assert.Contains(found, f => f.Path == inside);
     }
 
+    /// <summary>A folder whose name only begins like a system folder is scanned like any other (#3371).</summary>
+    [Fact]
+    public async Task ScanAsync_AFolderNamedLikeASystemFolder_IsScanned()
+    {
+        var inside = Path.Combine(CreateSubDir(Path.Combine("windows", "cscripts")), "big.bin");
+        File.WriteAllBytes(inside, new byte[4096]);
+
+        var found = await _scanner.ScanAsync(_root, minSizeBytes: 1024);
+
+        Assert.Contains(found, f => f.Path == inside);
+    }
+
     // ---------- the paging files the skip list already named (#2386) ----------
 
     [Fact]

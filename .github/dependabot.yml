@@ -80,3 +80,10 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+    ignore:
+      # .NET 11 is held back: a WPF app published as one self-contained file does not start on it. Since .NET 11,
+      # DirectWriteForwarder.dll is a mixed-mode assembly, which cannot load from inside the bundle, so the exe dies in
+      # Application's type initializer (dotnet/wpf#11842, still open on 11.0.0). 1.137.0 was built on .NET 11 and the
+      # release's start check refused to publish it. Remove this entry once that issue is fixed in a release.
+      - dependency-name: "dotnet-sdk"
+        versions: [">= 11"]

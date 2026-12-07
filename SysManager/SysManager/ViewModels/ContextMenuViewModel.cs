@@ -84,7 +84,8 @@ public sealed partial class ContextMenuViewModel : ElevatedViewModelBase
 
     /// <summary>
     /// Gate for the long-running commands so overlapping Scan/Refresh/ApplyPreset runs
-    /// can't mutate <see cref="_allEntries"/> concurrently or race two Explorer restarts.
+    /// can't mutate <see cref="_allEntries"/> concurrently or race two Explorer restarts. A switch's
+    /// change holds it too, so a scan cannot replace the list under a change still being made (#3373).
     /// The startup scan calls <see cref="ScanAsync"/> directly (not via the command) so it
     /// is unaffected by this gate.
     /// </summary>
@@ -97,6 +98,7 @@ public sealed partial class ContextMenuViewModel : ElevatedViewModelBase
         RefreshCommand.NotifyCanExecuteChanged();
         ApplyPresetCommand.NotifyCanExecuteChanged();
         RestartExplorerCommand.NotifyCanExecuteChanged();
+        ToggleEntryCommand.NotifyCanExecuteChanged();
     }
 
     protected override void Dispose(bool disposing)
@@ -149,16 +151,27 @@ public sealed partial class ContextMenuViewModel : ElevatedViewModelBase
     }
 
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task ToggleEntryAsync(object? parameter)
     {
         if (parameter is not ContextMenuEntry entry) return;
 
         var desiredState = entry.IsEnabled;
 
-        // Only the registry write leaves this thread: the row already shows the state asked for, and is put back on
-        // this thread below when Windows refuses it (#2765).
-        var success = await Task.Run(() => _service.WriteStateAsync(entry, desiredState));
+        // Busy until the change is made, so Refresh, Apply Preset, Restart Explorer and the other switches wait for it.
+        // Every change first exports the key with reg.exe, and a scan meanwhile replaced the list under it (#3373).
+        IsBusy = true;
+        bool success;
+        try
+        {
+            // Only the registry write leaves this thread: the row already shows the state asked for, and is put back
+            // on this thread below when Windows refuses it (#2765).
+            success = await Task.Run(() => _service.WriteStateAsync(entry, desiredState));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
 
         if (success)
         {

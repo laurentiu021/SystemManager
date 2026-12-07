@@ -218,7 +218,8 @@ public sealed class DiskAnalyzerService
                 FullPath = rootPath,
                 SizeBytes = rootFilesSize,
                 FileCount = rootFileCount,
-                FolderCount = 0
+                FolderCount = 0,
+                IsLooseFiles = true
             });
         }
 

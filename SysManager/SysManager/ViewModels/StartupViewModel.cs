@@ -217,6 +217,7 @@ public sealed partial class StartupViewModel : ViewModelBase
         // seconds, and a Refresh meanwhile read the task before the change landed and replaced every row, so the new
         // row showed the old state under a status line saying it had changed (#3373).
         IsBusy = true;
+        IsProgressIndeterminate = true;
         bool success;
         try
         {
@@ -229,6 +230,7 @@ public sealed partial class StartupViewModel : ViewModelBase
         finally
         {
             IsBusy = false;
+            IsProgressIndeterminate = false;
         }
 
         if (success)

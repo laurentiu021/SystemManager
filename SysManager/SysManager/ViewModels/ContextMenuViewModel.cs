@@ -161,6 +161,7 @@ public sealed partial class ContextMenuViewModel : ElevatedViewModelBase
         // Busy until the change is made, so Refresh, Apply Preset, Restart Explorer and the other switches wait for it.
         // Every change first exports the key with reg.exe, and a scan meanwhile replaced the list under it (#3373).
         IsBusy = true;
+        IsProgressIndeterminate = true;
         bool success;
         try
         {
@@ -171,6 +172,7 @@ public sealed partial class ContextMenuViewModel : ElevatedViewModelBase
         finally
         {
             IsBusy = false;
+            IsProgressIndeterminate = false;
         }
 
         if (success)

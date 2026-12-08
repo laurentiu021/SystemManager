@@ -91,12 +91,53 @@ public sealed class WelcomeOverlayUiTests
         });
     }
 
-    private static WelcomeOverlay Laid(WelcomeViewModel welcome)
+    /// <summary>
+    /// The card fits a window narrower than itself: its text wraps and its buttons take a second row, so nothing is cut
+    /// off on a small screen at high scaling (#3514).
+    /// </summary>
+    /// <remarks>
+    /// The window's minimum width of 960 drops to the screen's work area when the screen is smaller. A 1280-pixel
+    /// screen at 200% leaves the window 640 wide, 624 inside its frame, and a 1024-pixel one leaves 496. The card was a
+    /// fixed 600 wide with a 24 margin on each side, so at those widths both its edges and the last button were cut.
+    /// At the default window it is still 600.
+    /// </remarks>
+    [Theory]
+    [InlineData(1264)]
+    [InlineData(624)]
+    [InlineData(496)]
+    public void TheCard_FitsTheWindow_WithEveryButtonOnScreen(int width)
+    {
+        StaHelper.Run(() =>
+        {
+            var overlay = Laid(new WelcomeViewModel(new FakeFirstRun(), new RecordingNavigation()), new Size(width, 640));
+            var card = (FrameworkElement)Descendants<ScrollViewer>(overlay).Single().Content;
+
+            Assert.Equal(Math.Min(600, width - 48), card.ActualWidth, 0.5);
+            var cut = new[] { card }.Concat(LayoutClip.LaidOut(card))
+                .Where(e => LayoutClip.IsCutAcross(e, out _))
+                .Select(e => $"{LayoutClip.Describe(e)}, {e.ActualWidth:F0} wide")
+                .ToList();
+            Assert.True(cut.Count == 0, $"in a window {width} px wide, these are cut off:\n  " + string.Join("\n  ", cut));
+
+            var buttons = Descendants<Button>(overlay).ToList();
+            Assert.Equal(3, buttons.Count);
+            foreach (var button in buttons)
+            {
+                var box = button.TransformToAncestor(overlay).TransformBounds(new Rect(button.RenderSize));
+                Assert.True(box.Left >= 0 && box.Right <= width,
+                    $"in a window {width} px wide, \"{button.Content}\" runs from {box.Left:F0} to {box.Right:F0}");
+            }
+        });
+    }
+
+    private static WelcomeOverlay Laid(WelcomeViewModel welcome) => Laid(welcome, new Size(1280, 820));
+
+    private static WelcomeOverlay Laid(WelcomeViewModel welcome, Size window)
     {
         AppResources.Ensure();
         var overlay = new WelcomeOverlay { DataContext = welcome };
-        overlay.Measure(new Size(1280, 820));
-        overlay.Arrange(new Rect(0, 0, 1280, 820));
+        overlay.Measure(window);
+        overlay.Arrange(new Rect(window));
         overlay.UpdateLayout();
         return overlay;
     }

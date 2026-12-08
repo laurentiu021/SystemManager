@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.6] - 2026-12-08
+
+**The first-run Welcome screen fits a small screen at high scaling.**
+
+### Fixed
+- The Welcome card was a fixed 600 pixels wide. On a small screen at high scaling the window can be narrower than
+  that, for example 640 on a 1280-pixel screen at 200%, and the card was cut off on both sides, along with the
+  "Just look around" button. The card now narrows with the window and its text wraps. When the three buttons no
+  longer fit on one row, they move onto a second one. "Just look around" now sits after the other two instead of at
+  the far right, so it can move to the second row too (#3514). The card had been fixed at 600 since the Welcome
+  screen was added in 1.129.0.
+
 ## [1.137.5] - 2026-12-07
 
 **A screen reader now says how many tabs the sidebar search found, or that it found none.**

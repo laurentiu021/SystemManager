@@ -45,6 +45,12 @@ public class ListItemWordsTests
         Assert.Equal("Downloads", new ScanLocation("Downloads", @"C:\Users\Public\Downloads").ToString());
     }
 
+    /// <summary>A folder holding one file and one folder is read as "1 file, 1 folder" (#3413).</summary>
+    [Fact]
+    public void AFolderRowOfOneFileAndOneFolder_IsSingular()
+        => Assert.Equal($"Notes, {FormatHelper.FormatSize(17)}, 1 file, 1 folder",
+            new DiskUsageEntry { Name = "Notes", SizeBytes = 17, FileCount = 1, FolderCount = 1 }.ToString());
+
     [Fact]
     public void AFolderRow_IsWhatTheRowShows_InTheRowsOwnFigures()
     {

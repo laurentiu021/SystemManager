@@ -372,6 +372,39 @@ public class DeepCleanupViewModelTests : IDisposable
 
     // ---------- deletion confirmation gate (Round 2a) ----------
 
+    /// <summary>The confirmation for one file asks to delete "1 file" (#3413).</summary>
+    [Fact]
+    public async Task TheConfirmation_ForOneFile_SaysFile()
+    {
+        var prevDialog = DialogService.Instance;
+        var dialog = Substitute.For<IDialogService>();
+        dialog.Confirm(Arg.Any<string>(), Arg.Any<string>()).Returns(false);
+        DialogService.Instance = dialog;
+        try
+        {
+            var vm = NewVm();
+            vm.Categories.Add(new CleanupCategory
+            {
+                Name = "Temp",
+                Description = "test",
+                Paths = [],
+                TotalSizeBytes = 1,
+                FileCount = 1,
+                IsSelected = true
+            });
+
+            await vm.CleanCommand.ExecuteAsync(null);
+
+            dialog.Received(1).Confirm(
+                Arg.Is<string>(m => m.StartsWith("Permanently delete 1 file (~", StringComparison.Ordinal)),
+                Arg.Any<string>());
+        }
+        finally
+        {
+            DialogService.Instance = prevDialog;
+        }
+    }
+
     [Fact]
     public async Task Clean_WhenUserDeclinesConfirm_DeletesNothing()
     {
@@ -863,9 +896,9 @@ public class DeepCleanupViewModelTests : IDisposable
         await vm.CleanCommand.ExecuteAsync(null);
 
         Assert.Equal("Cancelled.", vm.CleanStatusLine);
-        Assert.Equal("Cancelled after it freed 10 B across 1 files", vm.CleanSummary);
+        Assert.Equal("Cancelled after it freed 10 B across 1 file", vm.CleanSummary);
         var entry = Assert.Single(ActivityLogService.Instance.GetRecent(10));
-        Assert.Equal(("Deep Cleanup", "Cancelled after it freed 10 B across 1 files"), (entry.Action, entry.Detail));
+        Assert.Equal(("Deep Cleanup", "Cancelled after it freed 10 B across 1 file"), (entry.Action, entry.Detail));
         Assert.Equal(0, Assert.Single(vm.Categories, c => c.Name == "Delivery Optimization cache").TotalSizeBytes);
         Assert.Equal("Scan complete.", vm.ScanStatusLine);   // the sizes were read again
     }

@@ -989,7 +989,7 @@ public class DiskAnalyzerViewModelTests
 
             Assert.Single(vm.Entries);
             Assert.StartsWith("0 folders · ", vm.ScanSummary, StringComparison.Ordinal);
-            Assert.EndsWith(" · 1 files", vm.ScanSummary, StringComparison.Ordinal);
+            Assert.EndsWith(" · 1 file", vm.ScanSummary, StringComparison.Ordinal);
         }
         finally
         {

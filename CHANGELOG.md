@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.9] - 2026-12-08
+
+**One file reads "1 file", not "1 files", in Deep Cleanup and Disk Analyzer.**
+
+### Fixed
+- Deep Cleanup always used the plural, so a category holding one file read "1 files", a Recycle Bin holding one
+  item read "1 items", and a clean that removed one file reported "Freed 10 B across 1 files" on the tab, in the
+  notification, in the Dashboard's Recent activity and in Recent Changes. Its confirmation asked to "Permanently
+  delete 1 files". Disk Analyzer's summary read "1 folders" and "1 files", its progress "1 folders measured", and a
+  screen reader heard "1 files, 1 folders" for a folder row. All of them now say "1 file", "1 item" and "1 folder"
+  for one, through one formatting rule. The Recycle Bin's own line already did (#3413). These had read this way
+  since each was written.
+
 ## [1.137.8] - 2026-12-08
 
 **An AMD graphics card with more than 4 GB is reported with its full memory.**

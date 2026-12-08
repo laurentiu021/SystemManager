@@ -39,6 +39,27 @@ public class ProcessDescriptionServiceTests
         Assert.Equal(expected, Sut.GetSafety(processName));
     }
 
+    /// <summary>
+    /// An open Calculator is recognised. System32's calc.exe only starts the Store app and exits, and the program that
+    /// stays running is CalculatorApp.exe on Windows 11 and Calculator.exe on Windows 10, both from Microsoft's
+    /// package in WindowsApps. The database knew only "calc", so an open Calculator was "Not recognised" (#3404).
+    /// </summary>
+    [Theory]
+    [InlineData("CalculatorApp")]
+    [InlineData("Calculator")]
+    public void AnOpenCalculator_IsRecognised_FromItsPackage(string processName)
+    {
+        var svc = Sut;
+        var image = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps",
+            "Microsoft.WindowsCalculator_11.2405.2.0_x64__8wekyb3d8bbwe", processName + ".exe");
+
+        var entry = svc.Lookup(processName, image);
+
+        Assert.NotNull(entry);
+        Assert.Equal((svc.GetDescription("calc"), "Productivity", ProcessSafety.System),
+            (entry.Description, entry.Category, entry.Safety));
+    }
+
     [Fact]
     public void GetSafety_UnknownProcess_ReturnsUnknown()
     {

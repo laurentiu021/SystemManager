@@ -83,6 +83,8 @@
   { "name": "mspaint", "description": "Microsoft Paint — basic image editor", "category": "Productivity", "safety": "System" },
   { "name": "SnippingTool", "description": "Snipping Tool — screenshot capture utility", "category": "Productivity", "safety": "System" },
   { "name": "calc", "description": "Calculator — Windows calculator app", "category": "Productivity", "safety": "System" },
+  { "name": "CalculatorApp", "description": "Calculator — Windows calculator app", "category": "Productivity", "safety": "System" },
+  { "name": "Calculator", "description": "Calculator — Windows calculator app", "category": "Productivity", "safety": "System" },
   { "name": "Photoshop", "description": "Adobe Photoshop — professional image editing", "category": "Creative", "safety": "Trusted" },
   { "name": "blender", "description": "Blender — open-source 3D modeling and animation", "category": "Creative", "safety": "Trusted" },
   { "name": "OneDrive", "description": "Microsoft OneDrive — cloud file sync and backup", "category": "Cloud", "safety": "Trusted" },

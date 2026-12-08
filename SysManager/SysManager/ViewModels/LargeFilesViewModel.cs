@@ -100,7 +100,9 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
         Func<Task<IReadOnlyList<FixedDriveService.FixedDrive>>>? enumerateDrives = null)
     {
         _scan = scan ?? scanner.ScanAsync;
-        _enumerateDrives = enumerateDrives ?? (() => drives.EnumerateAsync());
+        // Every ready fixed drive: the chkdsk list leaves out exFAT and FAT32, so a portable USB SSD was never offered
+        // (#3348).
+        _enumerateDrives = enumerateDrives ?? (() => drives.EnumerateAsync(anyFileSystem: true));
         _selectInExplorer = selectInExplorer ?? SelectInExplorer;
         InitializeAsync(InitAsync);
     }

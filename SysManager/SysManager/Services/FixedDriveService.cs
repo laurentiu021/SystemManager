@@ -39,7 +39,7 @@ public sealed class FixedDriveService
 
     /// <summary>Whether a ready fixed drive of file system <paramref name="format"/> is listed.</summary>
     internal static bool IsListed(string format, bool anyFileSystem) =>
-        format.ToUpperInvariant() is "NTFS" or "REFS";
+        anyFileSystem || format.ToUpperInvariant() is "NTFS" or "REFS";
 
     /// <summary>The ready fixed drives, every one or only those chkdsk can check.</summary>
     public static IReadOnlyList<FixedDrive> Enumerate(bool anyFileSystem)

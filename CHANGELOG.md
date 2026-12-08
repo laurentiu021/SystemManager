@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.8] - 2026-12-08
+
+**An AMD graphics card with more than 4 GB is reported with its full memory.**
+
+### Fixed
+- The System Report and the diagnostics About copies read a graphics card's memory from its driver's registry key,
+  because the figure Windows reports elsewhere stops just under 4 GB. The key was found by checking that its
+  device match was the start of the card's device id. AMD's drivers match by vendor, device and revision, and the
+  card's id has its subsystem between the device and the revision, so no key was found and an 8, 12 or 16 GB
+  Radeon read as about 4 GB. Two cards of one model shared the first matching key's figure. The key is now the one
+  the card's own device entry names, and when that entry cannot be read, the key whose match names this card part
+  by part (#3401). AMD cards had read this way since the driver key was first used, in the fix for #1231.
+
 ## [1.137.7] - 2026-12-08
 
 **Disk Analyzer, Duplicate Finder and File Lock Detector no longer read a typed `C:` as the folder SysManager runs

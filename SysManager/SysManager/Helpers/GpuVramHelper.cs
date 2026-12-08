@@ -4,6 +4,7 @@
 
 using System.IO;
 using Microsoft.Win32;
+using SysManager.Services;
 
 namespace SysManager.Helpers;
 
@@ -48,22 +49,29 @@ public static class GpuVramHelper
     /// <c>PNPDeviceID</c>. Returns null when the key/value is absent or unreadable — the caller
     /// then falls back to AdapterRAM.
     /// </summary>
-    public static ulong? ReadQwMemorySize(string? pnpDeviceId)
+    public static ulong? ReadQwMemorySize(string? pnpDeviceId) =>
+        ReadQwMemorySize(pnpDeviceId, PerformanceService.ReadDeviceDriver, ReadAdapterValue, AdapterSubKeys);
+
+    /// <summary><see cref="ReadQwMemorySize(string?)"/> through the registry reads given, so a test decides what they find.</summary>
+    /// <param name="pnpDeviceId">The adapter's device instance id, as WMI's <c>PNPDeviceID</c> gives it.</param>
+    /// <param name="readDriver">The <c>Driver</c> value of a device's key under <c>Enum</c>.</param>
+    /// <param name="readAdapter">A value of one display-class subkey, by the subkey's name and the value's.</param>
+    /// <param name="adapters">The display-class subkeys' names.</param>
+    internal static ulong? ReadQwMemorySize(
+        string? pnpDeviceId,
+        Func<string, string?> readDriver,
+        Func<string, string, object?> readAdapter,
+        Func<IEnumerable<string>> adapters)
     {
         if (string.IsNullOrEmpty(pnpDeviceId)) return null;
         try
         {
-            using var classKey = Registry.LocalMachine.OpenSubKey(ClassRoot);
-            if (classKey is null) return null;
-
-            foreach (var sub in classKey.GetSubKeyNames())
+            foreach (var sub in adapters())
             {
-                using var adapter = classKey.OpenSubKey(sub);
-                if (adapter is null) continue;
-                if (adapter.GetValue("MatchingDeviceId") is not string match) continue;
+                if (readAdapter(sub, "MatchingDeviceId") is not string match) continue;
                 if (!pnpDeviceId.StartsWith(match, StringComparison.OrdinalIgnoreCase)) continue;
 
-                if (adapter.GetValue("HardwareInformation.qwMemorySize") is { } qw)
+                if (readAdapter(sub, "HardwareInformation.qwMemorySize") is { } qw)
                 {
                     var bytes = Convert.ToUInt64(qw);
                     return bytes > 0 ? bytes : null;
@@ -77,5 +85,17 @@ public static class GpuVramHelper
         catch (FormatException) { /* unexpected value type — fall back to AdapterRAM */ }
         catch (InvalidCastException) { /* unexpected value type — fall back to AdapterRAM */ }
         return null;
+    }
+
+    private static object? ReadAdapterValue(string subKey, string name)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"{ClassRoot}\{subKey}");
+        return key?.GetValue(name);
+    }
+
+    private static string[] AdapterSubKeys()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(ClassRoot);
+        return key?.GetSubKeyNames() ?? [];
     }
 }

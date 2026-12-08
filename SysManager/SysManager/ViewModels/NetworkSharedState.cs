@@ -238,13 +238,17 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
         var card = GatewayCard();
         if (card is not null && string.Equals(card.Host, found, StringComparison.OrdinalIgnoreCase)) return;
 
-        // A card the user turned off stays off for the next router.
-        var enabled = card?.IsEnabled ?? true;
-        if (card is not null) RemoveTargetInternal(card);
+        // A card the user turned off stays off for the next router, and for the same one found again after the PC
+        // had no gateway for a moment: the choice is kept apart from the card, which goes meanwhile (#3405).
+        if (card is not null)
+        {
+            _gatewayEnabled = card.IsEnabled;
+            RemoveTargetInternal(card);
+        }
 
         if (!string.IsNullOrEmpty(found))
         {
-            AddTarget("Gateway", found, TargetRole.Gateway, isEnabled: enabled);
+            AddTarget("Gateway", found, TargetRole.Gateway, isEnabled: _gatewayEnabled);
             // First, as it was when the router was found at launch. None is added when the router's address is a
             // target of the user's already.
             var index = GatewayCard() is { } added ? Targets.IndexOf(added) : -1;
@@ -256,6 +260,9 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
     }
 
     private PingTarget? GatewayCard() => Targets.FirstOrDefault(t => t.Role == TargetRole.Gateway && !t.IsCustom);
+
+    // Whether the Gateway card is on, kept while the PC has no gateway and so no card.
+    private bool _gatewayEnabled = true;
 
     // ── Presets ──
 

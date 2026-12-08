@@ -197,6 +197,13 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
             return;
         }
 
+        // The scanner lists nothing at once for a Top below 1, and that read as a scan that found nothing (#3380).
+        if (top < 1 || minSizeMb < 0)
+        {
+            ScanStatus = top < 1 ? TopBelowOne : MinSizeBelowZero;
+            return;
+        }
+
         // A drive unplugged since the list was read, or a folder since removed: the scanner returns nothing for either,
         // and that read as a scan that found nothing (#2764).
         if (!Directory.Exists(location.Path))

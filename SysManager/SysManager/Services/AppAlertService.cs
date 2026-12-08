@@ -231,7 +231,8 @@ public sealed partial class AppAlertService : IDisposable
     /// </summary>
     internal static string WithoutVersion(string name)
     {
-        var stripped = VersionNumber().Replace(name, " ");
+        var stripped = UpdateNumber().Replace(name, " ");
+        stripped = VersionNumber().Replace(stripped, " ");
         stripped = EmptyBrackets().Replace(stripped, " ");
         return Spaces().Replace(stripped, " ").Trim(' ', '-');
     }
@@ -244,6 +245,14 @@ public sealed partial class AppAlertService : IDisposable
     /// </remarks>
     [GeneratedRegex(@"(?<![\w.])v?(?>\d+(?:\.\d+)+)[a-z]?(?![\w.])", RegexOptions.IgnoreCase)]
     private static partial Regex VersionNumber();
+
+    /// <summary>
+    /// An update number as part of the name, as "Update 441" in "Java 8 Update 441 (64-bit)". It has no dot, so the
+    /// version rule left it, and each Java 8 update was a program never seen before (#3345). "Windows Update Assistant",
+    /// with no number after it, stays.
+    /// </summary>
+    [GeneratedRegex(@"(?<![\w.])Update\s+\d+(?![\w.])", RegexOptions.IgnoreCase)]
+    private static partial Regex UpdateNumber();
 
     /// <summary>Brackets left empty once their version is gone.</summary>
     [GeneratedRegex(@"\(\s*\)|\[\s*\]")]

@@ -109,8 +109,10 @@ public sealed class DiskAnalyzerService
         CancellationToken ct,
         Func<string, string[]> listDirectories)
     {
-        if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
+        // A typed C: is the folder SysManager runs in on drive C, and a relative name is read inside it (#3398).
+        if (SystemPaths.AsFullyQualified(rootPath) is not { } root || !Directory.Exists(root))
             return new Analysis([], AnalysisFailure.NotFound);
+        rootPath = root;
 
         // Guard the ROOT the user picked, not just the top-level entries inside it. Junctions were already
         // skipped one level down, which reads as complete until the root itself is one: the breakdown then

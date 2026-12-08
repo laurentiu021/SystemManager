@@ -87,7 +87,13 @@ public sealed partial class FileLockViewModel : ElevatedViewModelBase
         StatusMessage = "Scanning…";
         try
         {
-            string target = Path.Trim().Trim('"');
+            // A typed C: is the folder SysManager runs in on drive C, and a relative name is read inside it (#3398).
+            if (SystemPaths.AsFullyQualified(Path.Trim().Trim('"')) is not { } target)
+            {
+                ShowLockers([]);
+                StatusMessage = NotAFullPathStatus;
+                return;
+            }
             var scan = await Task.Run(() => _service.FindLockers(target)).ConfigureAwait(true);
             HasScanned = true;
             if (scan is null)

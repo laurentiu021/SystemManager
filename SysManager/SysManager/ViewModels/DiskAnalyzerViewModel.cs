@@ -261,6 +261,14 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
             return;
         }
 
+        // A typed C: is the folder SysManager runs in on drive C, and a relative name is read inside it (#3398).
+        if (SystemPaths.AsFullyQualified(path) is not { } full)
+        {
+            StatusMessage = NotAFullPathStatus;
+            return;
+        }
+        path = full;
+
         using var opLock = OperationLockService.Instance.TryAcquire(OperationCategory.Disk, "Disk Analysis");
         if (opLock is null)
         {

@@ -203,6 +203,14 @@ public sealed partial class DuplicateFileViewModel : ViewModelBase
             return;
         }
 
+        // A typed C: is the folder SysManager runs in on drive C, and a relative name is read inside it (#3398).
+        if (SystemPaths.AsFullyQualified(folder) is not { } full)
+        {
+            StatusMessage = NotAFullPathStatus;
+            return;
+        }
+        folder = full;
+
         using var opLock = OperationLockService.Instance.TryAcquire(OperationCategory.Disk, "Duplicate File Scan");
         if (opLock is null)
         {

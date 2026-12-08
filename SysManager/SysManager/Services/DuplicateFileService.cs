@@ -139,8 +139,10 @@ public sealed class DuplicateFileService
         CancellationToken ct,
         Func<string, FileSystemInfo[]> list)
     {
-        if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
+        // A typed C: is the folder SysManager runs in on drive C, and a relative name is read inside it (#3398).
+        if (SystemPaths.AsFullyQualified(rootPath) is not { } root || !Directory.Exists(root))
             return new DuplicateScan([], ScanFailure.NotFound);
+        rootPath = root;
 
         // Guard the traversal ROOT, not just its children. The user picks this folder, so a junction or
         // symlink here walks into its target and reports duplicates OUTSIDE the folder they chose — and this

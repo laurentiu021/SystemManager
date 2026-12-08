@@ -33,8 +33,10 @@ public sealed class LargeFileScanner
         IProgress<LargeFileProgress>? progress,
         CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
+        // A typed C: is the folder SysManager runs in on drive C, and a relative name is read inside it (#3398).
+        if (SystemPaths.AsFullyQualified(rootPath) is not { } root || !Directory.Exists(root))
             return [];
+        rootPath = root;
 
         // Guard the traversal ROOT, not just its children. The user picks this folder, so a junction or
         // symlink here walks straight into its target and lists files OUTSIDE the folder they chose — and

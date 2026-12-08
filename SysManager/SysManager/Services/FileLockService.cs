@@ -70,6 +70,10 @@ public sealed class FileLockService : IFileLockService
         if (string.IsNullOrWhiteSpace(path))
             throw new ArgumentException("Path must not be empty.", nameof(path));
 
+        // A typed C: is the folder SysManager runs in on drive C, and a relative name is read inside it (#3398).
+        path = SystemPaths.AsFullyQualified(path)
+            ?? throw new ArgumentException("The path does not start from a drive letter or a share.", nameof(path));
+
         if (File.Exists(path))
             return QueryRestartManager([path]) is { } found ? new FileLockScan(found, IsFolder: false, 1, false) : null;
 

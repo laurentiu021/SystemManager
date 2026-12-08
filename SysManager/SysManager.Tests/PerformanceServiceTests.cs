@@ -80,6 +80,26 @@ public class PerformanceServiceTests : IDisposable
         Assert.Equal("", guid);
     }
 
+    /// <summary>
+    /// A plan's name is everything between the first parenthesis after its GUID and the line's last one, so a name
+    /// that has parentheses of its own keeps them. It was cut at the first ")", so "HP Optimized (Modern Standby)"
+    /// read "HP Optimized (Modern Standby" on the tab, in the recovery record, in Restore All's question and in Undo
+    /// Changes (#3293).
+    /// </summary>
+    [Theory]
+    [InlineData("Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (HP Optimized (Modern Standby))",
+        "HP Optimized (Modern Standby)")]
+    [InlineData("Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Test (Quiet) (2))", "Test (Quiet) (2)")]
+    [InlineData("Schéma (GUID) : 381b4222-f694-41f0-9685-ff5bb260df2e  (Utilisation normale)", "Utilisation normale")]
+    [InlineData("Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)", "Balanced")]
+    public void ParseActivePlan_ANameWithParentheses_KeepsThem(string line, string expected)
+    {
+        var (name, guid) = PerformanceService.ParseActivePlan([line]);
+
+        Assert.Equal(expected, name);
+        Assert.Equal("381b4222-f694-41f0-9685-ff5bb260df2e", guid);
+    }
+
     [Fact]
     public void ParseActivePlan_HighPerformance_Parses()
     {

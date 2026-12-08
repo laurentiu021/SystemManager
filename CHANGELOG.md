@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.15] - 2026-12-08
+
+**Performance Mode shows a power plan's whole name when the name has parentheses of its own.**
+
+### Fixed
+- Performance Mode read the active plan's name from Windows between the first opening and the first closing
+  parenthesis on the line. A plan named with parentheses of its own, such as a maker's "HP Optimized (Modern
+  Standby)", read "HP Optimized (Modern Standby", without its last parenthesis. That cut name was shown as the
+  active plan, saved in the record Restore All uses, and repeated in Restore All's question and in Undo Changes. On
+  a Windows whose label itself has a parenthesis before the plan, the label was read as the name. The name now runs
+  from the first parenthesis after the plan's identifier to the last one on the line (#3293). Names had been cut
+  this way since Performance Mode first showed the plan.
+
 ## [1.137.14] - 2026-12-08
 
 **A refused entry is explained in a plain sentence, and an address pasted with a space around it is accepted.**

@@ -202,8 +202,7 @@ public static partial class RecycleBinHelper
 public readonly record struct RecycleBinContents(long Bytes, long Items)
 {
     /// <summary>"3 items, 1.2 GB", for a sentence that says what was emptied.</summary>
-    public string Display => string.Create(CultureInfo.InvariantCulture,
-        $"{Items:N0} item{(Items == 1 ? "" : "s")}, {FormatHelper.FormatSize(Bytes)}");
+    public string Display => $"{FormatHelper.Counted(Items, "item", "items")}, {FormatHelper.FormatSize(Bytes)}";
 }
 
 /// <summary>How emptying the Recycle Bin went.</summary>

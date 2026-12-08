@@ -325,12 +325,13 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
 
             ScanSummary = EntryCount == 0
                 ? "No subfolders found."
-                : string.Create(CultureInfo.InvariantCulture,
-                    $"{folders} folders · {FormatSize(TotalSize)} total · {TotalFiles:N0} files");
+                : $"{Counted(folders, "folder", "folders")} · {FormatSize(TotalSize)} total · "
+                  + Counted(TotalFiles, "file", "files");
             HasScanned = true;
             await UpdateTrendAndRememberAsync(path, ct).ConfigureAwait(true);
             StatusMessage = "Analysis complete.";
-            ToastService.Instance.Show("Disk Analysis complete", $"{folders} folders, {FormatSize(TotalSize)} total");
+            ToastService.Instance.Show("Disk Analysis complete",
+                $"{Counted(folders, "folder", "folders")}, {FormatSize(TotalSize)} total");
             Log.Information("Disk analysis completed: {Folders} folders, {Size} total",
                 folders, FormatSize(TotalSize));
         }
@@ -385,7 +386,7 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
         if (string.IsNullOrEmpty(leaf)) leaf = p.CurrentFolder;
 
         ScanReadout = string.Create(CultureInfo.InvariantCulture,
-            $"{p.FoldersScanned:N0} folders measured · {leaf}");
+            $"{Counted(p.FoldersScanned, "folder", "folders")} measured · {leaf}");
     }
 
     /// <summary>
@@ -631,4 +632,6 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
     }
 
     private static string FormatSize(long bytes) => Helpers.FormatHelper.FormatSize(bytes);
+
+    private static string Counted(long count, string one, string many) => Helpers.FormatHelper.Counted(count, one, many);
 }

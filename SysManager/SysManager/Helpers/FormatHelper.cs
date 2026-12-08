@@ -85,7 +85,7 @@ public static class FormatHelper
     /// app shows is (#3413).
     /// </summary>
     public static string Counted(long count, string one, string many) =>
-        string.Create(CultureInfo.InvariantCulture, $"{count:N0} {many}");
+        string.Create(CultureInfo.InvariantCulture, $"{count:N0} {(count == 1 ? one : many)}");
 
     /// <summary>
     /// Joins names for a sentence: "a", "a and b", "a, b and c", or "" for none.

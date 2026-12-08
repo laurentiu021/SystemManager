@@ -251,7 +251,8 @@ public sealed partial class DeepCleanupViewModel : ElevatedViewModelBase
         var totalBytes = selected.Sum(c => c.TotalSizeBytes);
         var fileCount = selected.Sum(c => c.FileCount);
         if (!DialogService.Instance.Confirm(
-                string.Create(CultureInfo.InvariantCulture, $"Permanently delete {fileCount:N0} files (~{FormatHelper.FormatSize(totalBytes)}) ") +
+                $"Permanently delete {FormatHelper.Counted(fileCount, "file", "files")} " +
+                $"(~{FormatHelper.FormatSize(totalBytes)}) " +
                 $"across {selected.Count} categor{(selected.Count == 1 ? "y" : "ies")}?\n\n" +
                 (selected.Any(c => c.IsRecycleBin)
                     ? "This includes emptying the Recycle Bin on every drive, so whatever is in it now " +

@@ -94,7 +94,9 @@ public sealed partial class CleanupCategory : ObservableObject, Helpers.ISelecta
     {
         get
         {
-            var counted = string.Create(CultureInfo.InvariantCulture, $"{FileCount:N0} {(IsRecycleBin ? "items" : "files")}");
+            var counted = IsRecycleBin
+                ? FormatHelper.Counted(FileCount, "item", "items")
+                : FormatHelper.Counted(FileCount, "file", "files");
             return SkippedCount > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"{counted} · {SkippedCount:N0} skipped")
                 : counted;
@@ -141,9 +143,10 @@ public sealed record CleanupResult
             var what = (FilesDeleted, RecycleBinEmptied) switch
             {
                 (0, { } bin) => $"{freed} by emptying the Recycle Bin ({bin.Display})",
-                (var files, { } bin) => string.Create(CultureInfo.InvariantCulture,
-                    $"{freed} across {files:N0} files, and emptied the Recycle Bin ({bin.Display})"),
-                (var files, null) => string.Create(CultureInfo.InvariantCulture, $"{freed} across {files:N0} files"),
+                (var files, { } bin) =>
+                    $"{freed} across {FormatHelper.Counted(files, "file", "files")}, "
+                    + $"and emptied the Recycle Bin ({bin.Display})",
+                (var files, null) => $"{freed} across {FormatHelper.Counted(files, "file", "files")}",
             };
             var line = Cancelled ? $"Cancelled after it freed {what}" : $"Freed {what}";
             return Errors.Count > 0 ? $"{line} · {Errors.Count} skipped" : line;

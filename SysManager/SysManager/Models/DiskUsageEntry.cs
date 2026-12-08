@@ -38,7 +38,7 @@ public sealed partial class DiskUsageEntry : ObservableObject
     /// class's own was its type name (#2785). Invariant, as the row's own figures are.
     /// </summary>
     public override string ToString() =>
-        string.Create(CultureInfo.InvariantCulture,
-            $"{Name}, {SizeDisplay}, {FileCount:N0} files, {FolderCount:N0} folders")
+        $"{Name}, {SizeDisplay}, {FormatHelper.Counted(FileCount, "file", "files")}, "
+        + FormatHelper.Counted(FolderCount, "folder", "folders")
         + (IsAccessDenied ? ", partly unreadable" : "");
 }

@@ -95,6 +95,31 @@ public class CleanupResultTests
     public void Summary_OfACleanCancelledBeforeAnythingWent_SaysSo()
         => Assert.Equal("Cancelled before anything was removed", new CleanupResult { Cancelled = true }.Summary);
 
+    /// <summary>A clean that removed one file says "1 file", and a Recycle Bin row of one item "1 item" (#3413).</summary>
+    [Fact]
+    public void OneFile_AndOneItem_AreSingular()
+    {
+        Assert.Equal("Freed 10 B across 1 file", new CleanupResult { BytesFreed = 10, FilesDeleted = 1 }.Summary);
+        Assert.Equal("Freed 14 B across 1 file, and emptied the Recycle Bin (1 item, 4 B)",
+            new CleanupResult { BytesFreed = 14, FilesDeleted = 1, RecycleBinEmptied = new RecycleBinContents(4, 1) }.Summary);
+
+        Assert.Equal("1 file", Category(files: 1).CountDisplay);
+        Assert.Equal("1 file · 1 skipped", Category(files: 1, skipped: 1).CountDisplay);
+        Assert.Equal("1 item", Category(files: 1, bin: true).CountDisplay);
+        Assert.Equal("2 items", Category(files: 2, bin: true).CountDisplay);
+        Assert.Equal("0 files", Category(files: 0).CountDisplay);
+    }
+
+    private static CleanupCategory Category(int files, int skipped = 0, bool bin = false) => new()
+    {
+        Name = "Temp",
+        Description = "test",
+        Paths = [],
+        FileCount = files,
+        SkippedCount = skipped,
+        IsRecycleBin = bin,
+    };
+
     [Fact]
     public void Summary_OfAFinishedClean_ReadsAsBefore()
     {

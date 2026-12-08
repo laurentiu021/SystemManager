@@ -10,6 +10,26 @@ namespace SysManager.Tests;
 
 public class FormatHelperTests
 {
+    /// <summary>One thing is "1 file"; any other count takes the plural, grouped the same on every PC (#3413).</summary>
+    [Theory]
+    [InlineData(1, "1 file")]
+    [InlineData(0, "0 files")]
+    [InlineData(2, "2 files")]
+    [InlineData(1204, "1,204 files")]
+    public void Counted_IsSingularForOne_AndPluralOtherwise(long count, string expected)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+        try
+        {
+            Assert.Equal(expected, FormatHelper.Counted(count, "file", "files"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     [Theory]
     [InlineData(0, "0 B")]
     [InlineData(1, "1 B")]

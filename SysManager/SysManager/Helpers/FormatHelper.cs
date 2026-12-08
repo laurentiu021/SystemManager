@@ -81,6 +81,13 @@ public static class FormatHelper
         : value.ToString("F1", CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// A count and the word for what it counts: "1 file", "0 files", "1,204 files". Invariant, as every figure the
+    /// app shows is (#3413).
+    /// </summary>
+    public static string Counted(long count, string one, string many) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count:N0} {(count == 1 ? one : many)}");
+
+    /// <summary>
     /// Joins names for a sentence: "a", "a and b", "a, b and c", or "" for none.
     /// </summary>
     public static string JoinForSentence(IReadOnlyList<string> items) => items.Count switch

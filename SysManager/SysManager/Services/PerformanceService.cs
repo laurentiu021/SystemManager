@@ -504,8 +504,10 @@ public sealed partial class PerformanceService : IDisposable
             var m = PowerPlanGuidRegex().Match(line);
             if (!m.Success) continue;
             var guid = m.Value;
-            var parenStart = line.IndexOf('(');
-            var parenEnd = line.IndexOf(')');
+            // From the first parenthesis after the GUID to the line's last: a name can hold parentheses of its own,
+            // and a translated label can have one before the GUID (#3293).
+            var parenStart = line.IndexOf('(', m.Index + m.Length);
+            var parenEnd = line.LastIndexOf(')');
             var name = parenStart >= 0 && parenEnd > parenStart
                 ? line[(parenStart + 1)..parenEnd].Trim()
                 : guid;

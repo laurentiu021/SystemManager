@@ -425,6 +425,12 @@ internal static class SystemPaths
         path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
         && Path.IsPathFullyQualified(path) && File.Exists(path);
 
+    /// <summary>
+    /// A folder or file path someone typed, as a full path: a bare drive such as <c>C:</c> as that drive's root, and
+    /// null for anything else that is not fully qualified (#3398).
+    /// </summary>
+    internal static string? AsFullyQualified(string? path) => string.IsNullOrWhiteSpace(path) ? null : path;
+
     /// <summary>True when <paramref name="full"/> is the root of a drive, with or without its separator.</summary>
     /// <remarks>
     /// Shared by the leftover search and the File Shredder, which both refuse a drive root, so the rule exists once.

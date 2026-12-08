@@ -305,6 +305,22 @@ public class DiskAnalyzerViewModelTests
         Assert.False(vm.HasScanned);
     }
 
+    /// <summary>
+    /// A relative path is not analysed, and the tab says what to type, rather than measuring the folder SysManager
+    /// runs in under the name typed (#3398).
+    /// </summary>
+    [Fact]
+    public async Task ARelativePath_SaysToTypeAFullOne_AndAnalyzesNothing()
+    {
+        var vm = NewVm();
+        vm.SelectedPath = ".";
+
+        await vm.AnalyzeCommand.ExecuteAsync(null);
+
+        Assert.Equal(ViewModelBase.NotAFullPathStatus, vm.StatusMessage);
+        Assert.False(vm.HasScanned);
+    }
+
     [Fact]
     public async Task AFolderPastedWithQuotes_IsAnalyzed()
     {

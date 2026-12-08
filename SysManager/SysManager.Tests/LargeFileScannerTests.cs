@@ -99,6 +99,21 @@ public class LargeFileScannerTests : IDisposable
         Assert.Equal([@"C:\Data\one.bin", @"C:\Data\two.bin"], biggest.Largest().Select(f => f.Path));
     }
 
+    /// <summary>
+    /// A relative path names a folder inside the one SysManager runs in, never the one the user meant, so nothing is
+    /// listed from it (#3398).
+    /// </summary>
+    [Fact]
+    public async Task Scan_ARelativePath_ListsNothing()
+    {
+        Assert.True(Directory.EnumerateFiles(".").Any(f => new FileInfo(f).Length > 0),
+            "the current folder holds no file, so an empty result would prove nothing");
+
+        var result = await _scanner.ScanAsync(".", minSizeBytes: 1, top: 10);
+
+        Assert.Empty(result);
+    }
+
     [Fact]
     public async Task Scan_EmptyDir_ReturnsEmpty()
     {

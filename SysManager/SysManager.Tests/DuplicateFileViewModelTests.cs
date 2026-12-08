@@ -473,6 +473,22 @@ public class DuplicateFileViewModelTests
         Assert.False(vm.HasScanned);
     }
 
+    /// <summary>
+    /// A relative path is not scanned, and the tab says what to type, rather than walking the folder SysManager runs
+    /// in under the name typed (#3398).
+    /// </summary>
+    [Fact]
+    public async Task ARelativePath_SaysToTypeAFullOne_AndScansNothing()
+    {
+        var vm = NewVm();
+        vm.SelectedFolder = ".";
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.Equal(ViewModelBase.NotAFullPathStatus, vm.StatusMessage);
+        Assert.False(vm.HasScanned);
+    }
+
     [Fact]
     public async Task AFolderPastedWithQuotes_IsScanned()
     {

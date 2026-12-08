@@ -57,6 +57,34 @@ public class FileLockViewModelTests
         Assert.False(vm.ScanCommand.CanExecute(null));
     }
 
+    /// <summary>
+    /// A relative path is not checked, and the tab says what to type; a bare drive is checked as its root (#3398).
+    /// </summary>
+    [Fact]
+    public async Task Scan_ARelativePath_SaysToTypeAFullOne_AndChecksNothing()
+    {
+        var service = Substitute.For<IFileLockService>();
+        var vm = NewVm(service);
+        vm.Path = "Downloads";
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        service.DidNotReceiveWithAnyArgs().FindLockers(default!);
+        Assert.Equal(ViewModelBase.NotAFullPathStatus, vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task Scan_ABareDrive_ChecksItsRoot()
+    {
+        var service = Substitute.For<IFileLockService>();
+        var vm = NewVm(service);
+        vm.Path = "D:";
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        service.Received(1).FindLockers(@"D:\");
+    }
+
     [Fact]
     public void Scan_DisabledWhileBusy()
     {

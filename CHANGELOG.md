@@ -10,6 +10,21 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.7] - 2026-12-08
+
+**Disk Analyzer, Duplicate Finder and File Lock Detector no longer read a typed `C:` as the folder SysManager runs
+from.**
+
+### Fixed
+- A bare drive such as `C:` means, to Windows, the current folder on that drive, which for SysManager is the folder
+  it was started from, often Downloads. A name such as `Downloads` or `.` is read inside the same folder. Disk
+  Analyzer measured that folder and showed and saved it as the analysis of "C:", Duplicate Finder walked it as if it
+  were the drive, and File Lock Detector checked its files and listed the programs using them, each one click from
+  End process. A bare drive is now that drive's root, so `C:` analyses `C:\`. Any other path that does not start
+  from a drive letter or a network share is refused, and the tab says to type the full path or use Browse (#3398).
+  The tabs had read a typed path this way since each first took one. Large Files has no box to type in, but its
+  scan refuses such a path too.
+
 ## [1.137.6] - 2026-12-08
 
 **The first-run Welcome screen fits a small screen at high scaling.**

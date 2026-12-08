@@ -147,6 +147,17 @@ public sealed class FileLockServiceTests : IDisposable
         Assert.Throws<FileNotFoundException>(() => new FileLockService().FindLockers(missing));
     }
 
+    /// <summary>
+    /// A relative path names something inside the folder SysManager runs in, never what the user meant, so it is
+    /// refused before anything is checked (#3398).
+    /// </summary>
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("Downloads")]
+    public void ARelativePath_IsRefused(string typed)
+        => Assert.Throws<ArgumentException>(() => new FileLockService().FindLockers(typed));
+
     [Fact]
     public void AnEmptyPath_IsRefused()
         => Assert.Throws<ArgumentException>(() => new FileLockService().FindLockers("  "));

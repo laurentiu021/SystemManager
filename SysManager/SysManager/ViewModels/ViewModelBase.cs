@@ -84,6 +84,13 @@ public abstract partial class ViewModelBase : ObservableObject, IDisposable
     internal const string FolderNotFoundReason =
         "It no longer exists. Pick it again, or reconnect the drive it was on.";
 
+    /// <summary>
+    /// What a tab with a path box says when the path typed is not a full one, such as <c>Downloads</c> or <c>.</c>,
+    /// which Windows would read inside the folder SysManager runs in (#3398).
+    /// </summary>
+    internal const string NotAFullPathStatus =
+        "That is not a full path. Type it from the drive letter on, such as D:\\Photos, or use Browse.";
+
     /// <summary>Why a folder picked to scan could not be: Windows would not list it.</summary>
     internal const string FolderUnreadableReason =
         "Windows did not let SysManager list what is in it. Try Run as administrator, or pick another folder.";

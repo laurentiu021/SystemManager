@@ -95,6 +95,37 @@ public class BatteryHealthViewModelTests
         return vm;
     }
 
+    /// <summary>
+    /// The summary's health has the same decimal mark as the Health tile under it, whatever the PC's region. It read
+    /// "Health 87,5%" on a Romanian, German or French PC, over a tile that read "87.5%" (#3381).
+    /// </summary>
+    [Fact]
+    public async Task TheSummarysHealth_HasTheTilesDecimalMark_OnACommaLocale()
+    {
+        var battery = new Models.BatteryInfo
+        {
+            HasBattery = true,
+            Name = "Primary",
+            ChargePercent = 80,
+            Status = "Charging",
+            DesignCapacityMWh = 40000,
+            FullChargeCapacityMWh = 35000,
+        };
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("ro-RO");
+        try
+        {
+            var vm = await SettledVm(() => Task.FromResult<Models.BatteryInfo?>(battery));
+
+            Assert.Equal("87.5%", vm.Battery.HealthDisplay);
+            Assert.Equal("Primary · 80% · Health 87.5% · Charging", vm.Summary);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     [Fact]
     public async Task AReadThatFailed_SaysSo_NotThatThereIsNoBattery()
     {

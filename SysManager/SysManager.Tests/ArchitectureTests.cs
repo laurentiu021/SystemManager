@@ -12227,6 +12227,105 @@ public partial class ArchitectureTests
             + $"\n({wrapped} already wrapped)");
     }
 
+    /// <summary>
+    /// A double, float or decimal put into an interpolated string with no format goes through CurrentCulture as well, so
+    /// it needs the same invariant wrapper as a formatted one (#3381).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="EveryCultureSensitiveNumberFormat_NamesItsCulture"/> reads only holes with a format, so Battery
+    /// Health's summary put a bare <c>{Battery.HealthPercent}</c> into its line and read "Health 87,5%" on a comma
+    /// locale, over a tile that read "87.5%". Source text carries no types, so a hole is judged by the members it
+    /// names: through the type its file declares where the first name is one of that type's members, otherwise by its
+    /// last name, and then only when every member of that name in the app holds a fraction. A local is not followed: a
+    /// lower-case name alone is not judged by name, and the compiler's types are left out, since their fields are
+    /// captured locals.
+    /// </remarks>
+    [Fact]
+    public void EveryBareFractionHole_NamesItsCulture()
+    {
+        var types = AppAssembly.GetTypes();
+        var byName = types
+            .Where(t => !t.Name.Contains('<', StringComparison.Ordinal)
+                        && !t.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+            .SelectMany(t => t.GetMembers(MemberLookup).Select(m => (m.Name, Type: TypeHeld(m))))
+            .Where(m => m.Type is not null)
+            .GroupBy(m => m.Name, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(m => m.Type!).ToList(), StringComparer.Ordinal);
+
+        // The known case: the summary's hole, which holds a double, is found through its file's own type.
+        Assert.True(HoldsAFraction(["Battery", "HealthPercent"], typeof(ViewModels.BatteryHealthViewModel), byName),
+            "Battery.HealthPercent was not read as a double through BatteryHealthViewModel, so this guard finds nothing.");
+
+        var offenders = new List<string>();
+        var holes = 0;
+        foreach (var file in Directory.EnumerateFiles(TestPaths.AppProject(), "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
+                              StringComparison.Ordinal)) continue;
+
+            var source = File.ReadAllText(file);
+            var owner = types.FirstOrDefault(t => t.Name == Path.GetFileNameWithoutExtension(file));
+            foreach (var match in InterpolatedString().Matches(source).Cast<Match>())
+            {
+                var before = source[Math.Max(0, match.Index - 120)..match.Index];
+                if (SerilogCall().IsMatch(before) || InvariantWrapper().IsMatch(before)) continue;
+
+                foreach (var hole in BareMemberHole().Matches(match.Value).Cast<Match>())
+                {
+                    holes++;
+                    var path = hole.Groups["path"].Value.Replace("?", "", StringComparison.Ordinal)
+                        .Replace("!", "", StringComparison.Ordinal).Split('.');
+                    if (!HoldsAFraction(path, owner, byName)) continue;
+
+                    var line = source[..match.Index].Count(c => c == '\n') + 1;
+                    offenders.Add($"{Path.GetFileName(file)}:{line} {hole.Value}");
+                }
+            }
+        }
+
+        // Vacuity floor: 1,724 such holes were measured when this was written.
+        Assert.True(holes >= 1200, $"only {holes} bare member holes were read, so the scan is not seeing the app.");
+        Assert.True(offenders.Count == 0,
+            "These put a double, float or decimal into a string through CurrentCulture, so a comma locale shows "
+            + "\"87,5\" beside the app's \"87.5\". Wrap the string in string.Create(CultureInfo.InvariantCulture, "
+            + "$\"…\"), or use a display property that does:\n  " + string.Join("\n  ", offenders));
+    }
+
+    private const BindingFlags MemberLookup =
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
+    private static Type? TypeHeld(MemberInfo member) => member switch
+    {
+        PropertyInfo p => p.PropertyType,
+        FieldInfo f => f.FieldType,
+        _ => null,
+    };
+
+    private static bool IsFraction(Type type) =>
+        (Nullable.GetUnderlyingType(type) ?? type) is var t
+        && (t == typeof(double) || t == typeof(float) || t == typeof(decimal));
+
+    /// <summary>
+    /// Whether the member <paramref name="path"/> names holds a fraction: followed from <paramref name="owner"/> when
+    /// its first name is one of that type's members, otherwise judged by its last name across the app.
+    /// </summary>
+    private static bool HoldsAFraction(string[] path, Type? owner, Dictionary<string, List<Type>> byName)
+    {
+        var current = owner;
+        foreach (var name in path)
+        {
+            current = current?.GetMember(name, MemberLookup | BindingFlags.FlattenHierarchy)
+                .Select(TypeHeld).FirstOrDefault(t => t is not null);
+            if (current is null) break;
+        }
+        if (current is not null) return IsFraction(current);
+        return char.IsUpper(path[^1][0]) && byName.TryGetValue(path[^1], out var all) && all.All(IsFraction);
+    }
+
+    // A hole that is a member name or a chain of them, with no format, no alignment and no call.
+    [GeneratedRegex(@"\{(?<path>[A-Za-z_][\w?!]*(?:\.[A-Za-z_][\w?!]*)*)\}", RegexOptions.CultureInvariant)]
+    private static partial Regex BareMemberHole();
+
     // An interpolated string literal. The nested-quote alternative is load-bearing: C# allows
     // $"…{(b ? "y" : "n")}…", and a pattern without it silently skips those strings — one such site
     // (ShortcutCleanerViewModel) was missed by exactly that omission.

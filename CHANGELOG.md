@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.12] - 2026-12-08
+
+**Battery Health's summary shows its health with the same decimal mark as the tile under it.**
+
+### Fixed
+- On a PC set to a region that writes decimals with a comma, such as Romanian, German or French, the summary at the
+  top of Battery Health read "Health 87,5%" while the Health tile below it read "87.5%". The summary now uses the
+  tile's own figure (#3381). The check that every number on screen uses the same decimal mark read only numbers
+  given a format, and this one had none. It now also checks a fractional value put into a line as it is. The
+  summary had read this way since the tile was made consistent in #2795.
+
 ## [1.137.11] - 2026-12-08
 
 **Drivers shows each driver's own date in every time zone, not the day before it west of UTC.**

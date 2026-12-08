@@ -160,7 +160,7 @@ public sealed partial class BatteryHealthViewModel : ElevatedViewModelBase
 
             Summary = Battery.HasBattery
                 ? Battery.HealthPercent >= 0
-                    ? $"{Battery.Name} · {Battery.ChargePercent}% · Health {Battery.HealthPercent}% · {Battery.Status}"
+                    ? $"{Battery.Name} · {Battery.ChargePercent}% · Health {Battery.HealthDisplay} · {Battery.Status}"
                     : $"{Battery.Name} · {Battery.ChargePercent}% · Health: {MissingHealth} · {Battery.Status}"
                 : "No battery detected — this device runs on AC power only.";
 

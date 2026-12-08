@@ -21,9 +21,13 @@
          by a separate Border behind it, because an Effect on the element that holds the text renders that text
          without ClearType. -->
     <Grid Background="{DynamicResource Scrim}">
-        <!-- Scrolls only if the window is too short for the card, which a 640px-tall window is not. -->
+        <!-- Scrolls only if the window is too short for the card, which a 640px-tall window is not. It never scrolls
+             sideways, so the card is at most 600 wide and narrows with the window: the window's minimum width drops
+             to the screen's work area, which at high scaling can be narrower than 600 (#3514). Stretched, not
+             centred: a centred card would be as wide as its longest wrapped line, a few pixels short of the room it
+             has. Held to its MaxWidth, a stretched element is centred all the same. -->
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-            <Grid Width="600" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid MaxWidth="600" Margin="24" VerticalAlignment="Center">
                 <Border CornerRadius="{StaticResource RadiusLg}" Background="{DynamicResource Surface1}">
                     <Border.Effect>
                         <DropShadowEffect ShadowDepth="8" BlurRadius="32" Opacity="0.6" Color="Black"/>
@@ -96,29 +100,33 @@
                         </Grid>
 
                         <!-- One primary, the safest first step; the second a secondary; the way out a ghost. Three
-                             purple buttons would tell the reader nothing about where to start. -->
-                        <DockPanel Margin="0,22,0,0" LastChildFill="False">
+                             purple buttons would tell the reader nothing about where to start. A WrapPanel with the
+                             0,0,8,8 button margin of About and Quick Cleanup, so a narrow card puts the buttons on a
+                             second row rather than cutting the last one off. -->
+                        <WrapPanel Margin="0,22,0,0">
                             <Button x:Name="CheckHealthButton"
                                     Content="Check my PC's health"
                                     Command="{Binding CheckHealthCommand}"
                                     Style="{StaticResource PrimaryButton}"
+                                    Margin="0,0,8,8"
                                     AutomationProperties.AutomationId="WelcomeCheckHealth"
                                     AutomationProperties.Name="Check my PC's health — open System Health"/>
                             <Button Content="Clean up junk files"
                                     Command="{Binding CleanUpCommand}"
                                     Style="{StaticResource SecondaryButton}"
-                                    Margin="10,0,0,0"
+                                    Margin="0,0,8,8"
                                     AutomationProperties.AutomationId="WelcomeCleanUp"
                                     AutomationProperties.Name="Clean up junk files — open Quick Cleanup"/>
-                            <Button DockPanel.Dock="Right"
-                                    Content="Just look around"
+                            <Button Content="Just look around"
                                     Command="{Binding LookAroundCommand}"
                                     Style="{StaticResource GhostButton}"
+                                    Margin="0,0,8,8"
                                     AutomationProperties.AutomationId="WelcomeLookAround"
                                     AutomationProperties.Name="Just look around — close this and stay on this page"/>
-                        </DockPanel>
+                        </WrapPanel>
+                        <!-- 4 here and the buttons' 8 below them keep the 12 the caption had under the row. -->
                         <TextBlock Text="Shown once. Esc, or any of the three buttons, closes it for good."
-                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
             </Grid>

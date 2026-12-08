@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.14] - 2026-12-08
+
+**A refused entry is explained in a plain sentence, and an address pasted with a space around it is accepted.**
+
+### Fixed
+- DNS & Hosts showed each refusal with .NET's own text on the end, such as "Invalid IP address: 300.1.1.1
+  (Parameter 'ip')", on the line a screen reader also reads out. Environment Variables' Add did the same for a
+  variable name, and App Updates, Uninstaller and Bulk Installer for a package they could not pass to winget. The
+  refusals are now plain sentences. DNS & Hosts also checked the address and name as typed, so "10.0.0.5 " pasted
+  from a web page was refused with nothing visibly wrong. The address, the name and a new variable's name are now
+  taken without the spaces around them (#3352). Both had read this way since each check was written.
+
 ## [1.137.13] - 2026-12-08
 
 **Large Files no longer reports a scan that never ran when Top is 0.**

@@ -42,6 +42,24 @@ public class WingetServiceValidationTests
         await Assert.ThrowsAsync<ArgumentException>(() => svc.UpgradeAsync(id));
     }
 
+    /// <summary>
+    /// A refused package ID reaches the row's status as a sentence, without .NET's " (Parameter 'packageId')" (#3352).
+    /// </summary>
+    [Fact]
+    public async Task ARefusedId_IsAPlainSentence_InEachOfTheThreeCommands()
+    {
+        var ps = new PowerShellRunner();
+        const string id = "pkg; calc.exe";
+        var refusals = new[]
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => new WingetService(ps).UpgradeAsync(id)),
+            await Assert.ThrowsAsync<ArgumentException>(() => new UninstallerService(ps).UninstallAsync(id)),
+            await Assert.ThrowsAsync<ArgumentException>(() => new BulkInstallerService(ps).InstallAsync(id)),
+        };
+
+        Assert.All(refusals, r => Assert.DoesNotContain("(Parameter", r.Message, StringComparison.Ordinal));
+    }
+
     [Theory]
     [MemberData(nameof(InvalidIds))]
     public async Task UninstallerService_UninstallAsync_RejectsInvalidId(string id)

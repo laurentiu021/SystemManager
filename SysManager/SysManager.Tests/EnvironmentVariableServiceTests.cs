@@ -43,6 +43,21 @@ public class EnvironmentVariableServiceTests
     public void ValidateName_RejectsInvalidNames(string name)
         => Assert.Throws<ArgumentException>(() => EnvironmentVariableService.ValidateName(name));
 
+    /// <summary>A name typed with a space around it is taken without it, as the hosts entries are (#3352).</summary>
+    [Fact]
+    public void ValidateName_TakesANameWithoutTheSpacesAroundIt()
+        => Assert.Equal("JAVA_HOME", EnvironmentVariableService.ValidateName("  JAVA_HOME "));
+
+    /// <summary>A refusal reaches the status line as a sentence, without .NET's " (Parameter 'name')" (#3352).</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("has space")]
+    public void ValidateName_ARefusal_IsAPlainSentence(string name)
+    {
+        var refused = Assert.Throws<ArgumentException>(() => EnvironmentVariableService.ValidateName(name));
+        Assert.DoesNotContain("(Parameter", refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ValidateName_RejectsOverlongName()
         => Assert.Throws<ArgumentException>(() => EnvironmentVariableService.ValidateName(new string('A', 256)));

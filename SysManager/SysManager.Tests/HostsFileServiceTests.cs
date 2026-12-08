@@ -296,6 +296,42 @@ public class HostsFileServiceTests
         finally { try { Directory.Delete(dir, recursive: true); } catch { } }
     }
 
+    /// <summary>
+    /// An address or name pasted with a space around it is taken without it. Both were checked as typed, so
+    /// "10.0.0.5 " was refused with a message that showed nothing wrong, and the trim that built the entry never ran
+    /// (#3352).
+    /// </summary>
+    [Fact]
+    public void AddEntry_AnAddressAndNameWithSpacesAround_AreTakenWithout()
+    {
+        var (svc, _, dir) = NewServiceWithTempHosts("127.0.0.1 localhost\n");
+        try
+        {
+            var entry = svc.AddEntry(" 10.0.0.5 ", "\tintranet.local ");
+            Assert.Equal(("10.0.0.5", "intranet.local"), (entry.IpAddress, entry.Hostname));
+        }
+        finally { Remove(dir); }
+    }
+
+    /// <summary>
+    /// A refusal is a sentence for the status line, which also reads it to a screen reader: .NET's
+    /// " (Parameter 'ip')" was on the end of every one (#3352).
+    /// </summary>
+    [Theory]
+    [InlineData("300.1.1.1", "example.com")]
+    [InlineData("1.1.1.1", "")]
+    [InlineData("1.1.1.1", "bad host")]
+    public void AddEntry_ARefusal_IsAPlainSentence(string ip, string hostname)
+    {
+        var (svc, _, dir) = NewServiceWithTempHosts("127.0.0.1 localhost\n");
+        try
+        {
+            var refused = Assert.Throws<ArgumentException>(() => svc.AddEntry(ip, hostname));
+            Assert.DoesNotContain("(Parameter", refused.Message, StringComparison.Ordinal);
+        }
+        finally { Remove(dir); }
+    }
+
     // ---------- F40: standalone comment / blank-line preservation ----------
 
     [Fact]

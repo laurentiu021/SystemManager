@@ -12236,13 +12236,17 @@ public partial class ArchitectureTests
     /// Health's summary put a bare <c>{Battery.HealthPercent}</c> into its line and read "Health 87,5%" on a comma
     /// locale, over a tile that read "87.5%". Source text carries no types, so a hole is judged by the members it
     /// names: through the type its file declares where the first name is one of that type's members, otherwise by its
-    /// last name, and then only when every member of that name in the app holds a fraction. A local is not followed.
+    /// last name, and then only when every member of that name in the app holds a fraction. A local is not followed: a
+    /// lower-case name alone is not judged by name, and the compiler's types are left out, since their fields are
+    /// captured locals.
     /// </remarks>
     [Fact]
     public void EveryBareFractionHole_NamesItsCulture()
     {
         var types = AppAssembly.GetTypes();
         var byName = types
+            .Where(t => !t.Name.Contains('<', StringComparison.Ordinal)
+                        && !t.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
             .SelectMany(t => t.GetMembers(MemberLookup).Select(m => (m.Name, Type: TypeHeld(m))))
             .Where(m => m.Type is not null)
             .GroupBy(m => m.Name, StringComparer.Ordinal)
@@ -12315,7 +12319,7 @@ public partial class ArchitectureTests
             if (current is null) break;
         }
         if (current is not null) return IsFraction(current);
-        return byName.TryGetValue(path[^1], out var all) && all.All(IsFraction);
+        return char.IsUpper(path[^1][0]) && byName.TryGetValue(path[^1], out var all) && all.All(IsFraction);
     }
 
     // A hole that is a member name or a chain of them, with no format, no alignment and no call.

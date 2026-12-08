@@ -30,7 +30,7 @@ public sealed class BulkInstallerService
     {
         // Validate wingetId before interpolating it into the winget command line.
         if (!WingetId.IsValid(wingetId))
-            throw new ArgumentException("Invalid package ID.", nameof(wingetId));
+            throw new ArgumentException("Invalid package ID."); // shown on the row as it is (#3352)
 
         var args = $"install --id \"{wingetId}\" -e --silent --accept-source-agreements --accept-package-agreements --disable-interactivity";
         return await _runner.RunProcessAsync("winget", args, ct).ConfigureAwait(false);

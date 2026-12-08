@@ -89,7 +89,7 @@ public sealed partial class UninstallerService
         if (!WingetId.IsValid(packageId) && !WingetId.IsLocalUninstallId(packageId))
             throw new ArgumentException(
                 "Windows does not give this app an identifier SysManager can pass to winget safely, "
-                + "so it has to be removed from Windows' own Settings > Apps page.", nameof(packageId));
+                + "so it has to be removed from Windows' own Settings > Apps page."); // shown as it is (#3352)
 
         EnsureStandardIntegrity();
 

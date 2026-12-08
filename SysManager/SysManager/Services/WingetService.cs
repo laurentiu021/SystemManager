@@ -74,7 +74,7 @@ public sealed partial class WingetService : IWingetService
     {
         // Validate packageId before interpolating it into the winget command line.
         if (!WingetId.IsValid(packageId))
-            throw new ArgumentException("Invalid package ID.", nameof(packageId));
+            throw new ArgumentException("Invalid package ID."); // shown on the row as it is (#3352)
 
         // --no-progress suppresses winget's animated block-character progress bar, which
         // otherwise streams as garbled glyphs into the live console.

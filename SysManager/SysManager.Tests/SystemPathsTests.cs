@@ -532,4 +532,26 @@ public class SystemPathsTests
         Assert.False(SystemPaths.IsInsideAnySubtree(other));
     }
 
+    /// <summary>
+    /// A typed path is used only as a full one: a bare drive is that drive's root, and anything else that is not fully
+    /// qualified is refused rather than read inside the folder SysManager runs in (#3398).
+    /// </summary>
+    [Theory]
+    [InlineData("C:", @"C:\")]
+    [InlineData("d:", @"d:\")]
+    [InlineData(@"C:\", @"C:\")]
+    [InlineData(@"D:\Photos", @"D:\Photos")]
+    [InlineData("D:/Photos", "D:/Photos")]
+    [InlineData(@"\\server\share\Photos", @"\\server\share\Photos")]
+    [InlineData("Downloads", null)]
+    [InlineData(".", null)]
+    [InlineData(@"..\Photos", null)]
+    [InlineData("C:Photos", null)]
+    [InlineData(@"\Windows", null)]
+    [InlineData("1:", null)]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    public void AsFullyQualified_KeepsAFullPath_GivesABareDriveItsRoot_AndRefusesTheRest(string typed, string? expected)
+        => Assert.Equal(expected, SystemPaths.AsFullyQualified(typed));
+
 }

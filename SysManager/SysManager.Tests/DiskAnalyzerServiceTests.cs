@@ -284,6 +284,47 @@ public class DiskAnalyzerServiceTests : IDisposable
         Assert.Equal(DiskAnalyzerService.AnalysisFailure.Unreadable, result.Failure);
     }
 
+    /// <summary>
+    /// A relative path names a folder inside the one SysManager runs in, never the one the user meant, so it is not
+    /// analysed at all (#3398).
+    /// </summary>
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    public void Analyze_ARelativePath_IsNotFound_AndNothingIsListed(string typed)
+    {
+        Assert.True(Directory.Exists(typed), $"\"{typed}\" names no folder here, so refusing it would prove nothing");
+        List<string> listed = [];
+
+        var result = DiskAnalyzerService.Analyze(typed, null, CancellationToken.None, p =>
+        {
+            listed.Add(p);
+            return [];
+        });
+
+        Assert.Equal(DiskAnalyzerService.AnalysisFailure.NotFound, result.Failure);
+        Assert.Empty(listed);
+    }
+
+    /// <summary>A bare drive is that drive's root, not the folder SysManager runs in on that drive (#3398).</summary>
+    [Fact]
+    public void Analyze_ABareDrive_ListsThatDrivesRoot()
+    {
+        var drive = Path.GetPathRoot(Environment.CurrentDirectory)![..2];
+        Assert.True(drive[1] == ':', $"the current folder is not on a drive letter ({drive})");
+        List<string> listed = [];
+
+        // Stopped at the listing, so nothing on the drive is read.
+        var result = DiskAnalyzerService.Analyze(drive, null, CancellationToken.None, p =>
+        {
+            listed.Add(p);
+            throw new UnauthorizedAccessException("Stopped at the listing.");
+        });
+
+        Assert.Equal([drive + @"\"], listed);
+        Assert.Equal(DiskAnalyzerService.AnalysisFailure.Unreadable, result.Failure);
+    }
+
     [Fact]
     public void Analyze_AFolderRemovedBeforeItIsListed_IsNotFound()
     {

@@ -425,6 +425,22 @@ internal static class SystemPaths
         path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
         && Path.IsPathFullyQualified(path) && File.Exists(path);
 
+    /// <summary>
+    /// A folder or file path someone typed, as a full path: a bare drive such as <c>C:</c> as that drive's root, and
+    /// null for anything else that is not fully qualified (#3398).
+    /// </summary>
+    /// <remarks>
+    /// Windows reads <c>C:</c> as the process's current folder on drive C, which for SysManager is the folder it was
+    /// started from, and <c>Downloads</c>, <c>.</c>, <c>C:Photos</c> or <c>\Windows</c> inside or beside it. None of
+    /// them is what someone typing a path into a scan means. A drive letter or a share is kept.
+    /// </remarks>
+    internal static string? AsFullyQualified(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (path.Length == 2 && char.IsAsciiLetter(path[0]) && path[1] == ':') return path + Path.DirectorySeparatorChar;
+        return Path.IsPathFullyQualified(path) ? path : null;
+    }
+
     /// <summary>True when <paramref name="full"/> is the root of a drive, with or without its separator.</summary>
     /// <remarks>
     /// Shared by the leftover search and the File Shredder, which both refuse a drive root, so the rule exists once.

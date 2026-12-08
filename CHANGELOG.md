@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.16] - 2026-12-08
+
+**Process Manager recognises an open Calculator.**
+
+### Fixed
+- On Windows 10 and 11, Calculator runs as the Store app: `calc.exe` only starts it and exits, and the program that
+  stays open is `CalculatorApp.exe` on Windows 11 and `Calculator.exe` on Windows 10. Process Manager's database knew
+  only "calc", so an open Calculator had the grey "Not recognised" chip and no plain description. Both names are now
+  in the database as the Windows calculator, and the Store package is already where Windows keeps its programs
+  (#3404). Calculator had read as not recognised since Windows moved it to the Store app.
+
 ## [1.137.15] - 2026-12-08
 
 **Performance Mode shows a power plan's whole name when the name has parentheses of its own.**

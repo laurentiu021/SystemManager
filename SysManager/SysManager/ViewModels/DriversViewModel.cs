@@ -254,6 +254,11 @@ public sealed partial class DriversViewModel : ViewModelBase
     /// <summary>
     /// CIM dates come as "/Date(ticks)/" strings in JSON.
     /// </summary>
+    /// <remarks>
+    /// A driver's date is a calendar date, its INF's <c>DriverVer</c>, which WMI gives as midnight UTC. It is read as the
+    /// date of that instant in UTC, and an ISO string as the date in its own offset. It was turned into local time
+    /// first, so everywhere behind UTC every driver read a day early (#3328).
+    /// </remarks>
     private static DateTime? ParseCimDate(JsonElement el)
     {
         if (el.ValueKind == JsonValueKind.Null || el.ValueKind == JsonValueKind.Undefined)
@@ -271,12 +276,12 @@ public sealed partial class DriversViewModel : ViewModelBase
             var minusIdx = ticksStr.IndexOf('-', 1);
             var endIdx = plusIdx >= 0 ? plusIdx : (minusIdx >= 0 ? minusIdx : ticksStr.Length);
             if (long.TryParse(ticksStr[..endIdx], out var ms))
-                return DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime;
+                return DateTimeOffset.FromUnixTimeMilliseconds(ms).Date;
         }
 
-        // Fallback: try standard parse
-        if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
-            return dt;
+        // Fallback: an ISO string, whose date is the one it names in its own offset.
+        if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto))
+            return dto.Date;
 
         return null;
     }

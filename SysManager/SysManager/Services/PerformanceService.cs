@@ -1013,8 +1013,8 @@ public sealed partial class PerformanceService : IDisposable
         return NvidiaSubKeyRegex().IsMatch(subKey) ? subKey : null;
     }
 
-    // The Driver value of a device's key, which names its class and subkey.
-    private static string? ReadDeviceDriver(string device)
+    /// <summary>The <c>Driver</c> value of a device's key, which names its class and subkey.</summary>
+    internal static string? ReadDeviceDriver(string device)
     {
         using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Enum\{device}");
         return key?.GetValue("Driver") as string;

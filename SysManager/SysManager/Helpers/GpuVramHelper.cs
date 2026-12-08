@@ -4,6 +4,7 @@
 
 using System.IO;
 using Microsoft.Win32;
+using SysManager.Services;
 
 namespace SysManager.Helpers;
 
@@ -43,32 +44,44 @@ public static class GpuVramHelper
 
     /// <summary>
     /// Reads the true VRAM size (bytes) from the GPU's driver registry key. Windows records it as
-    /// a REG_QWORD <c>HardwareInformation.qwMemorySize</c> under the adapter's class node, matched
-    /// to this controller by a <c>MatchingDeviceId</c> that is a prefix of the WMI
-    /// <c>PNPDeviceID</c>. Returns null when the key/value is absent or unreadable — the caller
-    /// then falls back to AdapterRAM.
+    /// a REG_QWORD <c>HardwareInformation.qwMemorySize</c> under the adapter's class node. Returns null
+    /// when the key/value is absent or unreadable — the caller then falls back to AdapterRAM.
     /// </summary>
-    public static ulong? ReadQwMemorySize(string? pnpDeviceId)
+    /// <remarks>
+    /// The key is the one the adapter's own device entry names in its <c>Driver</c> value. When that entry cannot be
+    /// read, it is the key whose <c>MatchingDeviceId</c> names this device part by part. That match used to be read
+    /// as a prefix of the device id, which an AMD match never is: it names the vendor, the device and the revision,
+    /// and the device id has its subsystem between the last two, so a 16 GB Radeon read as about 4 GB, and two cards
+    /// of one model shared the first card's key (#3401).
+    /// </remarks>
+    public static ulong? ReadQwMemorySize(string? pnpDeviceId) =>
+        ReadQwMemorySize(pnpDeviceId, PerformanceService.ReadDeviceDriver, ReadAdapterValue, AdapterSubKeys);
+
+    /// <summary>
+    /// <see cref="ReadQwMemorySize(string?)"/> through the registry reads given, so a test decides what they find.
+    /// </summary>
+    /// <param name="pnpDeviceId">The adapter's device instance id, as WMI's <c>PNPDeviceID</c> gives it.</param>
+    /// <param name="readDriver">The <c>Driver</c> value of a device's key under <c>Enum</c>.</param>
+    /// <param name="readAdapter">A value of one display-class subkey, by the subkey's name and the value's.</param>
+    /// <param name="adapters">The display-class subkeys' names.</param>
+    internal static ulong? ReadQwMemorySize(
+        string? pnpDeviceId,
+        Func<string, string?> readDriver,
+        Func<string, string, object?> readAdapter,
+        Func<IEnumerable<string>> adapters)
     {
         if (string.IsNullOrEmpty(pnpDeviceId)) return null;
         try
         {
-            using var classKey = Registry.LocalMachine.OpenSubKey(ClassRoot);
-            if (classKey is null) return null;
+            if (PerformanceService.ClassSubKeyOf(DriverOf(pnpDeviceId, readDriver)) is { } own)
+                return MemorySize(readAdapter(own, QwMemorySize));
 
-            foreach (var sub in classKey.GetSubKeyNames())
+            // Only the numbered subkeys are drivers. The class key also holds Properties, which not even an
+            // administrator can open.
+            foreach (var sub in adapters().Where(s => s.Length > 0 && s.All(char.IsAsciiDigit)))
             {
-                using var adapter = classKey.OpenSubKey(sub);
-                if (adapter is null) continue;
-                if (adapter.GetValue("MatchingDeviceId") is not string match) continue;
-                if (!pnpDeviceId.StartsWith(match, StringComparison.OrdinalIgnoreCase)) continue;
-
-                if (adapter.GetValue("HardwareInformation.qwMemorySize") is { } qw)
-                {
-                    var bytes = Convert.ToUInt64(qw);
-                    return bytes > 0 ? bytes : null;
-                }
-                return null;
+                if (readAdapter(sub, "MatchingDeviceId") is string match && Names(match, pnpDeviceId))
+                    return MemorySize(readAdapter(sub, QwMemorySize));
             }
         }
         catch (System.Security.SecurityException) { /* registry ACL — fall back to AdapterRAM */ }
@@ -76,6 +89,49 @@ public static class GpuVramHelper
         catch (IOException) { /* transient registry error — fall back to AdapterRAM */ }
         catch (FormatException) { /* unexpected value type — fall back to AdapterRAM */ }
         catch (InvalidCastException) { /* unexpected value type — fall back to AdapterRAM */ }
+        catch (OverflowException) { /* a negative value — fall back to AdapterRAM */ }
         return null;
+    }
+
+    private const string QwMemorySize = "HardwareInformation.qwMemorySize";
+
+    /// <summary>
+    /// Whether a driver's <paramref name="match"/>, such as <c>pci\ven_1002&amp;dev_73bf&amp;rev_c1</c>, names the
+    /// device <paramref name="pnpDeviceId"/>: the same bus, and every part of the match among the device id's.
+    /// </summary>
+    internal static bool Names(string match, string pnpDeviceId)
+    {
+        var wanted = match.Split('\\');
+        var device = pnpDeviceId.Split('\\');
+        if (wanted.Length != 2 || device.Length < 2 || !wanted[0].Equals(device[0], StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var parts = device[1].Split('&');
+        return wanted[1].Split('&').All(p => parts.Contains(p, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The device's <c>Driver</c> value, or null when its entry cannot be read.</summary>
+    private static string? DriverOf(string pnpDeviceId, Func<string, string?> readDriver)
+    {
+        try { return readDriver(pnpDeviceId); }
+        catch (System.Security.SecurityException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (IOException) { return null; }
+        catch (ArgumentException) { return null; }
+    }
+
+    private static ulong? MemorySize(object? value) =>
+        value is null ? null : Convert.ToUInt64(value) is > 0 and var bytes ? bytes : null;
+
+    private static object? ReadAdapterValue(string subKey, string name)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"{ClassRoot}\{subKey}");
+        return key?.GetValue(name);
+    }
+
+    private static string[] AdapterSubKeys()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(ClassRoot);
+        return key?.GetSubKeyNames() ?? [];
     }
 }

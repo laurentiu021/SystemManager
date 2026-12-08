@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.17] - 2026-12-08
+
+**Up in Disk Analyzer goes to the parent of a folder pasted with quotes around it.**
+
+### Fixed
+- A folder pasted from Explorer's "Copy as path" comes with quotes around it. Disk Analyzer took them off for the
+  analysis and left them in the box, and Up read the box: a path that starts with a quote is not a full one, so Up
+  analysed a folder inside the one SysManager runs from, cleared the results, and said the folder no longer
+  existed. The box now shows the path the analysis read, without the quotes, and Up starts from that same path
+  (#3356). Up had done this since quoted paths were accepted in 1.136.50.
+
 ## [1.137.16] - 2026-12-08
 
 **Process Manager recognises an open Calculator.**

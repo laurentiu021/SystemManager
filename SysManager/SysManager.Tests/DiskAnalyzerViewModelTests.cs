@@ -321,6 +321,37 @@ public class DiskAnalyzerViewModelTests
         Assert.False(vm.HasScanned);
     }
 
+    /// <summary>
+    /// Up from a folder pasted with Explorer's quotes goes to its real parent. Analyze took the quotes off a copy and
+    /// left them in the box, and Up read the box: a path that starts with a quote is not a full one, so Up analysed a
+    /// folder under the one SysManager runs in and said the folder no longer exists (#3356).
+    /// </summary>
+    [Fact]
+    public async Task UpFromAFolderPastedWithQuotes_AnalyzesItsParent()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"));
+        var child = Path.Combine(dir, "Games");
+        Directory.CreateDirectory(Path.Combine(child, "Steam"));
+        File.WriteAllBytes(Path.Combine(child, "Steam", "game.bin"), new byte[2048]);
+        try
+        {
+            var vm = NewVm();
+            vm.SelectedPath = "\"" + child + "\"";
+            await vm.AnalyzeCommand.ExecuteAsync(null);
+            Assert.Equal(child, vm.SelectedPath);
+
+            await vm.GoUpCommand.ExecuteAsync(null);
+
+            Assert.Equal(dir, vm.SelectedPath);
+            Assert.Equal("Analysis complete.", vm.StatusMessage);
+            Assert.Contains(vm.Entries, e => e.Name == "Games");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task AFolderPastedWithQuotes_IsAnalyzed()
     {

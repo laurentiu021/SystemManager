@@ -480,6 +480,108 @@ public class GamingProfileViewModelTests
         Assert.False(vm.IsSessionActive);
     }
 
+    // ── Every end of game mode is recorded, and only a real one (#3410) ────
+    //
+    // Recent activity had "Started game mode" and, after a manual Stop, "Stopped game mode", and nothing else: a session
+    // that ended when the game closed, or one put back after SysManager closed mid-game, read as still on.
+
+    private static ActivityEntry OnlyEntry() => Assert.Single(ActivityLogService.Instance.GetRecent(10));
+
+    [Fact]
+    public void AGameThatCloses_IsRecordedAsTheEndOfGameMode()
+    {
+        using var log = new ActivityLogScope();
+        var service = ServiceWith(GamingProfile.Default, active: true);
+        var vm = NewVm(service);
+        vm.IsSessionActive = true;
+        service.IsActive.Returns(false);
+
+        service.SessionAutoReverted += Raise.Event<EventHandler<GamingRevertResult>>(service, GamingRevertResult.Complete);
+
+        Assert.Equal(("Gaming Profile", "Game mode ended when the game closed"), (OnlyEntry().Action, OnlyEntry().Detail));
+    }
+
+    [Fact]
+    public void AGameThatCloses_WhenASettingCouldNotBeRestored_IsRecordedSo()
+    {
+        using var log = new ActivityLogScope();
+        var service = ServiceWith(GamingProfile.Default, active: true);
+        var vm = NewVm(service);
+        vm.IsSessionActive = true;
+        service.IsActive.Returns(false);
+
+        service.SessionAutoReverted += Raise.Event<EventHandler<GamingRevertResult>>(service, PowerPlanNotRestored);
+
+        Assert.Equal("Game mode ended when the game closed, but 1 setting was not restored", OnlyEntry().Detail);
+    }
+
+    [Fact]
+    public async Task GameModeLeftOn_PutBackBeforeStart_IsRecorded()
+    {
+        using var log = new ActivityLogScope();
+        var vm = NewVm(ServiceWithALeftover());
+        vm.FinestTimerResolution = true;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal("Reverted game mode left on by the previous session", OnlyEntry().Detail);
+    }
+
+    [Fact]
+    public async Task GameModeLeftOn_PutBackWhenAsked_IsRecorded()
+    {
+        using var log = new ActivityLogScope();
+        var service = ServiceWith(GamingProfile.Default);
+        service.ReadPendingRecovery().Returns(new PendingRecovery(PendingRecoveryKind.LeftOn));
+
+        await WithConfirm(true, () => GamingProfileViewModel.OfferToRevertLeftoverAsync(service));
+
+        Assert.Equal("Reverted game mode left on by the previous session", OnlyEntry().Detail);
+    }
+
+    [Fact]
+    public async Task GameModeLeftOn_KeptWhenAsked_RecordsNothing()
+    {
+        using var log = new ActivityLogScope();
+        var service = ServiceWith(GamingProfile.Default);
+        service.ReadPendingRecovery().Returns(new PendingRecovery(PendingRecoveryKind.LeftOn));
+
+        await WithConfirm(false, () => GamingProfileViewModel.OfferToRevertLeftoverAsync(service));
+
+        Assert.Empty(ActivityLogService.Instance.GetRecent(10));
+    }
+
+    [Fact]
+    public async Task Stop_OfALiveSession_IsRecorded()
+    {
+        using var log = new ActivityLogScope();
+        var service = ServiceWith(GamingProfile.Default, active: true);
+        var vm = NewVm(service);
+        vm.IsSessionActive = true;
+
+        await WithConfirm(true, () => vm.StopCommand.ExecuteAsync(null));
+
+        Assert.Equal("Stopped game mode", OnlyEntry().Detail);
+    }
+
+    /// <summary>
+    /// The game closed while Stop's question was open, so game mode had already ended, and that end is recorded. The
+    /// Stop put nothing back and records nothing.
+    /// </summary>
+    [Fact]
+    public async Task Stop_AfterTheSessionHadAlreadyEnded_RecordsNothing()
+    {
+        using var log = new ActivityLogScope();
+        var service = ServiceWith(GamingProfile.Default, active: false);
+        var vm = NewVm(service);
+        vm.IsSessionActive = true;
+
+        await WithConfirm(true, () => vm.StopCommand.ExecuteAsync(null));
+
+        Assert.Empty(ActivityLogService.Instance.GetRecent(10));
+    }
+
     // ── A revert that could not restore everything says so (#2445) ─────────
     //
     // Each of the three paths used to write a fixed "restored" sentence whatever the revert achieved.

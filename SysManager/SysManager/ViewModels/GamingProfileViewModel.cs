@@ -103,6 +103,7 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
         try
         {
             var result = await service.RecoverPendingAsync();
+            RecordEnd(LeftoverReverted, result);
             return DescribeRevert(result,
                 "Reverted the leftover changes from the previous session.",
                 "Reverted the leftover changes from the previous session");
@@ -325,6 +326,7 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
         try
         {
             var result = await _service.RecoverPendingAsync();
+            RecordEnd(LeftoverReverted, result);
             StatusMessage = DescribeRevert(result,
                 "Reverted the leftover changes from the previous session. Press Start to start game mode.",
                 "Reverted the leftover changes from the previous session");
@@ -353,12 +355,14 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
         IsProgressIndeterminate = true;
         try
         {
+            // Read after the question: the game can close while it is open, and that end is recorded on its own.
+            var wasOn = _service.IsActive;
             var result = await _service.RevertAsync();
             IsSessionActive = _service.IsActive;
             StatusMessage = DescribeRevert(result,
                 "Game mode stopped — original settings restored.",
                 "Game mode stopped");
-            ActivityLogService.Instance.Log("Gaming Profile", "Stopped game mode");
+            if (wasOn) RecordEnd("Stopped game mode", result);
         }
         finally { IsBusy = false; IsProgressIndeterminate = false; }
     }
@@ -392,7 +396,22 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
             StatusMessage = DescribeRevert(result,
                 "The game exited — game mode ended and original settings were restored.",
                 "The game exited and game mode ended");
+            RecordEnd("Game mode ended when the game closed", result);
         });
+    }
+
+    private const string LeftoverReverted = "Reverted game mode left on by the previous session";
+
+    /// <summary>
+    /// Writes an end of game mode to Recent activity, with how many settings could not be put back. Only Start and Stop
+    /// were written, so a session that ended when its game closed, or was put back after SysManager closed mid-game,
+    /// read there as still on (#3410).
+    /// </summary>
+    private static void RecordEnd(string what, GamingRevertResult result)
+    {
+        var notBack = FormatHelper.Counted(result.NotRestored.Count, "setting was", "settings were");
+        ActivityLogService.Instance.Log("Gaming Profile",
+            result.FullyRestored ? what : $"{what}, but {notBack} not restored");
     }
 
     /// <inheritdoc cref="GamingRevertResult.Describe"/>

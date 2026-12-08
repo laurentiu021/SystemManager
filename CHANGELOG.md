@@ -10,6 +10,20 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.10] - 2026-12-08
+
+**Recent activity records when game mode ends on its own, not only when it starts.**
+
+### Fixed
+- Gaming Profile wrote to Recent activity when game mode started and when Stop was pressed, and at no other time.
+  With a game picked, game mode usually ends when the game closes, and its settings are put back then. Game mode
+  left on by an earlier run is put back when SysManager next asks. Neither was recorded, so the Dashboard's Recent
+  activity and Recent Changes showed "Started game mode" as the last word. Both are now recorded ("Game mode ended
+  when the game closed", "Reverted game mode left on by the previous session"), with the number of settings that
+  could not be put back when there were any. A Stop pressed after the game had already closed put nothing back and
+  no longer records "Stopped game mode" (#3410). These ends had gone unrecorded since game mode first ended on its
+  own.
+
 ## [1.137.9] - 2026-12-08
 
 **One file reads "1 file", not "1 files", in Deep Cleanup and Disk Analyzer.**

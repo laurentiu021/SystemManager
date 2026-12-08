@@ -521,7 +521,8 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
     }
 
     // A finished list only: before a load the file held the header alone, and during one part of the log, under a
-    // line the load then replaced with "Loaded N events" (#3363). Process Manager and File Lock Detector gate theirs too.
+    // line the load then replaced with "Loaded N events" (#3363). Process Manager and File Lock Detector gate theirs
+    // too.
     private bool CanExportCsv => !IsBusy && Entries.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanExportCsv))]

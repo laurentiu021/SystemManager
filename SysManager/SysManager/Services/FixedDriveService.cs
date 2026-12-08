@@ -33,7 +33,8 @@ public sealed class FixedDriveService
     /// <see cref="EnumerateAsync(CancellationToken)"/>, with <paramref name="anyFileSystem"/> true for a list of every
     /// ready fixed drive rather than the ones <c>chkdsk /scan</c> can check (#3348).
     /// </summary>
-    public Task<IReadOnlyList<FixedDrive>> EnumerateAsync(bool anyFileSystem) => Task.Run(() => Enumerate(anyFileSystem));
+    public Task<IReadOnlyList<FixedDrive>> EnumerateAsync(bool anyFileSystem) =>
+        Task.Run(() => Enumerate(anyFileSystem));
 
     public static IReadOnlyList<FixedDrive> Enumerate() => Enumerate(anyFileSystem: false);
 

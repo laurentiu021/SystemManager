@@ -224,7 +224,10 @@ public class AppAlertServiceTests
     public void AJava8Update_IsNotAnnounced()
     {
         List<AppInstallEntry> installed =
-            [Installed(MachineList + "{26A24AE4-039D-4CA4-87B4-2F64180431F0}", "Java 8 Update 431 (64-bit)", "Oracle Corporation")];
+        [
+            Installed(MachineList + "{26A24AE4-039D-4CA4-87B4-2F64180431F0}", "Java 8 Update 431 (64-bit)",
+                "Oracle Corporation"),
+        ];
         using var service = new AppAlertService(() => All(installed));
         service.TakeBaseline();
         service.Start();

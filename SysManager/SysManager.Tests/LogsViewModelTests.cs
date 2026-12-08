@@ -475,6 +475,41 @@ public class LogsViewModelTests
     }
 
     /// <summary>
+    /// Export CSV runs only on a finished list: not before anything is loaded, which wrote a header-only file, and not
+    /// while a load runs, which wrote part of the log under a line that then said "Loaded N events" (#3363).
+    /// </summary>
+    [Fact]
+    public void ExportCsv_RunsOnlyOnAFinishedList()
+    {
+        var gate = new TaskCompletionSource();
+        var log = new FakeLog
+        {
+            Events = [(EventSeverity.Error, 1, 1), (EventSeverity.Error, 2, 2)],
+            Gate = gate,
+            PauseAt = 1,
+        };
+        OnADispatcher(queue =>
+        {
+            var vm = new LogsViewModel(new EventLogService(), log.ReadAsync);
+            Assert.False(vm.ExportCsvCommand.CanExecute(null), "Export CSV was enabled before anything was loaded");
+
+            var refresh = vm.RefreshCommand.ExecuteAsync(null);
+            while (vm.Entries.Count == 0 && queue.TryDequeue(out var next))
+            {
+                SynchronizationContext.SetSynchronizationContext(new DispatcherLikeContext(queue));
+                next.Work(next.State);
+            }
+            Assert.True(vm.IsBusy);
+            Assert.False(vm.ExportCsvCommand.CanExecute(null), "Export CSV was enabled while the log was loading");
+
+            gate.SetResult();
+            PumpUntilDone(queue, refresh);
+
+            Assert.True(vm.ExportCsvCommand.CanExecute(null), "Export CSV stayed off after the log had loaded");
+        });
+    }
+
+    /// <summary>
     /// The line after a load names the log that was read, though the box was changed while it read (#2764).
     /// </summary>
     /// <remarks>

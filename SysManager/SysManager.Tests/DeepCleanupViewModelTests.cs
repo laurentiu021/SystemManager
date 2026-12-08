@@ -372,6 +372,21 @@ public class DeepCleanupViewModelTests : IDisposable
 
     // ---------- deletion confirmation gate (Round 2a) ----------
 
+    /// <summary>
+    /// Scan waits while a clean runs: it was gated on the scan alone, and one started during a clean was refused by the
+    /// tab's own lock (#3417).
+    /// </summary>
+    [Fact]
+    public void Scan_IsOff_WhileACleanRuns()
+    {
+        var vm = NewVm();
+        Assert.True(vm.ScanCommand.CanExecute(null));
+
+        vm.IsCleaning = true;
+
+        Assert.False(vm.ScanCommand.CanExecute(null));
+    }
+
     /// <summary>The confirmation for one file asks to delete "1 file" (#3413).</summary>
     [Fact]
     public async Task TheConfirmation_ForOneFile_SaysFile()

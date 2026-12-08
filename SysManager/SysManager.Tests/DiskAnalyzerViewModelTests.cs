@@ -306,6 +306,57 @@ public class DiskAnalyzerViewModelTests
     }
 
     /// <summary>
+    /// A cancelled analysis keeps the outcome before it. The failure was cleared when an analysis started, so after a
+    /// folder that could not be measured, a cancelled Up left an empty list under "This folder has no subfolders using
+    /// measurable space" (#3417).
+    /// </summary>
+    [Fact]
+    public async Task ACancelledAnalysis_AfterAFailedOne_KeepsTheFailure()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            // The listing is where a real analysis spends its time, so cancelling it is cancelling the analysis.
+            var service = new DiskAnalyzerService(_ => throw new OperationCanceledException());
+            var vm = new DiskAnalyzerViewModel(service,
+                new DiskScanHistoryService(Path.Combine(dir, "history")), TempPreferences(Path.Combine(dir, "prefs")));
+            await vm.InitializationComplete;
+
+            vm.SelectedPath = Path.Combine(dir, "gone");
+            await vm.AnalyzeCommand.ExecuteAsync(null);
+            Assert.Equal(DiskAnalyzerService.AnalysisFailure.NotFound, vm.LastFailure);
+
+            vm.SelectedPath = dir;
+            await vm.AnalyzeCommand.ExecuteAsync(null);
+
+            Assert.Equal("Analysis cancelled.", vm.StatusMessage);
+            Assert.Equal(DiskAnalyzerService.AnalysisFailure.NotFound, vm.LastFailure);
+            Assert.DoesNotContain("no subfolders", vm.EmptyMessage, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Analyze waits while an analysis runs. Drill Down and Up start one without the command, so Analyze and F5 stayed
+    /// on, and the second was refused with "Cannot start — Disk Analysis is already running.", which a cancelled run
+    /// then left on screen (#3417).
+    /// </summary>
+    [Fact]
+    public void Analyze_IsOff_WhileAnAnalysisRuns()
+    {
+        var vm = NewVm();
+        Assert.True(vm.AnalyzeCommand.CanExecute(null));
+
+        vm.IsBusy = true;
+
+        Assert.False(vm.AnalyzeCommand.CanExecute(null));
+    }
+
+    /// <summary>
     /// A relative path is not analysed, and the tab says what to type, rather than measuring the folder SysManager
     /// runs in under the name typed (#3398).
     /// </summary>

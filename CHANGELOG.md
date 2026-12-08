@@ -12,9 +12,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.17] - 2026-12-08
 
-**Six fixes: Large Files finds exFAT and FAT32 drives, a switched-off Gateway card stays off after a network drop,
-Java 8 updates are no longer announced as new installs, System Logs exports only a finished list, Up in Disk Analyzer
-works after a pasted path, and the Dashboard stops asking Windows for a GPU name three times a second.**
+**Seven fixes: Large Files finds exFAT and FAT32 drives, a switched-off Gateway card stays off after a network drop,
+Java 8 updates are no longer announced as new installs, System Logs exports only a finished list, Disk Analyzer's Up
+works after a pasted path and a cancelled analysis no longer says a folder is empty, and the Dashboard stops asking
+Windows for a GPU name three times a second.**
 
 ### Fixed
 - A folder pasted from Explorer's "Copy as path" comes with quotes around it. Disk Analyzer took them off for the
@@ -43,6 +44,12 @@ works after a pasted path, and the Dashboard stops asking Windows for a GPU name
   the tiles, about three times a second, wrote a log line each time, and could hold the processor and memory tiles
   for up to 15 seconds when Windows was slow to answer. It is now asked once a session, away from the tiles
   (#3372).
+- In Disk Analyzer, an analysis that was cancelled after one that could not measure its folder left an empty list
+  under "This folder has no subfolders using measurable space", about a folder nobody had measured. The outcome
+  before it now stays until an analysis answers. Analyze and F5 also stayed available while Drill Down or Up ran an
+  analysis, and the second one was refused with "Cannot start — Disk Analysis is already running", a line a
+  cancelled run then left on screen. Analyze now waits while one runs, and Deep Cleanup's Scan waits while a clean
+  runs, which it did not (#3417).
 
 ## [1.137.16] - 2026-12-08
 

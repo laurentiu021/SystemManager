@@ -12,9 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.17] - 2026-12-08
 
-**Five fixes: Large Files finds exFAT and FAT32 drives, a switched-off Gateway card stays off after a network drop,
-Java 8 updates are no longer announced as new installs, System Logs exports only a finished list, and Up in Disk
-Analyzer works after a pasted path.**
+**Six fixes: Large Files finds exFAT and FAT32 drives, a switched-off Gateway card stays off after a network drop,
+Java 8 updates are no longer announced as new installs, System Logs exports only a finished list, Up in Disk Analyzer
+works after a pasted path, and the Dashboard stops asking Windows for a GPU name three times a second.**
 
 ### Fixed
 - A folder pasted from Explorer's "Copy as path" comes with quotes around it. Disk Analyzer took them off for the
@@ -38,6 +38,11 @@ Analyzer works after a pasted path.**
 - System Logs' Export CSV could run before anything was loaded, which wrote a file with only the header, and while
   a load ran, which wrote part of the log under a status line the load then replaced. It is now available only on a
   finished list, as the exports of Process Manager and File Lock Detector already are (#3363).
+- On a PC where nothing can measure the GPU, such as a virtual machine with no graphics card, the Dashboard asks
+  Windows for the adapter's name instead. When that query failed or found no name, it ran again on every update of
+  the tiles, about three times a second, wrote a log line each time, and could hold the processor and memory tiles
+  for up to 15 seconds when Windows was slow to answer. It is now asked once a session, away from the tiles
+  (#3372).
 
 ## [1.137.16] - 2026-12-08
 

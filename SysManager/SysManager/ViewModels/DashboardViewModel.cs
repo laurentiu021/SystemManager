@@ -507,6 +507,37 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
             : "";
     }
 
+    /// <summary>The adapter's name from Windows, for when nothing can measure the GPU.</summary>
+    internal sealed class GpuNameLookup(Func<string?> read)
+    {
+        private bool _found;
+
+        /// <summary>
+        /// Starts a lookup on the thread pool and returns it, or returns null when there is nothing left to ask.
+        /// </summary>
+        public Task<string?>? StartOnce() => _found ? null : Task.Run(() =>
+        {
+            var name = Read();
+            _found = name is not null;
+            return name;
+        });
+
+        private string? Read()
+        {
+            try { return read(); }
+            catch (System.Management.ManagementException ex)
+            {
+                Log.Debug("WMI GPU name lookup unavailable: {Error}", ex.Message);
+                return null;
+            }
+            catch (System.Runtime.InteropServices.COMException ex)
+            {
+                Log.Debug("WMI GPU name lookup failed: {Error}", ex.Message);
+                return null;
+            }
+        }
+    }
+
     private void UpdateGpuNameFromWmi()
     {
         try

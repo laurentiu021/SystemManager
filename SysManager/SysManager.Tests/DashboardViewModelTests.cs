@@ -100,6 +100,48 @@ public sealed class DashboardViewModelTests : IDisposable
         return vm;
     }
 
+    /// <summary>
+    /// The GPU name fallback asks Windows once a session, whatever the answer. On a PC where nothing can measure the GPU
+    /// and the WMI query fails or finds no name, it ran again on every vitals tick, three times a second, each failure
+    /// writing a log line and able to hold the tiles for up to the WMI timeout (#3372).
+    /// </summary>
+    [Fact]
+    public async Task TheGpuNameFallback_AsksOnce_WhenTheQueryFails()
+    {
+        var asked = 0;
+        var lookup = new DashboardViewModel.GpuNameLookup(() =>
+        {
+            Interlocked.Increment(ref asked);
+            throw new System.Runtime.InteropServices.COMException("The RPC server is unavailable.");
+        });
+
+        for (var tick = 0; tick < 5; tick++)
+        {
+            if (lookup.StartOnce() is { } running) Assert.Null(await running);
+        }
+
+        Assert.Equal(1, asked);
+    }
+
+    /// <summary>A query that finds no named adapter is not asked again either (#3372).</summary>
+    [Fact]
+    public async Task TheGpuNameFallback_AsksOnce_WhenThereIsNoName()
+    {
+        var asked = 0;
+        var lookup = new DashboardViewModel.GpuNameLookup(() =>
+        {
+            Interlocked.Increment(ref asked);
+            return null;
+        });
+
+        for (var tick = 0; tick < 5; tick++)
+        {
+            if (lookup.StartOnce() is { } running) await running;
+        }
+
+        Assert.Equal(1, asked);
+    }
+
     // ---------- empty states on the cards ----------
 
     /// <summary>

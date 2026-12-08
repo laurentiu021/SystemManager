@@ -264,6 +264,48 @@ public class LargeFilesViewModelTests
         Assert.Equal($"Found 0 files ≥ 500 MB in {read.Label.Trim()}.", vm.ScanStatus);
     }
 
+    /// <summary>
+    /// A Top below 1 or a Min size below 0 starts no scan, and the line says what to type. The scanner returns nothing
+    /// at once for a Top of 0, and that read as a finished scan that found nothing large (#3380).
+    /// </summary>
+    [Theory]
+    [InlineData(0, 500, LargeFilesViewModel.TopBelowOne)]
+    [InlineData(-3, 500, LargeFilesViewModel.TopBelowOne)]
+    [InlineData(100, -5, LargeFilesViewModel.MinSizeBelowZero)]
+    public async Task ATopOrSizeThatListsNothing_StartsNoScan_AndSaysWhatToType(int top, int minSizeMb, string expected)
+    {
+        var held = new HeldScan();
+        held.Finish();
+        var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+            held.ScanAsync);
+        await vm.InitializationComplete;
+        vm.SelectedLocation = new ScanLocation("Temp", Path.GetTempPath());
+        vm.TopCount = top;
+        vm.MinSizeMB = minSizeMb;
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.Empty(held.Asked);
+        Assert.Equal(expected, vm.ScanStatus);
+    }
+
+    [Fact]
+    public async Task ATopOfOne_AndAMinSizeOfZero_AreScanned()
+    {
+        var held = new HeldScan();
+        held.Finish();
+        var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+            held.ScanAsync);
+        await vm.InitializationComplete;
+        vm.SelectedLocation = new ScanLocation("Temp", Path.GetTempPath());
+        vm.TopCount = 1;
+        vm.MinSizeMB = 0;
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.Equal((Path.GetTempPath(), 0L), Assert.Single(held.Asked));
+    }
+
     /// <summary>A folder that is gone is not scanned as one with nothing in it (#2764).</summary>
     [Fact]
     public async Task AScanOfAFolderThatIsGone_SaysSo_AndReadsNothing()

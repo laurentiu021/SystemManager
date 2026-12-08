@@ -70,6 +70,13 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
 
     public string BytesScannedDisplay => FormatHelper.FormatSize(BytesScanned);
 
+    /// <summary>What the status line says when Top is below 1, so the scan would list nothing (#3380).</summary>
+    internal const string TopBelowOne =
+        "Top has to be 1 or more: it is how many of the largest files are listed. Nothing was scanned.";
+
+    /// <summary>What the status line says when Min size is below 0 MB (#3380).</summary>
+    internal const string MinSizeBelowZero = "Min size cannot be below 0 MB. Nothing was scanned.";
+
     public LargeFilesViewModel(LargeFileScanner scanner, FixedDriveService drives)
         : this(scanner, drives, selectInExplorer: null)
     {

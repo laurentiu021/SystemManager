@@ -255,8 +255,8 @@ public sealed partial class DriversViewModel : ViewModelBase
     /// CIM dates come as "/Date(ticks)/" strings in JSON.
     /// </summary>
     /// <remarks>
-    /// A driver's date is a calendar date, its INF's <c>DriverVer</c>, which WMI gives as midnight UTC. It is read as the
-    /// date of that instant in UTC, and an ISO string as the date in its own offset. It was turned into local time
+    /// A driver's date is a calendar date, its INF's <c>DriverVer</c>, which WMI gives as midnight UTC. It is read as
+    /// the date of that instant in UTC, and an ISO string as the date in its own offset. It was turned into local time
     /// first, so everywhere behind UTC every driver read a day early (#3328).
     /// </remarks>
     private static DateTime? ParseCimDate(JsonElement el)

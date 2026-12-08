@@ -12,6 +12,23 @@ namespace SysManager.Tests;
 /// </summary>
 public class FixedDriveServiceTests
 {
+    /// <summary>
+    /// The chkdsk list keeps NTFS and ReFS, which <c>chkdsk /scan</c> checks. Large Files asks for every file system:
+    /// it was built from the chkdsk list, so a fixed exFAT or FAT32 drive, such as a portable USB SSD, was never
+    /// offered (#3348).
+    /// </summary>
+    [Theory]
+    [InlineData("NTFS", false, true)]
+    [InlineData("ReFS", false, true)]
+    [InlineData("exFAT", false, false)]
+    [InlineData("FAT32", false, false)]
+    [InlineData("NTFS", true, true)]
+    [InlineData("exFAT", true, true)]
+    [InlineData("FAT32", true, true)]
+    [InlineData("FAT", true, true)]
+    public void IsListed_KeepsWhatTheListIsFor(string format, bool anyFileSystem, bool listed)
+        => Assert.Equal(listed, FixedDriveService.IsListed(format, anyFileSystem));
+
     [Fact]
     public void FixedDrive_Record_HoldsValues()
     {

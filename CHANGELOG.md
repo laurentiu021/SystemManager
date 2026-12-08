@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.13] - 2026-12-08
+
+**Large Files no longer reports a scan that never ran when Top is 0.**
+
+### Fixed
+- With Top set to 0, which someone may type to mean "no limit", the scan listed nothing at once, and Large Files
+  said "Found 0 files" and showed "Large file scan complete", as if the drive held nothing large. A Min size below
+  0 MB was accepted too. Both now start no scan, and the status line says what to type: Top has to be 1 or more,
+  and Min size 0 MB or more (#3380). The boxes had accepted these since they were added.
+
 ## [1.137.12] - 2026-12-08
 
 **Battery Health's summary shows its health with the same decimal mark as the tile under it.**

@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.11] - 2026-12-08
+
+**Drivers shows each driver's own date in every time zone, not the day before it west of UTC.**
+
+### Fixed
+- A driver's date is a calendar date from its setup file, which Windows hands over as midnight UTC. Drivers turned
+  it into the PC's local time before showing the day, so everywhere behind UTC, all of the Americas included, every
+  driver's date was one day earlier than Device Manager's and the maker's. That is the column you compare to see
+  whether a driver is current. A date that came with its own offset was moved to the PC's zone the same way. Both
+  now show the date as written (#3328). The dates had read this way since the Drivers tab first showed them.
+
 ## [1.137.10] - 2026-12-08
 
 **Recent activity records when game mode ends on its own, not only when it starts.**

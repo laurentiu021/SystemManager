@@ -215,18 +215,27 @@ public class DriversViewModelTests
 
     // ---------- ParseCimDate via reflection ----------
 
-    [Fact]
-    public void ParseCimDate_ValidDateTicks_ReturnsDateTime()
+    /// <summary>
+    /// A driver's date is the calendar date its INF gives, which WMI hands over as midnight UTC. It was turned into the
+    /// PC's local time first, so everywhere behind UTC every driver read a day early, and a date written with its own
+    /// offset moved to the PC's (#3328). This asserted only the year, which a day early still matched.
+    /// </summary>
+    [Theory]
+    [InlineData("\"/Date(1609459200000)/\"", "2021-01-01")]
+    [InlineData("\"/Date(1687305600000)/\"", "2023-06-21")]
+    [InlineData("\"/Date(1687305600000+0000)/\"", "2023-06-21")]
+    [InlineData("\"2023-06-21T00:00:00+05:00\"", "2023-06-21")]
+    [InlineData("\"2023-06-21T00:00:00-08:00\"", "2023-06-21")]
+    [InlineData("\"2023-06-21T00:00:00Z\"", "2023-06-21")]
+    [InlineData("\"2023-06-21\"", "2023-06-21")]
+    public void ParseCimDate_IsTheCalendarDateWmiGives_WhateverTheTimeZone(string json, string expected)
     {
         var method = typeof(DriversViewModel)
             .GetMethod("ParseCimDate", BindingFlags.NonPublic | BindingFlags.Static)!;
 
-        // Create a JsonElement with "/Date(1609459200000)/" (2021-01-01 UTC)
-        var json = System.Text.Json.JsonDocument.Parse("\"/Date(1609459200000)/\"");
-        var result = (DateTime?)method.Invoke(null, new object[] { json.RootElement });
+        var result = (DateTime?)method.Invoke(null, [System.Text.Json.JsonDocument.Parse(json).RootElement]);
 
-        Assert.NotNull(result);
-        Assert.Equal(2021, result!.Value.Year);
+        Assert.Equal(expected, result?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]

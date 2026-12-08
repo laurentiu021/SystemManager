@@ -124,16 +124,20 @@ public sealed partial class EnvironmentVariableService
     private static partial Regex VariableNameRegex();
 
     /// <summary>Validates an environment-variable name. Throws <see cref="ArgumentException"/> on invalid input.</summary>
+    /// <remarks>
+    /// Trimmed before it is checked, and each refusal is the message alone, since Add shows it as it is (#3352).
+    /// </remarks>
     public static string ValidateName(string name)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException("Variable name cannot be empty.", nameof(name));
+        name = name.Trim();
+        if (name.Length == 0)
+            throw new ArgumentException("Variable name cannot be empty.");
         if (name.Length > 255)
-            throw new ArgumentException("Variable name is too long (max 255 characters).", nameof(name));
+            throw new ArgumentException("Variable name is too long (max 255 characters).");
         if (!VariableNameRegex().IsMatch(name))
             throw new ArgumentException(
-                $"Invalid variable name: '{name}'. Use letters, digits and underscores; no spaces or '='.", nameof(name));
-        return name.Trim();
+                $"Invalid variable name: '{name}'. Use letters, digits and underscores; no spaces or '='.");
+        return name;
     }
 
     /// <summary>

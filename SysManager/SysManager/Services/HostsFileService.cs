@@ -481,20 +481,26 @@ public sealed partial class HostsFileService
     /// </summary>
     public HostsEntry AddEntry(string ip, string hostname)
     {
+        // Trimmed before they are checked: text pasted with a space around it was refused with nothing visibly wrong.
+        // Each refusal is the message alone, since it is shown as it is; a parameter name added " (Parameter 'ip')"
+        // to the end (#3352).
+        ip = ip.Trim();
+        hostname = hostname.Trim();
+
         // The check the file is read with, so an entry added here is one the next read lists (#2758).
         if (!IsHostsAddress(ip))
-            throw new ArgumentException($"Invalid IP address: {ip}", nameof(ip));
+            throw new ArgumentException($"Invalid IP address: {ip}");
 
-        if (string.IsNullOrWhiteSpace(hostname))
-            throw new ArgumentException("Hostname cannot be empty.", nameof(hostname));
+        if (hostname.Length == 0)
+            throw new ArgumentException("Hostname cannot be empty.");
 
         if (!HostnameRegex().IsMatch(hostname))
-            throw new ArgumentException($"Invalid hostname: {hostname}. No spaces or special characters allowed.", nameof(hostname));
+            throw new ArgumentException($"Invalid hostname: {hostname}. No spaces or special characters allowed.");
 
         return new HostsEntry
         {
-            IpAddress = ip.Trim(),
-            Hostname = hostname.Trim(),
+            IpAddress = ip,
+            Hostname = hostname,
             IsEnabled = true
         };
     }

@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.18] - 2026-12-09
 
-**Two fixes: Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight
-ads", can be undone again, and Right-Click Menu lists add-ons it missed, Windows' own Pin to taskbar among them.**
+**Three fixes: Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight
+ads", can be undone again, Right-Click Menu lists add-ons it missed, Windows' own Pin to taskbar among them, and
+Preinstalled Apps no longer offers to remove parts of Windows that cannot be removed.**
 
 ### Fixed
 - Until 1.136.99 the switch now called "Disable suggestions in Settings" was "Disable Spotlight ads" and set one
@@ -28,6 +29,11 @@ ads", can be undone again, and Right-Click Menu lists add-ons it missed, Windows
   key's name, while the tab read only the default value, found no CLSID in it and left the add-on out, so it could
   not be seen or hidden here even with "Show system entries" on. The CLSID now comes from the key's name when the
   default value is not one, and the description names the row when the add-on has no name of its own (#3395).
+- Preinstalled Apps listed parts of Windows that cannot be removed as apps that can, the Settings app's package
+  "immersivecontrolpanel" and the print dialog among them, some under names made of letters and digits. They could
+  be ticked, the summary counted them as removable, and removing them failed after a question that promised the
+  Store could reinstall them. Windows marks such a package as one that cannot be removed, and the tab now reads that
+  mark and treats the package as protected, as it does the parts of Windows it knows by name (#3397).
 
 ## [1.137.17] - 2026-12-09
 

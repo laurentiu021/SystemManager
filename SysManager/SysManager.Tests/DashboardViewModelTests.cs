@@ -101,9 +101,9 @@ public sealed class DashboardViewModelTests : IDisposable
     }
 
     /// <summary>
-    /// The GPU name fallback asks Windows once a session, whatever the answer. On a PC where nothing can measure the GPU
-    /// and the WMI query fails or finds no name, it ran again on every vitals tick, three times a second, each failure
-    /// writing a log line and able to hold the tiles for up to the WMI timeout (#3372).
+    /// The GPU name fallback asks Windows once a session, whatever the answer. On a PC where nothing can measure the
+    /// GPU and the WMI query fails or finds no name, it ran again on every vitals tick, three times a second, each
+    /// failure writing a log line and able to hold the tiles for up to the WMI timeout (#3372).
     /// </summary>
     [Fact]
     public async Task TheGpuNameFallback_AsksOnce_WhenTheQueryFails()

@@ -10,7 +10,7 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.17] - 2026-12-08
+## [1.137.17] - 2026-12-09
 
 **Seven fixes: Large Files finds exFAT and FAT32 drives, a switched-off Gateway card stays off after a network drop,
 Java 8 updates are no longer announced as new installs, System Logs exports only a finished list, Disk Analyzer's Up

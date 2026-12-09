@@ -248,8 +248,8 @@ public sealed partial class AppAlertService : IDisposable
 
     /// <summary>
     /// An update number as part of the name, as "Update 441" in "Java 8 Update 441 (64-bit)". It has no dot, so the
-    /// version rule left it, and each Java 8 update was a program never seen before (#3345). "Windows Update Assistant",
-    /// with no number after it, stays.
+    /// version rule left it, and each Java 8 update was a program never seen before (#3345). "Windows Update
+    /// Assistant", with no number after it, stays.
     /// </summary>
     [GeneratedRegex(@"(?<![\w.])Update\s+\d+(?![\w.])", RegexOptions.IgnoreCase)]
     private static partial Regex UpdateNumber();

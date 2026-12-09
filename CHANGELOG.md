@@ -12,9 +12,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.18] - 2026-12-09
 
-**Three fixes: Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight
-ads", can be undone again, Right-Click Menu lists add-ons it missed, Windows' own Pin to taskbar among them, and
-Preinstalled Apps no longer offers to remove parts of Windows that cannot be removed.**
+**Four fixes: Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight
+ads", can be undone again, Right-Click Menu lists add-ons it missed, Windows' own Pin to taskbar among them,
+Preinstalled Apps no longer offers to remove parts of Windows that cannot be removed, and the command line answers a
+script or tool that has no console window.**
 
 ### Fixed
 - Until 1.136.99 the switch now called "Disable suggestions in Settings" was "Disable Spotlight ads" and set one
@@ -34,6 +35,11 @@ Preinstalled Apps no longer offers to remove parts of Windows that cannot be rem
   be ticked, the summary counted them as removable, and removing them failed after a question that promised the
   Store could reinstall them. Windows marks such a package as one that cannot be removed, and the tab now reads that
   mark and treats the package as protected, as it does the parts of Windows it knows by name (#3397).
+- The command line wrote its result only to a console window it could join, the one of the Command Prompt,
+  PowerShell or Terminal it was started from. A caller with no console window, such as a Python script run with
+  pythonw, a tool with a window of its own, or a service, still hands SysManager a pipe or a file to write to, and it
+  read nothing: `--health --json` gave an empty document with exit code 0, and a failure gave exit code 1 with no
+  error text. The result and the error text now go to that pipe or file whenever there is one (#3388).
 
 ## [1.137.17] - 2026-12-09
 

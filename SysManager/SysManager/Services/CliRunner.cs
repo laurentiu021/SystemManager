@@ -290,4 +290,15 @@ public sealed class CliRunner
     internal static string ErrorJson(string message) => Json(new { error = message });
 
     internal static string CurrentVersion => Version;
+
+    /// <summary>What <c>GetFileType</c> says a standard handle is: a file, a pipe, or neither.</summary>
+    internal const uint FileTypeDisk = 1, FileTypePipe = 3;
+
+    /// <summary>
+    /// True when what a command writes to one of its standard streams reaches whoever started it: through the console
+    /// SysManager attached to, the one the caller runs in.
+    /// </summary>
+    /// <param name="attachedToConsole">Whether attaching to the caller's console succeeded.</param>
+    /// <param name="fileType">What <c>GetFileType</c> says the stream's standard handle is.</param>
+    internal static bool ReachesCaller(bool attachedToConsole, uint fileType) => attachedToConsole;
 }

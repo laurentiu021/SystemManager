@@ -143,7 +143,16 @@ public partial class App : Application
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool FreeConsole();
 
+    // What each standard stream is, so a result can go to a pipe or file the caller handed over (#3388).
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GetStdHandle(int nStdHandle);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetFileType(nint hFile);
+
     private const int AttachParentProcess = -1;
+    private const int StdOutputHandle = -11;
+    private const int StdErrorHandle = -12;
     private const int SW_RESTORE = 9;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -276,6 +285,8 @@ public partial class App : Application
         else
             LogService.Logger?.Information("Command line: {Command}", request.Command);
         bool attached = AttachConsole(AttachParentProcess);
+        bool toOutput = CliRunner.ReachesCaller(attached, GetFileType(GetStdHandle(StdOutputHandle)));
+        bool toError = CliRunner.ReachesCaller(attached, GetFileType(GetStdHandle(StdErrorHandle)));
         // Default to the error code (1), not the usage code (2): ExecuteAsync sets the
         // real code for every known command, so the only way we keep this default is an
         // unexpected throw — which is a runtime error, not a usage mistake.
@@ -285,7 +296,7 @@ public partial class App : Application
             var result = new CliRunner().ExecuteAsync(request).GetAwaiter().GetResult();
             exitCode = result.ExitCode;
             bool suppress = request.Silent && result.ExitCode == CliResult.Ok;
-            if (attached && !suppress && !string.IsNullOrEmpty(result.Output))
+            if (toOutput && !suppress && !string.IsNullOrEmpty(result.Output))
                 Console.Out.WriteLine(result.Output);
         }
         catch (Exception ex)
@@ -294,7 +305,7 @@ public partial class App : Application
             // so reaching here means an unexpected fault. Report it as an error (exit 1)
             // and, if a JSON payload was requested, keep the output machine-readable.
             LogService.Logger?.Error(ex, "CLI command threw unexpectedly");
-            if (attached)
+            if (toError)
                 Console.Error.WriteLine(request.Json
                     ? CliRunner.ErrorJson(ex.Message)
                     : $"Error: {ex.Message}");

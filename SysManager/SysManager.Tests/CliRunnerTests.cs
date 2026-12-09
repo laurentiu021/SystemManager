@@ -397,4 +397,24 @@ public class CliRunnerTests
 
         Assert.Equal(System.Text.Json.JsonValueKind.Null, json.RootElement.GetProperty("freedMB").ValueKind);
     }
+
+    /// <summary>
+    /// A result reaches the caller through a pipe or a file it handed SysManager as a standard stream, whether or not
+    /// the caller has a console. A script run with pythonw, a tool or a service has none, attaching failed, and the
+    /// result was dropped: the caller read an empty document and exit code 0 (#3388). The attached console still
+    /// carries it, and a stream that is neither a pipe nor a file, with no console, has nowhere to go.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 3, true)]    // a pipe
+    [InlineData(false, 1, true)]    // a file
+    [InlineData(true, 3, true)]
+    [InlineData(true, 0, true)]     // the console, with no handle of its own
+    [InlineData(false, 0, false)]   // no handle at all
+    [InlineData(false, 2, false)]   // a character device, such as a console never attached to
+    public void AResult_ReachesThePipeOrFileTheCallerHandedOver_WithOrWithoutAConsole(
+        bool attached, int fileType, bool reaches)
+    {
+        Assert.Equal((uint)fileType is CliRunner.FileTypePipe or CliRunner.FileTypeDisk, fileType is 3 or 1);
+        Assert.Equal(reaches, CliRunner.ReachesCaller(attached, (uint)fileType));
+    }
 }

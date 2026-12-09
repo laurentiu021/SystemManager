@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.20] - 2026-12-10
+
+**The Uninstaller keeps listing the leftovers it will not touch after you remove the ones it offered.**
+
+### Fixed
+- After an uninstall, the Uninstaller's leftovers card lists what it offers to remove and, under "Not offered",
+  what it found but will not touch, such as a folder in Documents, so you know it is still there. Removing the
+  offered items rebuilt the list from the apps that still had items to offer, so the "Not offered" notes went with
+  them, and when nothing offered was left the card closed, with nothing saying where the rest of the app's files
+  were. The notes now stay, the card stays while there is any, and its opening says that what is left is only
+  listed (#3416). This had been so since the card came in 1.124.0.
+
 ## [1.137.19] - 2026-12-10
 
 **SysManager now runs on .NET 10.0.16, Microsoft's December security update. It closes three flaws that could let

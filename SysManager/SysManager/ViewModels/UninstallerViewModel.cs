@@ -457,6 +457,10 @@ public sealed partial class UninstallerViewModel : ViewModelBase
         }
     }
 
+    /// <summary>The card's opening once what it offered is gone and only the "Not offered" notes are left (#3416).</summary>
+    internal const string OnlyNotOfferedLeftIntro =
+        "What is left is in places SysManager never touches, so it is only listed below.";
+
     /// <summary>The card's opening sentence after an uninstall, for what was found.</summary>
     /// <param name="uninstalled">How many apps the search was for.</param>
     /// <param name="groups">What it found.</param>

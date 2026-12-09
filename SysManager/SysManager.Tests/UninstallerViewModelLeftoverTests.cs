@@ -351,6 +351,37 @@ public sealed class UninstallerViewModelLeftoverTests : IDisposable
         Assert.False(vm.ShowLeftovers);
     }
 
+    /// <summary>
+    /// The "Not offered" notes stay when the offered items are gone: they are the leftovers SysManager will not touch,
+    /// and the card lists them so the user knows they remain. The list was rebuilt from the groups with items alone,
+    /// so the notes went with them and the card was hidden (#3416). The opening then says what is left.
+    /// </summary>
+    [Fact]
+    public async Task RemovingTheOfferedItems_KeepsTheNotOfferedNotes_AndTheCard()
+    {
+        var certain = Item(@"C:\Program Files\Acme Notes");
+        var group = new LeftoverGroup
+        {
+            AppName = "Acme Notes",
+            Publisher = "Acme",
+            Items = [certain],
+            NotOffered = [@"Not offered: C:\Users\me\Documents\Acme Notes is in Documents."],
+        };
+        var vm = await ShowingAsync(group);
+        _leftovers.RemoveAsync(Arg.Any<IReadOnlyList<LeftoverItem>>(), Arg.Any<CancellationToken>())
+            .Returns(new LeftoverRemoval([certain], 1024, []));
+
+        using (new DialogAnswer(confirm: true))
+            await vm.RemoveLeftoversCommand.ExecuteAsync(null);
+
+        var kept = Assert.Single(vm.LeftoverGroups);
+        Assert.Empty(kept.Items);
+        Assert.Equal(group.NotOffered, kept.NotOffered);
+        Assert.True(vm.ShowLeftovers);
+        Assert.False(vm.HasLeftoverItems);
+        Assert.Equal(UninstallerViewModel.OnlyNotOfferedLeftIntro, vm.LeftoverIntro);
+    }
+
     [Fact]
     public async Task WhatCouldNotBeRemoved_StaysOnTheList_AndTheStatusSaysWhy()
     {

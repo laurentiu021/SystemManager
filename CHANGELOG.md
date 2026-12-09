@@ -10,6 +10,20 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.18] - 2026-12-09
+
+**Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight ads", can be
+undone again.**
+
+### Fixed
+- Until 1.136.99 the switch now called "Disable suggestions in Settings" was "Disable Spotlight ads" and set one
+  value; it now sets three, and since 1.136.100 SysManager records what a value held before writing it. Someone who
+  had the old switch on found it off after updating, with SysManager's own 0 still in that value and no record of
+  what it held before. Turning the switch on recorded that 0 as the value's own, so turning it off put the 0 back,
+  and part of the Settings app's suggestions stayed off with the switch off. A 0 there with no record is now
+  recorded as no value, and turning the switch off removes it, as for any change SysManager made before it kept
+  records. A value that holds anything else is put back as it was (#3391).
+
 ## [1.137.17] - 2026-12-09
 
 **Seven fixes: Large Files finds exFAT and FAT32 drives, a switched-off Gateway card stays off after a network drop,

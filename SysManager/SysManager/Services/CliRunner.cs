@@ -296,9 +296,16 @@ public sealed class CliRunner
 
     /// <summary>
     /// True when what a command writes to one of its standard streams reaches whoever started it: through the console
-    /// SysManager attached to, the one the caller runs in.
+    /// SysManager attached to, the one the caller runs in, or through a pipe or a file the caller handed over.
     /// </summary>
+    /// <remarks>
+    /// SysManager is a window program, so it has a console only by attaching to its caller's. A caller with none, a
+    /// script run with pythonw, a tool, a service, still hands over a pipe or a file, and attaching fails: the result
+    /// was then dropped, and the caller read an empty document with exit code 0 (#3388). Attaching leaves a pipe or a
+    /// file handed over as it is, so output written to it goes there with or without a console.
+    /// </remarks>
     /// <param name="attachedToConsole">Whether attaching to the caller's console succeeded.</param>
     /// <param name="fileType">What <c>GetFileType</c> says the stream's standard handle is.</param>
-    internal static bool ReachesCaller(bool attachedToConsole, uint fileType) => attachedToConsole;
+    internal static bool ReachesCaller(bool attachedToConsole, uint fileType) =>
+        attachedToConsole || fileType is FileTypeDisk or FileTypePipe;
 }

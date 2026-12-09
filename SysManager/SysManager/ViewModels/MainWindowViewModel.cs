@@ -653,6 +653,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
             case SettingsWatchdogViewModel sw: sw.IsActive = active; break;
             case PrivacyMonitorViewModel mo: mo.IsActive = active; break;
             case LargeFilesViewModel lf: lf.IsActive = active; break;
+            case PerformanceViewModel pf: pf.IsActive = active; break;
+            case NotificationBlockerViewModel nb: nb.IsActive = active; break;
         }
     }
 

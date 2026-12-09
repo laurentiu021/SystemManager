@@ -40,7 +40,8 @@ public class PerformanceViewModelTests
                                               Action<bool>? setUiEffects = null,
                                               Action<bool>? setGameMode = null,
                                               Action<bool, bool>? setXboxGameBar = null,
-                                              string? configDir = null)
+                                              string? configDir = null,
+                                              IGamingProfileService? gaming = null)
     {
         var ps = Substitute.For<IPowerShellRunner>();
         var processCall = ps.RunProcessAsync(
@@ -68,7 +69,7 @@ public class PerformanceViewModelTests
         return new(new PerformanceService(ps, new RestorePointService(ps), configDir, processes, trim,
                                           writeGpu: writeGpu, setUiEffects: setUiEffects,
                                           setGameMode: setGameMode, setXboxGameBar: setXboxGameBar),
-                   NoGamingSession());
+                   gaming ?? NoGamingSession());
     }
 
     /// <summary>
@@ -474,6 +475,53 @@ public class PerformanceViewModelTests
     private sealed class Restore(Action undo) : IDisposable
     {
         public void Dispose() => undo();
+    }
+
+    // ── settings another tab changed (#3408) ──
+    // Gaming Profile changes the power plan through the same service and told this tab nothing. Opened during game mode,
+    // it read Ultimate Performance, and after game mode put the plan back it still said Ultimate, and Apply on Ultimate
+    // answered that the plan was already set.
+
+    private const string UltimateLine = "Power Scheme GUID: e9a42b02-d5df-448d-aa00-03f14749eb61  (Ultimate Performance)";
+    private const string BalancedLine = "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)";
+
+    /// <summary>A runner configuration under which powercfg reports what <paramref name="line"/> holds at each read.</summary>
+    private static Action<IPowerShellRunner> ActivePlanReads(Func<string> line) => ps =>
+        ps.RunProcessAsync("powercfg.exe", "/getactivescheme", Arg.Any<CancellationToken>(), Arg.Any<System.Text.Encoding?>())
+          .Returns(_ =>
+          {
+              ps.LineReceived += Raise.Event<Action<PowerShellLine>>(PowerShellLine.Output(line()));
+              return 0;
+          });
+
+    [Fact]
+    public async Task ShownAgain_ReadsThePlanAgain()
+    {
+        var line = UltimateLine;
+        var vm = NewVm(completeInitialization: true, ActivePlanReads(() => line));
+        await vm.InitializationComplete;
+        Assert.Equal("ultimate", vm.SelectedPlan);
+
+        line = BalancedLine;   // game mode ended and put Balanced back
+        vm.IsActive = true;
+        await vm.ShownReread;
+
+        Assert.Equal("balanced", vm.SelectedPlan);
+    }
+
+    [Fact]
+    public async Task GameModeEndingByItself_ReadsThePlanAgain_WhileTheTabIsShown()
+    {
+        var line = UltimateLine;
+        var gaming = NoGamingSession();
+        var vm = NewVm(completeInitialization: true, ActivePlanReads(() => line), gaming: gaming);
+        await vm.InitializationComplete;
+
+        line = BalancedLine;
+        gaming.SessionAutoReverted += Raise.Event<EventHandler<GamingRevertResult>>(gaming, new GamingRevertResult([]));
+        await vm.ShownReread;
+
+        Assert.Equal("balanced", vm.SelectedPlan);
     }
 
     // ── a plan that is none of the three options (#2717) ──

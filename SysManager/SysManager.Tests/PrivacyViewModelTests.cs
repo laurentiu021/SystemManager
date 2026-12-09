@@ -415,6 +415,48 @@ public sealed class PrivacyViewModelTests : IDisposable
         Assert.Equal(1, vm.PendingChangeCount);
     }
 
+    /// <summary>
+    /// Shown again with nothing pending, the tab reads the switches again. Settings Watchdog's Restore writes some of
+    /// the same values, and so can a Windows Update: the tab still showed the switch on, counted it among the active
+    /// protections, and turning it off and on again said "No changes to apply." (#3408).
+    /// </summary>
+    [Fact]
+    public async Task ShownAgainWithNothingPending_ReadsTheSwitchesAgain()
+    {
+        var advertising = true;
+        var privacy = Substitute.For<IPrivacyService>();
+        privacy.LoadToggles().Returns(_ =>
+            [FakePrivacy.Toggle("advertising-id", on: advertising), FakePrivacy.Toggle("tips", on: true)]);
+        var vm = await StagingVmAsync(privacy, new PrivacyChoicesHandoff());
+        Assert.Equal("2 of 2 privacy protections active.", vm.StatusMessage);
+
+        advertising = false;   // Settings Watchdog put the advertising ID back
+        vm.IsActive = true;
+        await vm.ShownReread;
+
+        Assert.False(Switch(vm, "advertising-id").IsEnabled);
+        Assert.Equal("1 of 2 privacy protections active.", vm.StatusMessage);
+        Switch(vm, "advertising-id").IsEnabled = true;
+        Assert.Equal(1, vm.PendingChangeCount);
+    }
+
+    /// <summary>A click not applied yet is the user's, so showing the tab again reads nothing (#3408).</summary>
+    [Fact]
+    public async Task ShownAgainWithAChangePending_KeepsIt()
+    {
+        var privacy = ThisPc();
+        var vm = await StagingVmAsync(privacy, new PrivacyChoicesHandoff());
+        Switch(vm, "tips").IsEnabled = true;
+        privacy.ClearReceivedCalls();
+
+        vm.IsActive = true;
+        await vm.ShownReread;
+
+        privacy.DidNotReceive().LoadToggles();
+        Assert.True(Switch(vm, "tips").IsEnabled);
+        Assert.Equal(1, vm.PendingChangeCount);
+    }
+
     [Fact]
     public async Task ImportedChoices_WriteNothingUntilApply_AndApplyWritesThem()
     {

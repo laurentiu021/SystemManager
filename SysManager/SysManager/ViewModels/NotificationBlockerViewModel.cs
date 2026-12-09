@@ -41,9 +41,21 @@ public sealed partial class NotificationBlockerViewModel : ViewModelBase
 
     public bool HasPendingChanges => PendingChangeCount > 0;
 
-    public NotificationBlockerViewModel(INotificationBlockerService service)
+    /// <summary>True while the tab is on screen. Set by <see cref="MainWindowViewModel.SetActive"/>.</summary>
+    [ObservableProperty] private bool _isActive;
+
+    /// <summary>
+    /// The read the tab started when it was last shown, or when game mode ended by itself. Internal so a test can
+    /// await it.
+    /// </summary>
+    internal Task ShownReread { get; private set; } = Task.CompletedTask;
+
+    private readonly IGamingProfileService? _gaming;
+
+    public NotificationBlockerViewModel(INotificationBlockerService service, IGamingProfileService? gaming = null)
     {
         _service = service;
+        _gaming = gaming;
         // Walk the notification-senders registry tree off the UI thread so first open
         // doesn't block; the UI update runs back on the UI thread (ConfigureAwait true).
         InitializeAsync(LoadAppsAsync);

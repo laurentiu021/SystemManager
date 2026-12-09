@@ -94,6 +94,9 @@ public sealed partial class PrivacyViewModel : ElevatedViewModelBase, ISearchDes
 
     public BulkObservableCollection<PrivacyToggle> FilteredToggles { get; } = new();
 
+    /// <summary>The read the tab started when it was last shown. Internal so a test can await it.</summary>
+    internal Task ShownReread { get; private set; } = Task.CompletedTask;
+
     public PrivacyViewModel(IPrivacyService service, ISessionRestorePoint restorePoint, IPrivacyChoicesHandoff importedChoices)
     {
         _service = service;

@@ -83,6 +83,15 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     /// <summary>What the tab re-read after Undo Changes put Performance Mode back. Internal so a test can await it.</summary>
     internal Task PutBackReload { get; private set; } = Task.CompletedTask;
 
+    /// <summary>True while the tab is on screen. Set by <see cref="MainWindowViewModel.SetActive"/>.</summary>
+    [ObservableProperty] private bool _isActive;
+
+    /// <summary>
+    /// The read the tab started when it was last shown, or when game mode ended by itself. Internal so a test can
+    /// await it.
+    /// </summary>
+    internal Task ShownReread { get; private set; } = Task.CompletedTask;
+
     private const string ReadAgainAfterPutBack = "Settings read again after Undo Changes.";
 
     // A read Undo Changes asked for while one of this tab's own reads was running, done once that read ends rather

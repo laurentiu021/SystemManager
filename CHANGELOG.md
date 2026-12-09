@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.20] - 2026-12-10
 
-**The Uninstaller keeps listing the leftovers it will not touch after you remove the ones it offered.**
+**Two fixes: the Uninstaller keeps listing the leftovers it will not touch after you remove the ones it offered,
+and Privacy & Telemetry, Performance Mode and Notification Blocker show settings another tab changed.**
 
 ### Fixed
 - After an uninstall, the Uninstaller's leftovers card lists what it offers to remove and, under "Not offered",
@@ -21,6 +22,14 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   them, and when nothing offered was left the card closed, with nothing saying where the rest of the app's files
   were. The notes now stay, the card stays while there is any, and its opening says that what is left is only
   listed (#3416). This had been so since the card came in 1.124.0.
+- Privacy & Telemetry, Performance Mode and Notification Blocker read their settings once and kept showing them
+  after another tab had changed them. After Settings Watchdog's Restore put back a value Privacy & Telemetry had
+  changed, that tab still showed the switch on and counted it as active, and turning it off and on again said "No
+  changes to apply." Opened while game mode ran, Performance Mode kept showing Ultimate Performance after game mode
+  put the plan back, and Apply on Ultimate said the plan was already set; Notification Blocker kept saying every
+  notification was muted. Each tab now reads its settings again when it is shown with no change waiting for Apply,
+  and Performance Mode and Notification Blocker also when game mode ends by itself while they are on screen
+  (#3408).
 
 ## [1.137.19] - 2026-12-10
 

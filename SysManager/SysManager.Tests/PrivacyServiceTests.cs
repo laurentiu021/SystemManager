@@ -337,6 +337,20 @@ public sealed class PrivacyServiceTests : IDisposable
     }
 
     /// <summary>
+    /// A switch's earlier writes are among the values it writes now: one it no longer writes is never captured, so
+    /// naming it would decide nothing (#3391). The Settings app suggestions switch names its one.
+    /// </summary>
+    [Fact]
+    public void EverySwitchsEarlierWrites_AreAmongTheValuesItWrites()
+    {
+        using var root = new RedirectedRoot();
+        var toggles = root.Service().LoadToggles();
+
+        Assert.All(toggles, t => Assert.Empty(t.EarlierWrites.Except(t.ValueNames)));
+        Assert.Equal(["SubscribedContent-353696Enabled"], toggles.Single(t => t.Key == "spotlight-ads").EarlierWrites);
+    }
+
+    /// <summary>
     /// A 0 in the old switch's value that already has a record keeps that record. Here the switch was turned on over a
     /// 1, Windows then set one of the other values back, and the switch was turned on again over SysManager's own 0:
     /// turning it off still puts back the 1 that was there first (#3391).

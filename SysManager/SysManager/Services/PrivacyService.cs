@@ -129,7 +129,7 @@ public sealed class PrivacyService : IPrivacyService
                     + "could not put back", toggle.Name, toggle.RegistryPath, valueName);
                 return PrivacyWriteOutcome.NotRecorded;
             }
-            priors.Add(prior);
+            priors.Add(WrittenBeforeRecords(toggle, prior) ? prior with { Kind = null, Data = null } : prior);
         }
 
         if (!_ledger.Remember(priors))
@@ -146,6 +146,17 @@ public sealed class PrivacyService : IPrivacyService
         }
         return PrivacyWriteOutcome.Written;
     }
+
+    /// <summary>
+    /// True when <paramref name="prior"/> is a value an earlier version of <paramref name="toggle"/> wrote, holding the
+    /// switch's own value: with no record of it, that is SysManager's write from before records were kept, and putting
+    /// it back would leave it for good (#3391). A record already there is the one kept, so this decides only a value
+    /// recorded for the first time.
+    /// </summary>
+    private static bool WrittenBeforeRecords(PrivacyToggle toggle, PrivacyPriorValue prior) =>
+        toggle.EarlierWrites.Contains(prior.ValueName)
+        && prior.Kind == nameof(RegistryValueKind.DWord)
+        && prior.Data == toggle.EnabledValue.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Privacy OFF (revert): puts each value back as the ledger recorded it before SysManager's first write, and
@@ -405,6 +416,8 @@ public sealed class PrivacyService : IPrivacyService
                 RegistryPath = RegistryPaths.ContentDeliveryManager,
                 ValueName = "SubscribedContent-338393Enabled",
                 AlsoWrites = ["SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled"],
+                // The one value "Disable Spotlight ads" wrote, until 1.136.99 (#3391).
+                EarlierWrites = ["SubscribedContent-353696Enabled"],
                 EnabledValue = 0,
                 DisabledValue = 1
             },

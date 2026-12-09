@@ -12,8 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.18] - 2026-12-09
 
-**Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight ads", can be
-undone again.**
+**Two fixes: Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight
+ads", can be undone again, and Right-Click Menu lists add-ons it missed, Windows' own Pin to taskbar among them.**
 
 ### Fixed
 - Until 1.136.99 the switch now called "Disable suggestions in Settings" was "Disable Spotlight ads" and set one
@@ -23,6 +23,11 @@ undone again.**
   and part of the Settings app's suggestions stayed off with the switch off. A 0 there with no record is now
   recorded as no value, and turning the switch off removes it, as for any change SysManager made before it kept
   records. A value that holds anything else is put back as it was (#3391).
+- Right-Click Menu did not list an add-on registered under a key named with its CLSID whose default value is a
+  description. Windows' own Pin to taskbar is one, with "Taskband Pin" there. Explorer loads such an add-on from the
+  key's name, while the tab read only the default value, found no CLSID in it and left the add-on out, so it could
+  not be seen or hidden here even with "Show system entries" on. The CLSID now comes from the key's name when the
+  default value is not one, and the description names the row when the add-on has no name of its own (#3395).
 
 ## [1.137.17] - 2026-12-09
 

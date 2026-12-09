@@ -297,18 +297,25 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
             return;
         }
 
+        string? failure = null;
         try
         {
             // Resume on the UI thread (no ConfigureAwait(false)): the continuation updates
             // bound state (RefreshStatus + StatusMessage), matching Enable/DisableServiceAsync.
             await WhileChangingAsync($"Starting {entry.DisplayName}…", () => _startService(entry.Name));
-            _refreshStatus(Listed(entry));
-            CountServices();
-            StatusMessage = $"✓ {entry.DisplayName} started.";
-            Log.Information("Service started: {ServiceName}", entry.Name);
         }
-        catch (InvalidOperationException ex) { StatusMessage = $"Start service failed: {ex.Message}"; }
-        catch (System.ServiceProcess.TimeoutException) { StatusMessage = $"Timeout starting {entry.DisplayName}."; }
+        catch (InvalidOperationException ex) { failure = $"Start service failed: {ex.Message}"; }
+        catch (System.ServiceProcess.TimeoutException) { failure = $"Timeout starting {entry.DisplayName}."; }
+
+        var alsoStarted = Names(await ReadEveryStatusAgainAsync(entry), "Running");
+        if (failure is not null)
+        {
+            StatusMessage = failure + (alsoStarted.Length > 0 ? $" Windows had already started: {alsoStarted}." : "");
+            return;
+        }
+        StatusMessage = $"✓ {entry.DisplayName} started."
+            + (alsoStarted.Length > 0 ? $" Windows also started: {alsoStarted}." : "");
+        Log.Information("Service started: {ServiceName}", entry.Name);
     }
 
     [RelayCommand]
@@ -358,18 +365,57 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
             return;
         }
 
+        string? failure = null;
         try
         {
             // Resume on the UI thread — see StartServiceAsync.
             await WhileChangingAsync($"Stopping {entry.DisplayName}…", () => _stopService(entry.Name));
-            _refreshStatus(Listed(entry));
-            CountServices();
-            StatusMessage = $"✓ {entry.DisplayName} stopped.";
-            Log.Information("Service stopped: {ServiceName}", entry.Name);
         }
-        catch (InvalidOperationException ex) { StatusMessage = $"Stop service failed: {ex.Message}"; }
-        catch (System.ServiceProcess.TimeoutException) { StatusMessage = $"Timeout stopping {entry.DisplayName}."; }
+        catch (InvalidOperationException ex) { failure = $"Stop service failed: {ex.Message}"; }
+        catch (System.ServiceProcess.TimeoutException) { failure = $"Timeout stopping {entry.DisplayName}."; }
+
+        var alsoStopped = Names(await ReadEveryStatusAgainAsync(entry), "Stopped");
+        if (failure is not null)
+        {
+            StatusMessage = failure + (alsoStopped.Length > 0 ? $" Windows had already stopped: {alsoStopped}." : "");
+            return;
+        }
+        StatusMessage = $"✓ {entry.DisplayName} stopped."
+            + (alsoStopped.Length > 0 ? $" Windows also stopped: {alsoStopped}." : "");
+        Log.Information("Service stopped: {ServiceName}", entry.Name);
     }
+
+    /// <summary>
+    /// Reads <paramref name="entry"/>'s row again, and every other row's status from one read of the list off the
+    /// window's thread, then counts them. Returns the other rows whose status changed: Windows stops a service's
+    /// running dependents with it and starts the services it depends on, and only the clicked row was read, so the
+    /// others and the counts kept the old state until Refresh (#3407). Run after a failure too, which may have come
+    /// after Windows had already stopped the dependents.
+    /// </summary>
+    private async Task<List<ServiceEntry>> ReadEveryStatusAgainAsync(ServiceEntry entry)
+    {
+        var statuses = await Task.Run(_readStatuses);
+        var changed = Listed(entry);
+        _refreshStatus(changed);
+
+        List<ServiceEntry> others = [];
+        foreach (var row in _allServices)
+        {
+            if (ReferenceEquals(row, changed)
+                || !statuses.TryGetValue(row.Name, out var status) || status == row.Status)
+                continue;
+            row.Status = status;
+            others.Add(row);
+        }
+        CountServices();
+        return others;
+    }
+
+    /// <summary>
+    /// The display names of the rows in <paramref name="rows"/> that now read <paramref name="status"/>.
+    /// </summary>
+    private static string Names(List<ServiceEntry> rows, string status) =>
+        string.Join(", ", rows.Where(r => r.Status == status).Select(r => r.DisplayName));
 
     [RelayCommand]
     private async Task DisableServiceAsync(ServiceEntry? entry)

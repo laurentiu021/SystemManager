@@ -46,11 +46,13 @@ public class ServicesViewModelTests
     /// </remarks>
     private static ServicesViewModel NewVm(IPowerShellRunner? ps = null, ServiceStartupLedgerService? ledger = null,
         List<ServiceEntry>? services = null, Func<string, Task>? startService = null,
-        Func<string, Task>? stopService = null, Action<ServiceEntry>? refreshStatus = null) =>
+        Func<string, Task>? stopService = null, Action<ServiceEntry>? refreshStatus = null,
+        Func<IReadOnlyDictionary<string, string>>? readStatuses = null) =>
         new(ps ?? Substitute.For<IPowerShellRunner>(),
             ledger ?? new ServiceStartupLedgerService(UnwrittenLedgerDir(), machineRoot: null),
             readServices: () => [.. services ?? TestServices],
-            startService: startService, stopService: stopService, refreshStatus: refreshStatus);
+            startService: startService, stopService: stopService, refreshStatus: refreshStatus,
+            readStatuses: readStatuses ?? (() => new Dictionary<string, string>()));
 
     /// <summary>A folder of the test's own that nothing creates unless a change is remembered in it.</summary>
     private static string UnwrittenLedgerDir() =>
@@ -521,6 +523,79 @@ public class ServicesViewModelTests
 
         Assert.Equal((1, 0), (vm.RunningCount, vm.StoppedCount));
     }
+
+    /// <summary>
+    /// Windows stops a service's running dependents with it, the services the confirmation names. Their rows kept
+    /// "Running", and the counts and the Stopped chip with them, until Refresh (#3407). Every row is read again now,
+    /// and the line names what Windows also stopped.
+    /// </summary>
+    [Fact]
+    public async Task StoppingAService_ReadsTheRowsOfTheDependentsWindowsStoppedWithIt()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        var services = TwoRunning();
+        using var vm = NewVm(services: services, stopService: _ => Task.CompletedTask,
+            refreshStatus: entry => entry.Status = "Stopped",
+            readStatuses: () => new Dictionary<string, string> { ["Spooler"] = "Stopped", ["Fax"] = "Stopped" });
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.StopServiceCommand.ExecuteAsync(services[0]);
+
+        Assert.Equal("Stopped", services[1].Status);
+        Assert.Equal((0, 2), (vm.RunningCount, vm.StoppedCount));
+        Assert.Equal("✓ Print Spooler stopped. Windows also stopped: Fax.", vm.StatusMessage);
+    }
+
+    /// <summary>Windows starts the services a service depends on, and their rows follow too (#3407).</summary>
+    [Fact]
+    public async Task StartingAService_ReadsTheRowsOfTheServicesWindowsStartedForIt()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        var services = TwoRunning();
+        foreach (var s in services) s.Status = "Stopped";
+        using var vm = NewVm(services: services, startService: _ => Task.CompletedTask,
+            refreshStatus: entry => entry.Status = "Running",
+            readStatuses: () => new Dictionary<string, string> { ["Spooler"] = "Running", ["Fax"] = "Running" });
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.StartServiceCommand.ExecuteAsync(services[0]);
+
+        Assert.Equal("Running", services[1].Status);
+        Assert.Equal((2, 0), (vm.RunningCount, vm.StoppedCount));
+        Assert.Equal("✓ Print Spooler started. Windows also started: Fax.", vm.StatusMessage);
+    }
+
+    /// <summary>
+    /// A Stop that failed after Windows had stopped the dependents says which, and their rows follow. No row was read
+    /// again on a failure (#3407).
+    /// </summary>
+    [Fact]
+    public async Task AStopThatFailed_NamesTheDependentsWindowsHadAlreadyStopped()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        var services = TwoRunning();
+        using var vm = NewVm(services: services,
+            stopService: _ => Task.FromException(new InvalidOperationException("Windows refused.")),
+            refreshStatus: _ => { },
+            readStatuses: () => new Dictionary<string, string> { ["Spooler"] = "Running", ["Fax"] = "Stopped" });
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.StopServiceCommand.ExecuteAsync(services[0]);
+
+        Assert.Equal("Stopped", services[1].Status);
+        Assert.Equal((1, 1), (vm.RunningCount, vm.StoppedCount));
+        Assert.Equal("Stop service failed: Windows refused. Windows had already stopped: Fax.", vm.StatusMessage);
+    }
+
+    /// <summary>Print Spooler and Fax, both running and both safe to stop.</summary>
+    private static List<ServiceEntry> TwoRunning() =>
+    [
+        new() { Name = "Spooler", DisplayName = "Print Spooler", Status = "Running", StartType = "Automatic", SafetyLevel = Models.SafetyLevel.Safe },
+        new() { Name = "Fax", DisplayName = "Fax", Status = "Running", StartType = "Manual", SafetyLevel = Models.SafetyLevel.Safe },
+    ];
 
     // ---------- Start and Stop say what they wait for, and hold Refresh (#3310) ----------
     // They waited up to 30 seconds with no busy state and no status line, Refresh stayed live, and a refresh meanwhile

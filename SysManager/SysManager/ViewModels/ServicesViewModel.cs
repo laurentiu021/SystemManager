@@ -36,6 +36,9 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
     private readonly Func<string, Task> _startService;
     private readonly Func<string, Task> _stopService;
     private readonly Action<ServiceEntry> _refreshStatus;
+
+    /// <summary>Every service's status by name, from one read of the list (#3407).</summary>
+    private readonly Func<IReadOnlyDictionary<string, string>> _readStatuses;
     private int _loadGeneration;
     private List<ServiceEntry> _allServices = [];
 
@@ -100,7 +103,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
     public ServicesViewModel(IPowerShellRunner ps, ServiceStartupLedgerService? ledger = null, IPutBackSignal? putBack = null,
         Action<string, string>? notify = null, Func<List<ServiceEntry>>? readServices = null,
         Func<string, Task>? startService = null, Func<string, Task>? stopService = null,
-        Action<ServiceEntry>? refreshStatus = null)
+        Action<ServiceEntry>? refreshStatus = null, Func<IReadOnlyDictionary<string, string>>? readStatuses = null)
     {
         _ps = ps;
         _ledger = ledger ?? new ServiceStartupLedgerService();
@@ -110,6 +113,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
         _startService = startService ?? ServiceManagerService.StartServiceAsync;
         _stopService = stopService ?? ServiceManagerService.StopServiceAsync;
         _refreshStatus = refreshStatus ?? ServiceManagerService.RefreshStatus;
+        _readStatuses = readStatuses ?? ServiceManagerService.ReadStatuses;
         if (_putBack is not null) _putBack.PutBack += OnPutBack;
         PropertyChanged += OnBusyChanged;
         InitializeAsync(InitAsync);

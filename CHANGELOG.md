@@ -12,10 +12,11 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.18] - 2026-12-09
 
-**Four fixes: Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight
+**Five fixes: Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight
 ads", can be undone again, Right-Click Menu lists add-ons it missed, Windows' own Pin to taskbar among them,
-Preinstalled Apps no longer offers to remove parts of Windows that cannot be removed, and the command line answers a
-script or tool that has no console window.**
+Preinstalled Apps no longer offers to remove parts of Windows that cannot be removed, the command line answers a
+script or tool that has no console window, and Services shows what Windows stopped or started along with a
+service.**
 
 ### Fixed
 - Until 1.136.99 the switch now called "Disable suggestions in Settings" was "Disable Spotlight ads" and set one
@@ -40,6 +41,13 @@ script or tool that has no console window.**
   pythonw, a tool with a window of its own, or a service, still hands SysManager a pipe or a file to write to, and it
   read nothing: `--health --json` gave an empty document with exit code 0, and a failure gave exit code 1 with no
   error text. The result and the error text now go to that pipe or file whenever there is one (#3388).
+- Windows stops a service's running dependents before the service, the ones the Stop confirmation names, and starts
+  the services a service depends on. Services read back only the row clicked, so the others kept their old status
+  and the Running and Stopped counts were wrong until Refresh. Every row is now read again after Start and Stop,
+  whether they worked or not, and the line names the services Windows also stopped or started. When a dependent
+  did not stop within 30 seconds, the tab said the service "may still be stopping", about a service Windows had not
+  been asked to stop and that was still running; it now says that. Gaming Profile's search indexing step said the
+  same, through the same stop (#3407).
 
 ## [1.137.17] - 2026-12-09
 

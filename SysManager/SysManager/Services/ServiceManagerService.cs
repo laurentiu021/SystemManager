@@ -452,6 +452,31 @@ public sealed partial class ServiceManagerService
         catch (System.ComponentModel.Win32Exception) { return null; }
     }
 
+    /// <summary>
+    /// Every service's status by name, from one read of the list: Start and Stop change other services too, as
+    /// Windows stops a service's running dependents with it and starts the services it depends on (#3407). A
+    /// service that cannot be read is left out, and so is every one when the list cannot be read at all.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> ReadStatuses()
+    {
+        var statuses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        ServiceController[] services;
+        try { services = ServiceController.GetServices(); }
+        catch (InvalidOperationException ex) { Log.Debug("Service statuses not read: {Error}", ex.Message); return statuses; }
+        catch (System.ComponentModel.Win32Exception ex) { Log.Debug("Service statuses not read: {Error}", ex.Message); return statuses; }
+
+        foreach (var sc in services)
+        {
+            using (sc)
+            {
+                try { statuses[sc.ServiceName] = sc.Status.ToString(); }
+                catch (InvalidOperationException) { /* gone since the list was read: left out */ }
+                catch (System.ComponentModel.Win32Exception) { /* refused: left out */ }
+            }
+        }
+        return statuses;
+    }
+
     /// <summary>Refresh the status of a single service entry.</summary>
     public static void RefreshStatus(ServiceEntry entry)
     {

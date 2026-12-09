@@ -267,8 +267,9 @@ public partial class App : Application
     /// <summary>
     /// Runs the headless CLI and exits with the command's exit code. Attaches to the parent
     /// console so output appears in the launching shell, and writes to a pipe or a file the
-    /// caller handed over whether or not it has a console (#3388); never to a window. No DI container or window is created. <c>--silent</c> suppresses stdout for
-    /// successful commands (the exit code still conveys the result to scripts).
+    /// caller handed over whether or not it has a console (#3388); never to a window. No DI
+    /// container or window is created. <c>--silent</c> suppresses stdout for successful
+    /// commands (the exit code still conveys the result to scripts).
     /// </summary>
     private void RunCliAndExit(string[] args)
     {

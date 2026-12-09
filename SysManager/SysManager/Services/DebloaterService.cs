@@ -18,9 +18,10 @@ namespace SysManager.Services;
 ///
 /// SAFETY: a hard-coded denylist of system-critical package families (Store, frameworks,
 /// security/shell components) is enforced in <see cref="IsProtected"/> — those packages
-/// are never offered for removal, even if the catalog or the user selects them. Removal
-/// uses the per-user <c>Remove-AppxPackage</c> (no provisioning/-AllUsers), so it is
-/// reversible: the user can reinstall any removed app from the Microsoft Store.
+/// are never offered for removal, even if the catalog or the user selects them. Neither is
+/// a package Windows itself marks NonRemovable (#3397). Removal uses the per-user
+/// <c>Remove-AppxPackage</c> (no provisioning/-AllUsers), so it is reversible: the user can
+/// reinstall any removed app from the Microsoft Store.
 /// </summary>
 public sealed partial class DebloaterService
 {
@@ -131,7 +132,7 @@ public sealed partial class DebloaterService
         $packages = @(Get-AppxPackage -ErrorVariable listErrors -ErrorAction SilentlyContinue)
         if ($packages.Count -eq 0 -and $listErrors.Count -gt 0) { throw $listErrors[0] }
         $packages | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage } |
-            Select-Object Name, PackageFullName, PackageFamilyName, Publisher, Version
+            Select-Object Name, PackageFullName, PackageFamilyName, Publisher, Version, NonRemovable
         """;
 
     /// <summary>
@@ -183,7 +184,9 @@ public sealed partial class DebloaterService
             var publisher = obj.Properties["Publisher"]?.Value?.ToString()?.Trim() ?? "";
             var version = obj.Properties["Version"]?.Value?.ToString()?.Trim() ?? "";
 
-            var isProtected = IsProtected(name);
+            // A part of Windows Windows itself refuses to remove, whatever its name: the Settings app's package, the
+            // print dialog, the GUID-named ones. The name rules know only some of them (#3397).
+            var isProtected = IsProtected(name) || obj.Properties["NonRemovable"]?.Value is true;
             var inCatalog = TryGetCatalog(name, out var display, out var description);
 
             apps.Add(new StoreApp

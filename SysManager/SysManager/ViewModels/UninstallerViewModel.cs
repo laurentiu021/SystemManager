@@ -447,7 +447,7 @@ public sealed partial class UninstallerViewModel : ViewModelBase
             }
 
             _leftovers.RememberPending(groups);
-            ShowGroups([.. groups.Where(g => g.Items.Count > 0 || g.NotOffered.Count > 0)]);
+            ShowGroups([.. groups.Where(IsListed)]);
             LeftoverIntro = DescribeFindings(uninstalled.Count, LeftoverGroups, stopped);
             ShowLeftovers = true;
         }
@@ -456,6 +456,12 @@ public sealed partial class UninstallerViewModel : ViewModelBase
             StatusMessage = summary;
         }
     }
+
+    /// <summary>
+    /// Whether the card lists <paramref name="group"/>: while it offers anything, or names what it will not touch. The
+    /// list after a removal kept only the groups with items, so the "Not offered" notes went with them (#3416).
+    /// </summary>
+    private static bool IsListed(LeftoverGroup group) => group.Items.Count > 0 || group.NotOffered.Count > 0;
 
     /// <summary>The card's opening once what it offered is gone and only the "Not offered" notes are left (#3416).</summary>
     internal const string OnlyNotOfferedLeftIntro =
@@ -584,8 +590,9 @@ public sealed partial class UninstallerViewModel : ViewModelBase
                 }
             }
             _leftovers.ForgetPending([.. result.Removed.Where(i => i.Kind == LeftoverKind.Folder).Select(i => i.Location)]);
-            ShowGroups([.. LeftoverGroups.Where(g => g.Items.Count > 0)]);
+            ShowGroups([.. LeftoverGroups.Where(IsListed)]);
             if (LeftoverGroups.Count == 0) ShowLeftovers = false;
+            else if (!HasLeftoverItems) LeftoverIntro = OnlyNotOfferedLeftIntro;
 
             StatusMessage = DescribeRemovalResult(result);
             var n = result.Removed.Count;

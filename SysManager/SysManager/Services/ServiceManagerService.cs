@@ -237,13 +237,24 @@ public sealed partial class ServiceManagerService
 
         try
         {
-            sc.Stop();
-            sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30));
-        }
-        catch (System.ServiceProcess.TimeoutException)
-        {
-            throw new InvalidOperationException(
-                $"Service '{serviceName}' did not stop within 30 seconds. It may still be stopping — check Services again in a moment.");
+            // Windows' controller stops each running dependent first, waiting 30 seconds for each, and sends this
+            // service its stop only after them. A timeout from here is a dependent's, before this one was asked
+            // (#3407).
+            try { sc.Stop(); }
+            catch (System.ServiceProcess.TimeoutException)
+            {
+                throw new InvalidOperationException(
+                    $"A service that depends on '{serviceName}' did not stop within 30 seconds, so Windows did not "
+                    + $"stop '{serviceName}'. It is still running.");
+            }
+
+            try { sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30)); }
+            catch (System.ServiceProcess.TimeoutException)
+            {
+                throw new InvalidOperationException(
+                    $"Service '{serviceName}' did not stop within 30 seconds. It may still be stopping — check "
+                    + "Services again in a moment.");
+            }
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
@@ -450,6 +461,31 @@ public sealed partial class ServiceManagerService
         }
         catch (InvalidOperationException) { return null; }
         catch (System.ComponentModel.Win32Exception) { return null; }
+    }
+
+    /// <summary>
+    /// Every service's status by name, from one read of the list: Start and Stop change other services too, as
+    /// Windows stops a service's running dependents with it and starts the services it depends on (#3407). A
+    /// service that cannot be read is left out, and so is every one when the list cannot be read at all.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> ReadStatuses()
+    {
+        var statuses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        ServiceController[] services;
+        try { services = ServiceController.GetServices(); }
+        catch (InvalidOperationException ex) { Log.Debug("Service statuses not read: {Error}", ex.Message); return statuses; }
+        catch (System.ComponentModel.Win32Exception ex) { Log.Debug("Service statuses not read: {Error}", ex.Message); return statuses; }
+
+        foreach (var sc in services)
+        {
+            using (sc)
+            {
+                try { statuses[sc.ServiceName] = sc.Status.ToString(); }
+                catch (InvalidOperationException) { /* gone since the list was read: left out */ }
+                catch (System.ComponentModel.Win32Exception) { /* refused: left out */ }
+            }
+        }
+        return statuses;
     }
 
     /// <summary>Refresh the status of a single service entry.</summary>

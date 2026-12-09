@@ -293,6 +293,91 @@ public sealed class PrivacyServiceTests : IDisposable
         }
     }
 
+    /// <summary>The Settings app suggestions switch's key, under a test's own root.</summary>
+    private const string CdmSubKey = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+
+    /// <summary>
+    /// The switch was "Disable Spotlight ads" and wrote only SubscribedContent-353696Enabled = 0, before SysManager kept
+    /// a record of what a value held. After the update it reads as off with that 0 still there, and turning it on
+    /// recorded the 0 as what the value held, so turning it off put SysManager's own 0 back (#3391). A 0 there with no
+    /// record is now recorded as no value, and removed like any other write made before records were kept.
+    /// </summary>
+    [Fact]
+    public void TheZeroTheOldSpotlightSwitchWrote_IsRemoved_WhenTheSwitchIsTurnedOnAndOff() =>
+        Assert.Null(TheOldSpotlightValue_AfterOnAndOff(seeded: 0));
+
+    /// <summary>A value the old switch wrote that holds anything else is still put back as it was (#3391).</summary>
+    [Fact]
+    public void AOneInTheValueTheOldSpotlightSwitchWrote_IsPutBack() =>
+        Assert.Equal(1, TheOldSpotlightValue_AfterOnAndOff(seeded: 1));
+
+    /// <summary>
+    /// Seeds only the old switch's value, turns the switch on and off, and returns what that value holds after; the
+    /// two values the old switch never wrote must be gone.
+    /// </summary>
+    private static object? TheOldSpotlightValue_AfterOnAndOff(int seeded)
+    {
+        using var root = new RedirectedRoot();
+        var service = root.Service();
+        using (var cdm = root.Key.CreateSubKey(CdmSubKey, writable: true))
+            cdm.SetValue("SubscribedContent-353696Enabled", seeded, RegistryValueKind.DWord);
+
+        var settings = service.LoadToggles().Single(t => t.Key == "spotlight-ads");
+        Assert.False(settings.IsEnabled);
+
+        settings.IsEnabled = true;
+        Assert.Equal(PrivacyWriteOutcome.Written, service.ApplyToggle(settings));
+        settings.IsEnabled = false;
+        Assert.Equal(PrivacyWriteOutcome.Written, service.ApplyToggle(settings));
+
+        using var after = root.Key.OpenSubKey(CdmSubKey);
+        Assert.Null(after?.GetValue("SubscribedContent-338393Enabled"));
+        Assert.Null(after?.GetValue("SubscribedContent-353694Enabled"));
+        return after?.GetValue("SubscribedContent-353696Enabled");
+    }
+
+    /// <summary>
+    /// A switch's earlier writes are among the values it writes now: one it no longer writes is never captured, so
+    /// naming it would decide nothing (#3391). The Settings app suggestions switch names its one.
+    /// </summary>
+    [Fact]
+    public void EverySwitchsEarlierWrites_AreAmongTheValuesItWrites()
+    {
+        using var root = new RedirectedRoot();
+        var toggles = root.Service().LoadToggles();
+
+        Assert.All(toggles, t => Assert.Empty(t.EarlierWrites.Except(t.ValueNames)));
+        Assert.Equal(["SubscribedContent-353696Enabled"], toggles.Single(t => t.Key == "spotlight-ads").EarlierWrites);
+    }
+
+    /// <summary>
+    /// A 0 in the old switch's value that already has a record keeps that record. Here the switch was turned on over a
+    /// 1, Windows then set one of the other values back, and the switch was turned on again over SysManager's own 0:
+    /// turning it off still puts back the 1 that was there first (#3391).
+    /// </summary>
+    [Fact]
+    public void TheValueTheOldSpotlightSwitchWrote_KeepsARecordItAlreadyHas()
+    {
+        using var root = new RedirectedRoot();
+        var service = root.Service();
+        using (var cdm = root.Key.CreateSubKey(CdmSubKey, writable: true))
+            cdm.SetValue("SubscribedContent-353696Enabled", 1, RegistryValueKind.DWord);
+        var settings = service.LoadToggles().Single(t => t.Key == "spotlight-ads");
+
+        settings.IsEnabled = true;
+        Assert.Equal(PrivacyWriteOutcome.Written, service.ApplyToggle(settings));
+        using (var cdm = root.Key.CreateSubKey(CdmSubKey, writable: true))
+            cdm.SetValue("SubscribedContent-338393Enabled", 1, RegistryValueKind.DWord);
+        Assert.False(service.LoadToggles().Single(t => t.Key == "spotlight-ads").IsEnabled);
+
+        Assert.Equal(PrivacyWriteOutcome.Written, service.ApplyToggle(settings));
+        settings.IsEnabled = false;
+        Assert.Equal(PrivacyWriteOutcome.Written, service.ApplyToggle(settings));
+
+        using var after = root.Key.OpenSubKey(CdmSubKey);
+        Assert.Equal(1, after?.GetValue("SubscribedContent-353696Enabled"));
+    }
+
     /// <summary>
     /// Windows 10's news and interests has a policy of its own, which Windows 11's widgets policy does not govern, so
     /// the widgets switch writes the one for the Windows it runs on. A build that cannot be read keeps Windows 11's.

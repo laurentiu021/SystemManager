@@ -57,6 +57,13 @@ public sealed partial class PrivacyToggle : ObservableObject
     /// </summary>
     public IReadOnlyList<string> ValueNames => [ValueName, .. AlsoWrites];
 
+    /// <summary>
+    /// The values among <see cref="ValueNames"/> an earlier version of this switch wrote, before SysManager recorded
+    /// what a value held. One that holds <see cref="EnabledValue"/> with no record is SysManager's own write: it is
+    /// recorded as no value, so turning the switch off removes it rather than putting that write back (#3391).
+    /// </summary>
+    public IReadOnlyList<string> EarlierWrites { get; init; } = [];
+
     /// <summary>Value written when privacy protection is ON.</summary>
     public required int EnabledValue { get; init; }
 

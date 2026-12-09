@@ -242,6 +242,47 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         Assert.Equal(Orphan, Assert.Single(Scan()).Name);
     }
 
+    /// <summary>
+    /// Windows' own Pin to taskbar handler is a key named with its CLSID whose (Default) is "Taskband Pin". Explorer
+    /// takes the key name and loads it; the scan took the (Default), found no CLSID in it, and dropped the row (#3395).
+    /// The CLSID now comes from the key name when the (Default) is not one, and the description names the row when the
+    /// class has no name of its own.
+    /// </summary>
+    [Fact]
+    public void ScanEntries_TakesTheKeyNameAsTheClsid_WhenTheDefaultIsADescription()
+    {
+        const string taskbandPin = "{90AA3A4E-1CBA-4233-B8BB-535773D48449}";
+        GivenHandler("*", taskbandPin, "Taskband Pin");
+
+        var entry = Assert.Single(Scan());
+
+        Assert.Equal(taskbandPin, entry.Clsid);
+        Assert.Equal("Taskband Pin", entry.Name);
+        Assert.Equal(taskbandPin, entry.RawName);
+    }
+
+    /// <summary>The class's own name still comes first when the (Default) is a description (#3395).</summary>
+    [Fact]
+    public void ScanEntries_NamesAHandlerByItsClass_WhenTheDefaultIsADescription()
+    {
+        GivenHandler("Directory", Sync, "Sync overlay handler");
+        GivenComClass(Sync, "Test Sync Overlay", @"%SystemRoot%\system32\nonexistent-test.dll");
+
+        var entry = Assert.Single(Scan());
+
+        Assert.Equal(Sync, entry.Clsid);
+        Assert.Equal("Test Sync Overlay", entry.Name);
+    }
+
+    /// <summary>A (Default) that is a CLSID is still the one used, over a key name that is a CLSID too.</summary>
+    [Fact]
+    public void ScanEntries_TakesTheDefaultsClsid_OverTheKeyNames()
+    {
+        GivenHandler("Directory", Orphan, Sync);
+
+        Assert.Equal(Sync, Assert.Single(Scan()).Clsid);
+    }
+
     [Theory]
     [InlineData("NotAGuidAtAll")]                                  // free text, in both places
     [InlineData("11111111-2222-3333-4444-555555555555")]           // a GUID with the braces missing

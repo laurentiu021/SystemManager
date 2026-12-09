@@ -37,7 +37,10 @@ public sealed partial class StoreApp : ObservableObject, Helpers.ISelectableRow
     /// <summary>One-line description of what the app is and what removing it affects.</summary>
     public string Description { get; init; } = "";
 
-    /// <summary>True for system-critical packages that must never be removed (denylisted).</summary>
+    /// <summary>
+    /// True for system-critical packages that must never be removed: denylisted by name, or marked NonRemovable by
+    /// Windows (#3397).
+    /// </summary>
     public bool IsProtected { get; init; }
 
     /// <summary>True for items in the curated "commonly removed bloat" preset.</summary>

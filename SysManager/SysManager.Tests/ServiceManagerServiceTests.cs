@@ -442,6 +442,41 @@ public class ServiceManagerServiceTests
     }
 
     /// <summary>
+    /// Windows' controller stops each running dependent first and waits 30 seconds for each, inside Stop, before it
+    /// sends the service its own stop. A dependent that did not stop in time threw from there, and the tab said the
+    /// service "may still be stopping", about a service still running that had never been asked to stop (#3407).
+    /// </summary>
+    [Fact]
+    public async Task StopServiceAsync_WhenADependentDoesNotStopInTime_SaysTheServiceWasNotStopped()
+    {
+        var service = new FakeSwitch(ServiceControllerStatus.Running)
+        {
+            StopThrows = new System.ServiceProcess.TimeoutException("Time out has expired and the operation has not been completed."),
+        };
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ServiceManagerService.StopServiceAsync("Fake", _ => service));
+
+        Assert.Equal(
+            "A service that depends on 'Fake' did not stop within 30 seconds, so Windows did not stop 'Fake'. It is still "
+            + "running.", ex.Message);
+    }
+
+    /// <summary>A service that was sent its stop and is still stopping after 30 seconds is said to be, as before.</summary>
+    [Fact]
+    public async Task StopServiceAsync_ForAServiceStillStoppingAfter30Seconds_SaysItMayStillBeStopping()
+    {
+        var service = new FakeSwitch(ServiceControllerStatus.Running, ServiceControllerStatus.StopPending);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ServiceManagerService.StopServiceAsync("Fake", _ => service));
+
+        Assert.Equal(
+            "Service 'Fake' did not stop within 30 seconds. It may still be stopping — check Services again in a moment.",
+            ex.Message);
+    }
+
+    /// <summary>
     /// A service whose states are <c>statuses</c>, read in turn, the last one for good. Its Start or Stop can hold until
     /// the test lets it go, as Windows holds them, and it says whether that call has returned.
     /// </summary>
@@ -477,9 +512,13 @@ public class ServiceManagerServiceTests
             Hold();
         }
 
+        /// <summary>What Stop throws, as Windows' controller does when a dependent does not stop in time.</summary>
+        public Exception? StopThrows { get; init; }
+
         public void Stop()
         {
             Stops++;
+            if (StopThrows is not null) throw StopThrows;
             Hold();
         }
 

@@ -53,6 +53,21 @@ public class DebloaterScriptTests
         Assert.Contains("__SM_AFTER_LIST__", output, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The list carries each package's NonRemovable flag, which is how a part of Windows that cannot be removed is
+    /// told from an app (#3397).
+    /// </summary>
+    [Fact]
+    public async Task TheList_CarriesWhetherWindowsLetsThePackageBeRemoved()
+    {
+        var (_, output, _) = await WindowsPowerShellScript.RunAsync(
+            "function Get-AppxPackage { [CmdletBinding()] param() " + OnePackage.Replace(
+                "IsFramework", "NonRemovable = $true; IsFramework", StringComparison.Ordinal) + " } ; " +
+            Guard + DebloaterService.ListScript + " | ForEach-Object { '__SM_NR_' + $_.NonRemovable + '__' }");
+
+        Assert.Contains("__SM_NR_True__", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task WhenWindowsHasNone_CarriesOn()
     {

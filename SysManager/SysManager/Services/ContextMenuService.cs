@@ -228,6 +228,16 @@ public sealed partial class ContextMenuService : IContextMenuService
     }
 
     /// <summary>
+    /// A handler's CLSID: its (Default) value when that is one, otherwise its key's name when that is one, and null
+    /// when neither is. Each is held to <see cref="ClsidPattern"/> whole, because a CLSID found here is what blocking
+    /// the handler writes to the machine's list, and HKCR takes key names from the user's own classes (#3395).
+    /// </summary>
+    internal static string? HandlerClsid(string? defaultValue, string keyName) =>
+        defaultValue?.Trim() is { } value && ClsidPattern().IsMatch(value) ? value
+        : keyName.Trim() is var name && ClsidPattern().IsMatch(name) ? name
+        : null;
+
+    /// <summary>
     /// Reads the COM shell extensions registered under <c>shellex\ContextMenuHandlers</c>.
     /// </summary>
     /// <remarks>
@@ -264,12 +274,10 @@ public sealed partial class ContextMenuService : IContextMenuService
                         if (handlerKey is null) continue;
 
                         // The CLSID is the key's (Default) value; some registrations instead USE the CLSID
-                        // as the key name, so fall back to that.
-                        var clsid = handlerKey.GetValue("")?.ToString();
-                        if (string.IsNullOrWhiteSpace(clsid)) clsid = handlerName;
-                        clsid = clsid.Trim();
-
-                        if (!ClsidPattern().IsMatch(clsid))
+                        // as the key name, and put a description in (Default), as Windows' own Pin to taskbar
+                        // does with "Taskband Pin". Explorer takes the key name then, so the scan does too (#3395).
+                        var description = handlerKey.GetValue("")?.ToString()?.Trim();
+                        if (HandlerClsid(description, handlerName) is not { } clsid)
                         {
                             Log.Debug("Skipping shell extension with no usable CLSID: {Root}\\{Name}", subKey, handlerName);
                             continue;
@@ -280,6 +288,8 @@ public sealed partial class ContextMenuService : IContextMenuService
                         var (friendly, dll) = ResolveClsid(clsid);
                         var displayName = !string.IsNullOrWhiteSpace(friendly) ? friendly
                             : !string.IsNullOrWhiteSpace(handlerName) && !ClsidPattern().IsMatch(handlerName) ? handlerName
+                            : !string.IsNullOrWhiteSpace(description) && !ClsidPattern().IsMatch(description)
+                                ? description
                             : clsid;
 
                         handlers.Add(new ContextMenuEntry

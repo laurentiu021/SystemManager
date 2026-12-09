@@ -112,6 +112,31 @@ public class DebloaterServiceTests
         Assert.False(result[0].IsCommonBloat); // never both
     }
 
+    /// <summary>
+    /// A part of Windows that cannot be removed is protected whatever its name: Windows marks it NonRemovable and
+    /// refuses to remove it. The Settings app's package was a row that could be ticked and counted as removable, and
+    /// removing it failed (#3397). A package Windows does not mark keeps the name rules.
+    /// </summary>
+    [Fact]
+    public void Parse_FlagsAPackageWindowsMarksNonRemovableAsProtected()
+    {
+        var settings = MakePkg("windows.immersivecontrolpanel",
+            "windows.immersivecontrolpanel_10.0.6.1000_neutral_neutral_cw5n1h2txyewy",
+            "windows.immersivecontrolpanel_cw5n1h2txyewy");
+        settings.Properties.Add(new PSNoteProperty("NonRemovable", true));
+        var news = MakePkg("Microsoft.BingNews", "Microsoft.BingNews_1.2_x64__abc", "Microsoft.BingNews_abc");
+        news.Properties.Add(new PSNoteProperty("NonRemovable", false));
+
+        var result = DebloaterService.ParsePackages([settings, news]);
+
+        var control = Assert.Single(result, a => a.Name == "windows.immersivecontrolpanel");
+        Assert.True(control.IsProtected);
+        Assert.False(control.IsCommonBloat);
+        var bloat = Assert.Single(result, a => a.Name == "Microsoft.BingNews");
+        Assert.False(bloat.IsProtected);
+        Assert.True(bloat.IsCommonBloat);
+    }
+
     [Fact]
     public void Parse_SkipsRowsMissingIdentity()
     {

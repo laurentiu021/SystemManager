@@ -10,6 +10,45 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.18] - 2026-12-09
+
+**Five fixes: Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight
+ads", can be undone again, Right-Click Menu lists add-ons it missed, Windows' own Pin to taskbar among them,
+Preinstalled Apps no longer offers to remove parts of Windows that cannot be removed, the command line answers a
+script or tool that has no console window, and Services shows what Windows stopped or started along with a
+service.**
+
+### Fixed
+- Until 1.136.99 the switch now called "Disable suggestions in Settings" was "Disable Spotlight ads" and set one
+  value; it now sets three, and since 1.136.100 SysManager records what a value held before writing it. Someone who
+  had the old switch on found it off after updating, with SysManager's own 0 still in that value and no record of
+  what it held before. Turning the switch on recorded that 0 as the value's own, so turning it off put the 0 back,
+  and part of the Settings app's suggestions stayed off with the switch off. A 0 there with no record is now
+  recorded as no value, and turning the switch off removes it, as for any change SysManager made before it kept
+  records. A value that holds anything else is put back as it was (#3391).
+- Right-Click Menu did not list an add-on registered under a key named with its CLSID whose default value is a
+  description. Windows' own Pin to taskbar is one, with "Taskband Pin" there. Explorer loads such an add-on from the
+  key's name, while the tab read only the default value, found no CLSID in it and left the add-on out, so it could
+  not be seen or hidden here even with "Show system entries" on. The CLSID now comes from the key's name when the
+  default value is not one, and the description names the row when the add-on has no name of its own (#3395).
+- Preinstalled Apps listed parts of Windows that cannot be removed as apps that can, the Settings app's package
+  "immersivecontrolpanel" and the print dialog among them, some under names made of letters and digits. They could
+  be ticked, the summary counted them as removable, and removing them failed after a question that promised the
+  Store could reinstall them. Windows marks such a package as one that cannot be removed, and the tab now reads that
+  mark and treats the package as protected, as it does the parts of Windows it knows by name (#3397).
+- The command line wrote its result only to a console window it could join, the one of the Command Prompt,
+  PowerShell or Terminal it was started from. A caller with no console window, such as a Python script run with
+  pythonw, a tool with a window of its own, or a service, still hands SysManager a pipe or a file to write to, and it
+  read nothing: `--health --json` gave an empty document with exit code 0, and a failure gave exit code 1 with no
+  error text. The result and the error text now go to that pipe or file whenever there is one (#3388).
+- Windows stops a service's running dependents before the service, the ones the Stop confirmation names, and starts
+  the services a service depends on. Services read back only the row clicked, so the others kept their old status
+  and the Running and Stopped counts were wrong until Refresh. Every row is now read again after Start and Stop,
+  whether they worked or not, and the line names the services Windows also stopped or started. When a dependent
+  did not stop within 30 seconds, the tab said the service "may still be stopping", about a service Windows had not
+  been asked to stop and that was still running; it now says that. Gaming Profile's search indexing step said the
+  same, through the same stop (#3407).
+
 ## [1.137.17] - 2026-12-09
 
 **Seven fixes: Large Files finds exFAT and FAT32 drives, a switched-off Gateway card stays off after a network drop,

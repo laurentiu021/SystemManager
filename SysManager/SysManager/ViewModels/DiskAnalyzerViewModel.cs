@@ -198,6 +198,7 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
             DrillDownCommand.NotifyCanExecuteChanged();
             GoUpCommand.NotifyCanExecuteChanged();
             BrowseFolderCommand.NotifyCanExecuteChanged();
+            AnalyzeCommand.NotifyCanExecuteChanged();
         };
 
         _loadingPreferences = true;
@@ -249,12 +250,14 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
     /// </summary>
     private bool NotBusy => !IsBusy;
 
-    [RelayCommand]
+    // Off while an analysis runs: Drill Down and Up start one without this command, and a second was refused by the
+    // tab's own lock with a "Cannot start" line that a cancelled run then left on screen (#3417).
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task AnalyzeAsync()
     {
         // Read once: the box can change while the analysis runs, and this result and its saved snapshot belong to
-        // the folder it measured. The quotes are what Explorer's Copy as path puts around a path (#2731).
-        var path = SelectedPath?.Trim().Trim('"');
+        // the folder it measured.
+        var path = TypedFolder(SelectedPath);
         if (string.IsNullOrWhiteSpace(path))
         {
             StatusMessage = NoFolderStatus;
@@ -268,6 +271,9 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
             return;
         }
         path = full;
+
+        // The box shows the folder this reads, so Up starts from it and not from the text as pasted (#3356).
+        SelectedPath = path;
 
         using var opLock = OperationLockService.Instance.TryAcquire(OperationCategory.Disk, "Disk Analysis");
         if (opLock is null)
@@ -284,9 +290,9 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
         IsBusy = true;
         IsProgressIndeterminate = true;
         StatusMessage = "Analyzing…";
-        LastFailure = DiskAnalyzerService.AnalysisFailure.None;
-        // The folders, the map, their totals and the trend stay until the analysis answers. They were cleared here,
-        // so an analysis cancelled or failed left an empty list under "Nothing to show" (#2729).
+        // The folders, the map, their totals, the trend and the last failure stay until the analysis answers. They
+        // were cleared here, so an analysis cancelled or failed left an empty list under "Nothing to show" (#2729),
+        // and after a failure one that was cancelled said the folder had no subfolders (#3417).
 
         try
         {
@@ -313,6 +319,7 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
                 return;
             }
 
+            LastFailure = DiskAnalyzerService.AnalysisFailure.None;
             Entries.ReplaceWith(analysis.Entries);
             Map.Update(analysis.Entries);
             TrendSummary = "";   // worked out again below for these folders, and left empty if that is cancelled
@@ -559,8 +566,10 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task GoUp()
     {
-        if (string.IsNullOrWhiteSpace(SelectedPath)) return;
-        var parent = Directory.GetParent(SelectedPath);
+        // Read as Analyze reads it: a path that still has its quotes is not a full one, and Directory.GetParent
+        // resolved it inside the folder SysManager runs in (#3356).
+        if (SystemPaths.AsFullyQualified(TypedFolder(SelectedPath)) is not { } current) return;
+        var parent = Directory.GetParent(current);
         if (parent is not null)
         {
             SelectedPath = parent.FullName;
@@ -632,6 +641,11 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
     }
 
     private static string FormatSize(long bytes) => Helpers.FormatHelper.FormatSize(bytes);
+
+    /// <summary>
+    /// The folder box as a path: trimmed, and without the quotes Explorer's Copy as path puts around one (#2731).
+    /// </summary>
+    private static string? TypedFolder(string? box) => box?.Trim().Trim('"');
 
     private static string Counted(long count, string one, string many) => Helpers.FormatHelper.Counted(count, one, many);
 }

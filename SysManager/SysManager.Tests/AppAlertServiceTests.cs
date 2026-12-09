@@ -216,6 +216,29 @@ public class AppAlertServiceTests
     }
 
     /// <summary>
+    /// Each Java 8 update installs under a new product code and a name with its update number in it, and the number has
+    /// no dot, so it stayed in the name the program is remembered by and every update was announced as a new install
+    /// (#3345).
+    /// </summary>
+    [Fact]
+    public void AJava8Update_IsNotAnnounced()
+    {
+        List<AppInstallEntry> installed =
+        [
+            Installed(MachineList + "{26A24AE4-039D-4CA4-87B4-2F64180431F0}", "Java 8 Update 431 (64-bit)",
+                "Oracle Corporation"),
+        ];
+        using var service = new AppAlertService(() => All(installed));
+        service.TakeBaseline();
+        service.Start();
+
+        installed.Add(Installed(MachineList + "{26A24AE4-039D-4CA4-87B4-2F64180441F0}", "Java 8 Update 441 (64-bit)",
+            "Oracle Corporation"));
+
+        Assert.Equal(0, service.CheckNow());
+    }
+
+    /// <summary>
     /// A program not seen before is announced, though one of the same name from another publisher was there, and so is
     /// one installed for the current user only (#2769).
     /// </summary>
@@ -246,6 +269,11 @@ public class AppAlertServiceTests
     [InlineData("Contoso Tool 1.2.3.beta", "Contoso Tool 1.2.3.beta")]
     [InlineData("Contoso Tool v1.2b.3", "Contoso Tool v1.2b.3")]
     [InlineData("Contoso Tool (1.2.3x5)", "Contoso Tool (1.2.3x5)")]
+    // Java 8 names each update "Update <number>" (#3345).
+    [InlineData("Java 8 Update 441 (64-bit)", "Java 8 (64-bit)")]
+    [InlineData("Java 8 Update 431", "Java 8")]
+    [InlineData("Windows Update Assistant", "Windows Update Assistant")]
+    [InlineData("Contoso Updater 2", "Contoso Updater 2")]
     public void WithoutVersion_TakesOutTheVersionAndNothingElse(string name, string expected)
         => Assert.Equal(expected, AppAlertService.WithoutVersion(name));
 

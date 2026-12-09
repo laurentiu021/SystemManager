@@ -29,7 +29,21 @@ public sealed class FixedDriveService
         // a pre-cancelled token would throw before the delegate even runs.
         => Task.Run(() => Enumerate());
 
-    public static IReadOnlyList<FixedDrive> Enumerate()
+    /// <summary>
+    /// <see cref="EnumerateAsync(CancellationToken)"/>, with <paramref name="anyFileSystem"/> true for a list of every
+    /// ready fixed drive rather than the ones <c>chkdsk /scan</c> can check (#3348).
+    /// </summary>
+    public Task<IReadOnlyList<FixedDrive>> EnumerateAsync(bool anyFileSystem) =>
+        Task.Run(() => Enumerate(anyFileSystem));
+
+    public static IReadOnlyList<FixedDrive> Enumerate() => Enumerate(anyFileSystem: false);
+
+    /// <summary>Whether a ready fixed drive of file system <paramref name="format"/> is listed.</summary>
+    internal static bool IsListed(string format, bool anyFileSystem) =>
+        anyFileSystem || format.ToUpperInvariant() is "NTFS" or "REFS";
+
+    /// <summary>The ready fixed drives, every one or only those chkdsk can check.</summary>
+    public static IReadOnlyList<FixedDrive> Enumerate(bool anyFileSystem)
     {
         // Primary source: DriveInfo (fast, always works, no admin).
         List<FixedDrive> drives = [];
@@ -53,7 +67,7 @@ public sealed class FixedDriveService
             try
             {
                 var format = di.DriveFormat ?? string.Empty;
-                if (format.ToUpperInvariant() is not ("NTFS" or "REFS"))
+                if (!IsListed(format, anyFileSystem))
                     continue;
 
                 drives.Add(Describe(di.Name, di.VolumeLabel, format, di.TotalSize, di.AvailableFreeSpace));

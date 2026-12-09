@@ -155,6 +155,7 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
         // cancelled run's queued UI batches pollute the new Entries list. IsBusy lives
         // in the base class, so observe it here to re-evaluate the command.
         PropertyChanged += OnVmPropertyChanged;
+        Entries.CollectionChanged += (_, _) => ExportCsvCommand.NotifyCanExecuteChanged();
     }
 
 
@@ -163,7 +164,10 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(IsBusy))
+        {
             RefreshCommand.NotifyCanExecuteChanged();
+            ExportCsvCommand.NotifyCanExecuteChanged();
+        }
     }
 
     private void UpdateVisibleCount()
@@ -516,7 +520,12 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
             : Helpers.ClipboardFeedback.Busy;
     }
 
-    [RelayCommand]
+    // A finished list only: before a load the file held the header alone, and during one part of the log, under a
+    // line the load then replaced with "Loaded N events" (#3363). Process Manager and File Lock Detector gate theirs
+    // too.
+    private bool CanExportCsv => !IsBusy && Entries.Count > 0;
+
+    [RelayCommand(CanExecute = nameof(CanExportCsv))]
     private void ExportCsv()
     {
         // Named for the log the list came from, which the box no longer shows once it has been changed (#2764).

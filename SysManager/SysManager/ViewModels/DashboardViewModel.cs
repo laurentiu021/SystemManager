@@ -83,8 +83,8 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
     // GPU load and VRAM come from Windows' own counters for every vendor (#2857). The WMI name lookup
     // below is the fallback for when nothing can be measured at all — no WDDM 2.x counters, or a machine
     // between driver states — where the adapter's NAME is still worth showing and is static for a session,
-    // so one query answers it rather than one per 300 ms tick.
-    private bool _gpuNameResolved;
+    // so one query answers it rather than one per 300 ms tick, whatever it answers (#3372).
+    private readonly GpuNameLookup _gpuNameLookup = new(ReadGpuNameFromWmi);
     private readonly IGpuTelemetry? _gpu;
 
     // ── Real-time vitals (300ms polling) ──────────────────────────────────
@@ -488,8 +488,19 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
         }
 
         System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => GpuPercent = null);
-        if (!_gpuNameResolved)
-            UpdateGpuNameFromWmi();
+        if (_gpuNameLookup.StartOnce() is { } lookup)
+            _ = ShowGpuNameAsync(lookup);
+    }
+
+    // Off the vitals loop: a WMI provider that stalls held the CPU and RAM tiles for up to the WMI timeout (#3372).
+    private async Task ShowGpuNameAsync(Task<string?> lookup)
+    {
+        if (await lookup.ConfigureAwait(false) is not { } name) return;
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            GpuName = name;
+            GpuVram = "";
+        });
     }
 
     /// <summary>What one GPU reading shows: its load, its name and its video memory.</summary>
@@ -507,36 +518,50 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
             : "";
     }
 
-    private void UpdateGpuNameFromWmi()
+    /// <summary>The adapter's name from Windows, for when nothing can measure the GPU.</summary>
+    /// <remarks>
+    /// Asked once a session, whatever the answer, as <see cref="TemperatureService"/> is: a query that failed or found
+    /// no name ran again on every 300 ms tick, with a log line for each failure (#3372).
+    /// </remarks>
+    internal sealed class GpuNameLookup(Func<string?> read)
     {
-        try
+        private int _asked;
+
+        /// <summary>
+        /// Starts the lookup on the thread pool the first time it is asked, and returns it; null every time after.
+        /// </summary>
+        public Task<string?>? StartOnce() => Interlocked.Exchange(ref _asked, 1) == 0 ? Task.Run(Read) : null;
+
+        private string? Read()
         {
-            using var searcher = Wmi.Searcher("SELECT Name FROM Win32_VideoController");
-            using var collection = searcher.Get();
-            foreach (System.Management.ManagementObject mo in collection)
+            try { return read(); }
+            catch (System.Management.ManagementException ex)
             {
-                using (mo)
-                {
-                    var name = mo["Name"]?.ToString()?.Trim();
-                    if (string.IsNullOrEmpty(name)) continue;
-                    _gpuNameResolved = true; // static value — don't query WMI again
-                    System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-                    {
-                        GpuName = name;
-                        GpuVram = "";
-                    });
-                    return; // first adapter is enough
-                }
+                Log.Debug("WMI GPU name lookup unavailable: {Error}", ex.Message);
+                return null;
+            }
+            catch (System.Runtime.InteropServices.COMException ex)
+            {
+                Log.Debug("WMI GPU name lookup failed: {Error}", ex.Message);
+                return null;
             }
         }
-        catch (System.Management.ManagementException ex)
+    }
+
+    /// <summary>The first display adapter's name Windows reports, or null when none has one.</summary>
+    private static string? ReadGpuNameFromWmi()
+    {
+        string? found = null;
+        using var searcher = Wmi.Searcher("SELECT Name FROM Win32_VideoController");
+        using var collection = searcher.Get();
+        foreach (System.Management.ManagementObject mo in collection)
         {
-            Log.Debug("WMI GPU name lookup unavailable: {Error}", ex.Message);
+            using (mo)
+            {
+                if (found is null && mo["Name"]?.ToString()?.Trim() is { Length: > 0 } name) found = name;
+            }
         }
-        catch (System.Runtime.InteropServices.COMException ex)
-        {
-            Log.Debug("WMI GPU name lookup failed: {Error}", ex.Message);
-        }
+        return found;
     }
 
     // ══════════════════════════════════════════════════════════════════════

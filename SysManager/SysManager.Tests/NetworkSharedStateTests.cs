@@ -501,6 +501,28 @@ public class NetworkSharedStateTests
         Assert.False(card.IsEnabled);
     }
 
+    /// <summary>
+    /// A Gateway card switched off stays off when the PC loses its router for a moment and finds it again. The choice
+    /// went with the card, so after a sleep, a Wi-Fi drop or an unplugged cable the card came back on, and a router
+    /// that ignores ping turned the verdict red again (#3405).
+    /// </summary>
+    [Fact]
+    public void AGatewayCardSwitchedOff_StaysOff_WhenTheRouterIsLostAndFoundAgain()
+    {
+        string? router = "192.0.2.1";
+        using var state = NewState(() => router);
+        GatewayCard(state).IsEnabled = false;
+
+        router = null;
+        state.OnNetworkAddressChanged(null, EventArgs.Empty);
+        Assert.DoesNotContain(state.Targets, t => t.Role == TargetRole.Gateway);
+
+        router = "192.0.2.1";
+        state.OnNetworkAddressChanged(null, EventArgs.Empty);
+
+        Assert.False(GatewayCard(state).IsEnabled);
+    }
+
     [Fact]
     public void ANetworkChange_ReplacesTheCardOfARouterThatIsGone()
     {

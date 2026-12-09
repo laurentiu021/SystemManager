@@ -10,6 +10,47 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.17] - 2026-12-09
+
+**Seven fixes: Large Files finds exFAT and FAT32 drives, a switched-off Gateway card stays off after a network drop,
+Java 8 updates are no longer announced as new installs, System Logs exports only a finished list, Disk Analyzer's Up
+works after a pasted path and a cancelled analysis no longer says a folder is empty, and the Dashboard stops asking
+Windows for a GPU name three times a second.**
+
+### Fixed
+- A folder pasted from Explorer's "Copy as path" comes with quotes around it. Disk Analyzer took them off for the
+  analysis and left them in the box, and Up read the box: a path that starts with a quote is not a full one, so Up
+  analysed a folder inside the one SysManager runs from, cleared the results, and said the folder no longer
+  existed. The box now shows the path the analysis read, without the quotes, and Up starts from that same path
+  (#3356). Up had done this since quoted paths were accepted in 1.136.50.
+- Large Files built its "Whole drive" locations from the list System Health uses for its disk check, which keeps
+  only NTFS and ReFS drives. A fixed drive formatted exFAT or FAT32, such as a portable USB SSD or a second
+  partition, was never offered, and the tab has no Browse. Large Files now lists every ready fixed drive, of any
+  file system (#3348). The disk check's list is unchanged. These drives had been missing since Large Files took its
+  drives from that list.
+- On Ping, a Gateway card switched off came back on after the PC lost its router for a moment, through sleep, a
+  Wi-Fi drop or an unplugged cable: the choice went with the card while there was no router. For a router that does
+  not answer ping, the verdict then blamed the local network again after every sleep. The choice is now kept while
+  there is no card, and the card comes back as it was (#3405). Only a change from one router to another had kept it.
+- New App Alerts announced every Java 8 update as a new install. Each update comes with a new uninstall entry
+  named, for example, "Java 8 Update 441 (64-bit)", and the update number has no dot, so it stayed in the name the
+  program is remembered by. "Update" and its number now count as part of the version (#3345). Names such as
+  "Windows Update Assistant" are left as they are.
+- System Logs' Export CSV could run before anything was loaded, which wrote a file with only the header, and while
+  a load ran, which wrote part of the log under a status line the load then replaced. It is now available only on a
+  finished list, as the exports of Process Manager and File Lock Detector already are (#3363).
+- On a PC where nothing can measure the GPU, such as a virtual machine with no graphics card, the Dashboard asks
+  Windows for the adapter's name instead. When that query failed or found no name, it ran again on every update of
+  the tiles, about three times a second, wrote a log line each time, and could hold the processor and memory tiles
+  for up to 15 seconds when Windows was slow to answer. It is now asked once a session, away from the tiles
+  (#3372).
+- In Disk Analyzer, an analysis that was cancelled after one that could not measure its folder left an empty list
+  under "This folder has no subfolders using measurable space", about a folder nobody had measured. The outcome
+  before it now stays until an analysis answers. Analyze and F5 also stayed available while Drill Down or Up ran an
+  analysis, and the second one was refused with "Cannot start — Disk Analysis is already running", a line a
+  cancelled run then left on screen. Analyze now waits while one runs, and Deep Cleanup's Scan waits while a clean
+  runs, which it did not (#3417).
+
 ## [1.137.16] - 2026-12-08
 
 **Process Manager recognises an open Calculator.**

@@ -87,13 +87,18 @@ public sealed partial class DeepCleanupViewModel : ElevatedViewModelBase
     {
         IsBusy = IsScanning || IsCleaning;
         CleanCommand.NotifyCanExecuteChanged();
+        ScanCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsCleaningChanged(bool value)
     {
         IsBusy = IsScanning || IsCleaning;
         CleanCommand.NotifyCanExecuteChanged();
+        ScanCommand.NotifyCanExecuteChanged();
     }
+
+    // Not during a clean either: a scan started then was refused by the tab's own lock (#3417).
+    private bool CanScan => !IsScanning && !IsCleaning;
 
     // The taskbar button follows Progress, and this tab's two bars bind figures of their own (#2596).
     partial void OnScanProgressChanged(int value) => ShowOnTaskbar(value);
@@ -155,7 +160,7 @@ public sealed partial class DeepCleanupViewModel : ElevatedViewModelBase
 
     // ---------- deep cleanup scan ----------
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanScan))]
     private async Task ScanAsync()
     {
         if (IsScanning) return;

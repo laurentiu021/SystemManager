@@ -371,6 +371,58 @@ public class SystemInfoServiceTests
         Assert.Equal(1, diskQueryCount);
     }
 
+    // ---- a snapshot of placeholders said to be one (#3414) ----
+    // A caller that finds the first read running gets placeholders, by design (#2845), and a WMI fault gives them too.
+    // System Health showed them as a finished scan: "CPU Unknown (0c/0t)", "OS Windows", no disks, and its toast.
+
+    private static SystemInfoService Answering(Func<CpuInfo?> cpu, Func<List<DiskInfo>?> disks) => new(
+        Times(At(0, 0, 0), At(50, 100, 100), At(50, 100, 100), At(50, 100, 100)),
+        () => new SystemInfoService.PhysicalMemory(8UL * 1024 * 1024 * 1024, 2UL * 1024 * 1024 * 1024),
+        () => 1234,
+        queryOsStatic: () => new OsInfo("Windows 11", "10.0", "22631", TimeSpan.Zero, "64-bit"),
+        queryCpuStatic: cpu,
+        queryDisks: disks,
+        queryMemoryModules: () => []);
+
+    [Fact]
+    public async Task ASnapshot_NamesThePartsWindowsDidNotAnswerFor()
+    {
+        var faulted = Answering(cpu: () => null, disks: () => null);
+        var answered = Answering(cpu: () => new CpuInfo("Test CPU", 8, 16, 3600, 0), disks: () => []);
+
+        Assert.Equal(["the processor", "the disks"], (await faulted.CaptureAsync()).Unanswered);
+        Assert.Empty((await answered.CaptureAsync()).Unanswered);
+    }
+
+    [Fact]
+    public async Task CaptureFilledAsync_WaitsForTheFirstReadAnotherCallerIsRunning()
+    {
+        var diskQueryStarted = new ManualResetEventSlim(false);
+        var diskGate = new ManualResetEventSlim(false);
+        var service = Answering(cpu: () => new CpuInfo("Test CPU", 8, 16, 3600, 0), disks: () =>
+        {
+            diskQueryStarted.Set();
+            diskGate.Wait();
+            return [];
+        });
+
+        var first = service.CaptureAsync();
+        Assert.True(diskQueryStarted.Wait(TimeSpan.FromSeconds(5)), "the first caller never reached the disk query");
+        // The fill publishes nothing until the disk query returns. A capture that does not wait comes back with
+        // placeholders while the query is held, within a few milliseconds; one that waits cannot come back at all, so
+        // the bound only decides how long a correct run takes, never whether it passes.
+        var filled = service.CaptureFilledAsync();
+        var cameBackWhileHeld = await Task.WhenAny(filled, Task.Delay(TimeSpan.FromMilliseconds(500))) == filled;
+        Assert.False(cameBackWhileHeld, "the capture for a scan took placeholders instead of waiting for the read running");
+
+        diskGate.Set();
+        await WithBoundedWait(first, "the first capture");
+        var snapshot = await WithBoundedWait(filled, "the capture that waits for the fill");
+
+        Assert.Equal("Test CPU", snapshot.Cpu.Name);
+        Assert.Empty(snapshot.Unanswered);
+    }
+
     // ---- the disks' health while SysManager runs (#2732) ----
 
     /// <summary>A clock that stands still until the test moves it.</summary>

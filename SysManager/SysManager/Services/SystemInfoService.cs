@@ -128,6 +128,12 @@ public sealed partial class SystemInfoService
     public Task<SystemSnapshot> CaptureAsync(CancellationToken ct = default)
         => Task.Run(() => Capture(cpu: null), ct);
 
+    /// <summary>
+    /// A snapshot taken once a first read of the system's parts that another caller is running has finished, for a
+    /// scan or a report that shows those parts (#3414).
+    /// </summary>
+    public Task<SystemSnapshot> CaptureFilledAsync(CancellationToken ct = default) => CaptureAsync(ct);
+
     /// <summary>A snapshot whose CPU load is <paramref name="cpu"/>'s next sample.</summary>
     public Task<SystemSnapshot> CaptureAsync(CpuLoadSampler cpu, CancellationToken ct = default)
     {

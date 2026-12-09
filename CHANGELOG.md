@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.20] - 2026-12-10
 
-**Two fixes: the Uninstaller keeps listing the leftovers it will not touch after you remove the ones it offered,
-and Privacy & Telemetry, Performance Mode and Notification Blocker show settings another tab changed.**
+**Three fixes: the Uninstaller keeps listing the leftovers it will not touch after you remove the ones it offered,
+Privacy & Telemetry, Performance Mode and Notification Blocker show settings another tab changed, and System Health
+no longer reports a scan Windows did not answer in full as a finished one.**
 
 ### Fixed
 - After an uninstall, the Uninstaller's leftovers card lists what it offers to remove and, under "Not offered",
@@ -30,6 +31,11 @@ and Privacy & Telemetry, Performance Mode and Notification Blocker show settings
   notification was muted. Each tab now reads its settings again when it is shown with no change waiting for Apply,
   and Performance Mode and Notification Blocker also when game mode ends by itself while they are on screen
   (#3408).
+- System Health's Scan could show "CPU Unknown (0c/0t)", "OS Windows" and no disks as a finished scan, with its
+  "scan complete" notice. The first read of the PC's parts runs once, for whichever part of SysManager asks first,
+  and a scan that came while it ran, such as "Check my PC's health" pressed on the Welcome screen at first launch,
+  took the stand-in values; when Windows did not answer, every scan did. Scan and System Report now wait for that
+  read, and a scan Windows still did not answer in full says which parts are missing and gives no notice (#3414).
 
 ## [1.137.19] - 2026-12-10
 

@@ -40,6 +40,7 @@ public class SystemHealthViewModelTests
             queryMemoryModules: () => []);
         var vm = new SystemHealthViewModel(sys, new DiskHealthService(), new MemoryTestService(), new FixedDriveService(),
             new PowerShellRunner(), new BiosService());
+        await vm.InitializationComplete;
 
         await vm.ScanCommand.ExecuteAsync(null);
 

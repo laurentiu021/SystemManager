@@ -126,7 +126,8 @@ public sealed partial class SystemHealthViewModel : ElevatedViewModelBase
         StatusMessage = "Collecting system info...";
         try
         {
-            var snap = await _sys.CaptureAsync();
+            // Not the placeholders a poll takes while the first read of the PC's parts runs (#3414).
+            var snap = await _sys.CaptureFilledAsync();
             Os = snap.Os;
             Cpu = snap.Cpu;
             Memory = snap.Memory;
@@ -135,9 +136,21 @@ public sealed partial class SystemHealthViewModel : ElevatedViewModelBase
             // BIOS read hits blocking WMI/registry — keep it off the UI thread.
             Bios = await Task.Run(_biosService.Read);
             Summary = string.Create(CultureInfo.InvariantCulture, $"OS {snap.Os.Caption}  —  CPU {snap.Cpu.Name} ({snap.Cpu.Cores}c/{snap.Cpu.LogicalProcessors}t)  —  RAM {snap.Memory.UsedGB:0.0}/{snap.Memory.TotalGB:0.0} GB  —  Disks {snap.Disks.Count}");
-            StatusMessage = $"Scan at {snap.CapturedAt.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
-            ToastService.Instance.Show("System Health scan complete", $"{snap.Disks.Count} disks, {snap.Memory.Modules.Count} RAM modules");
-            Log.Information("System health scan completed");
+            if (snap.Unanswered.Count > 0)
+            {
+                // A part Windows did not answer for is a placeholder, so this is not a finished scan, and no notice
+                // says it is (#3414).
+                StatusMessage = $"Windows did not answer for {FormatHelper.JoinForSentence(snap.Unanswered)}, "
+                    + "so they are not shown. Scan again in a moment.";
+                Log.Warning("System health scan incomplete: {Parts}", string.Join(", ", snap.Unanswered));
+            }
+            else
+            {
+                StatusMessage = $"Scan at {snap.CapturedAt.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
+                ToastService.Instance.Show("System Health scan complete",
+                    $"{snap.Disks.Count} disks, {snap.Memory.Modules.Count} RAM modules");
+                Log.Information("System health scan completed");
+            }
             await RefreshDrivesAsync();
         }
         catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException)

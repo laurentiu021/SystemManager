@@ -10,7 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.23] - 2026-12-11
+## [1.137.24] - 2026-12-10
+
+**Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer reads.**
+
+### Fixed
+- On Windows 11 24H2 and later, with the old Windows Copilot policy still set and no privacy protection on, Profile
+  offered "Privacy & Telemetry choices" for export, ticked, while Privacy & Telemetry said no protection was active.
+  The profile was then written in the newer format, so an older SysManager refused all of it, and imported on another
+  PC it turned off every protection that PC had on. The section is now offered only when a protection Windows still
+  reads is on, as the Privacy & Telemetry status line counts them, and then carries every switch (#3350).
+
+## [1.137.23] - 2026-12-10
 
 **Five fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is
 something to stop, Process Manager's empty list says why it is empty, Task Scheduler no longer types Windows'

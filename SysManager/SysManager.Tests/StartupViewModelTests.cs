@@ -210,6 +210,51 @@ public class StartupViewModelTests
 
     // ── confirmation gate (regression: bulk Enable All is a system change, must confirm) ──
 
+    /// <summary>
+    /// Enable All's question tells start-up items from scheduled tasks, and names Edge's update tasks (#3366). It said
+    /// every item would run again at the next boot, also for a task on an hourly or daily trigger, and said nothing
+    /// when the set held the two Edge update tasks Edge/OneDrive Remover had turned off.
+    /// </summary>
+    [Fact]
+    public async Task EnableAll_AsksAboutStartUpItemsAndScheduledTasksApart_AndNamesEdgesUpdater()
+    {
+        var vm = NewVm();
+        await vm.InitializationComplete;
+        vm.Entries.Clear();
+        vm.Entries.Add(new StartupEntry { Name = "Seeded", Command = @"c:\x.exe", IsEnabled = false });
+        vm.Entries.Add(new StartupEntry
+        {
+            Name = "VendorUpdate", Source = StartupSource.TaskScheduler, TaskPath = @"\Vendor\VendorUpdate",
+            IsEnabled = false, StartsWithWindows = false,
+        });
+        vm.Entries.Add(new StartupEntry
+        {
+            Name = "MicrosoftEdgeUpdateTaskMachineCore{0A1B}", Source = StartupSource.TaskScheduler,
+            TaskPath = @"\MicrosoftEdgeUpdateTaskMachineCore{0A1B}", IsEnabled = false, StartsWithWindows = false,
+        });
+
+        var prevDialog = DialogService.Instance;
+        var dialog = Substitute.For<IDialogService>();
+        string? asked = null;
+        dialog.Confirm(Arg.Do<string>(m => asked = m), Arg.Any<string>()).Returns(false);
+        DialogService.Instance = dialog;
+        try
+        {
+            await vm.EnableAllCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            DialogService.Instance = prevDialog;
+        }
+
+        Assert.Equal("Re-enable 3 disabled items?\n\n"
+                     + "1 starts with Windows again from the next start.\n"
+                     + "2 scheduled tasks go back to running on their own schedule, which can be within the hour.\n"
+                     + "Among them are Edge's update tasks, which Edge/OneDrive Remover turned off: Edge will update "
+                     + "itself again.\n\n"
+                     + "You can disable any of them again individually.", asked);
+    }
+
     [Fact]
     public async Task EnableAll_WhenUserDeclinesConfirm_DoesNotEnableAndLeavesEntriesDisabled()
     {

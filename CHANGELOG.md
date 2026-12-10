@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.22] - 2026-12-10
 
-**DNS & Hosts says why Windows refused a change to the hosts file, rather than to run as administrator.**
+**Two fixes: DNS & Hosts says why Windows refused a change to the hosts file, rather than to run as administrator,
+and Boot Analyzer's Boot history card no longer says there are no boot records before it has read them.**
 
 ### Fixed
 - DNS & Hosts saves and restores the hosts file only as administrator, and when Windows still refused, it told you
@@ -22,6 +23,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   and how to clear it; otherwise that it may be protected by security software. A hosts file that cannot be read
   asks for administrator rights only when SysManager is not running as administrator, since reading it needs none
   (#3315).
+- Boot Analyzer's Boot history card said "No boot records" while the history was still being read, without
+  administrator rights, and after a read that failed. Its title now says which: Reading boot history, Needs
+  administrator, Could not be read, or No boot records yet, as the Slowed boot card beside it already did (#3331).
 
 ## [1.137.21] - 2026-12-10
 

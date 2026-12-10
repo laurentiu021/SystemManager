@@ -33,6 +33,7 @@ public sealed partial class BootAnalyzerViewModel : ViewModelBase
     public BulkObservableCollection<BootDegradation> Degradations { get; } = new();
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle))]
     [NotifyPropertyChangedFor(nameof(EmptyMessage))]
     [NotifyPropertyChangedFor(nameof(SlowedBootEmptyTitle))]
     [NotifyPropertyChangedFor(nameof(SlowedBootEmptyMessage))]
@@ -40,22 +41,37 @@ public sealed partial class BootAnalyzerViewModel : ViewModelBase
 
     /// <summary>True when the last read of the boot history failed, so an empty list is not an empty history.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle))]
     [NotifyPropertyChangedFor(nameof(EmptyMessage))]
     private bool _readFailed;
 
-    /// <summary>The empty boot list's title (#3331).</summary>
-    public string EmptyTitle => "No boot records";
+    /// <summary>
+    /// The empty boot list's title, which says what the read found, as <see cref="SlowedBootEmptyTitle"/> does.
+    /// </summary>
+    /// <remarks>
+    /// It was fixed text, "No boot records", also while the history was read, which the log can make slow, without
+    /// administrator, and after a read that failed (#3331).
+    /// </remarks>
+    public string EmptyTitle => IsBusy
+        ? "Reading boot history…"
+        : !IsElevated
+            ? "Needs administrator"
+            : ReadFailed
+                ? "Could not be read"
+                : "No boot records yet";
 
     /// <summary>What the empty boot list says, which depends on whether SysManager could read the history at all.</summary>
     /// <remarks>
     /// It said "Boot history needs administrator to read." whenever the list was empty, including when SysManager
     /// already ran as administrator and Windows simply had no boot records yet (#2611).
     /// </remarks>
-    public string EmptyMessage => !IsElevated
-        ? "Boot history needs administrator to read."
-        : ReadFailed
-            ? "Windows' boot history could not be read. Press Refresh to try again."
-            : "Windows has no boot performance records yet. A few restarts build the history.";
+    public string EmptyMessage => IsBusy
+        ? "SysManager is reading Windows' boot performance records. It can take a moment."
+        : !IsElevated
+            ? "Boot history needs administrator to read."
+            : ReadFailed
+                ? "Windows' boot history could not be read. Press Refresh to try again."
+                : "Windows has no boot performance records yet. A few restarts build the history.";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SlowedBootEmptyTitle))]
@@ -144,7 +160,11 @@ public sealed partial class BootAnalyzerViewModel : ViewModelBase
 
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(IsBusy)) RefreshCommand.NotifyCanExecuteChanged();
+        if (e.PropertyName is not nameof(IsBusy)) return;
+        RefreshCommand.NotifyCanExecuteChanged();
+        // The empty boot list says it is reading while a read runs (#3331).
+        OnPropertyChanged(nameof(EmptyTitle));
+        OnPropertyChanged(nameof(EmptyMessage));
     }
 
     [RelayCommand(CanExecute = nameof(NotBusy))]

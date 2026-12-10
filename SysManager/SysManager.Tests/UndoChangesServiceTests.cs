@@ -1324,8 +1324,8 @@ public sealed class UndoChangesServiceTests
         }
 
         Assert.Equal(UndoOutcomeKind.Failed, outcome.Kind);
-        Assert.Equal("Windows would not let SysManager replace the hosts file, so nothing was changed. The file may be set "
-            + "to read-only, or protected by security software.", outcome.Message);
+        // The sentence DNS & Hosts says for the same refusal (#3315), naming the attribute it found.
+        Assert.Equal(HostsFileService.RefusedChange(readOnly: true, rig.HostsPath), outcome.Message);
         Assert.Equal(before, File.ReadAllBytes(rig.HostsPath));
         Assert.Empty(rig.Raised);
     }

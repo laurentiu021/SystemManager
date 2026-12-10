@@ -15,6 +15,13 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 **DNS & Hosts says why Windows refused a change to the hosts file, rather than to run as administrator.**
 
 ### Fixed
+- DNS & Hosts saves and restores the hosts file only as administrator, and when Windows still refused, it told you
+  to run as administrator, so you started SysManager as administrator again and met the same refusal. As
+  administrator a refusal comes from the file itself, which ad-blocking tools often set to read-only, or from
+  security software guarding it. The tab and Undo Changes now say the same: when the file is read-only, that it is,
+  and how to clear it; otherwise that it may be protected by security software. A hosts file that cannot be read
+  asks for administrator rights only when SysManager is not running as administrator, since reading it needs none
+  (#3315).
 
 ## [1.137.21] - 2026-12-10
 

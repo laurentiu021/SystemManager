@@ -10,6 +10,22 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.19] - 2026-12-10
+
+**SysManager now runs on .NET 10.0.16, Microsoft's December security update. It closes three flaws that could let
+an attacker run code over a network, in parts of .NET that SysManager does not use.**
+
+### Security
+- The exe carries its own copy of .NET, and that copy was 10.0.14, from October. Microsoft's updates of November
+  (10.0.15) and December (10.0.16) fix flaws in it, three of which could let code run over a network: one in sending
+  file data through a socket (CVE-2026-133293) and two in QUIC, the connection HTTP/3 uses (CVE-2026-135352,
+  CVE-2026-139922). SysManager uses neither: it sends nothing that way, and its downloads use HTTP/1.1. Of the
+  other flaws, the ones it could reach would only stop the app, with a crafted ZIP file (CVE-2026-133285), which
+  it reads for Firefox add-ons and for the Speedtest download, or crafted JSON. SysManager is now built with the
+  .NET 10.0.405 SDK, so the exe carries .NET 10.0.16. System.Management, System.ServiceProcess.ServiceController
+  and Microsoft.Extensions.DependencyInjection move to 10.0.16 with it, and the PowerShell library to 7.6.11,
+  which is built on the same update.
+
 ## [1.137.18] - 2026-12-09
 
 **Five fixes: Privacy & Telemetry's "Disable suggestions in Settings", on before the update as "Disable Spotlight

@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.21] - 2026-12-10
+
+**Startup Manager lists every scheduled task, also one whose name another start-up item already has.**
+
+### Fixed
+- Startup Manager left out a scheduled task whenever a row already listed had the same name. A program set to start
+  both from the registry and from a sign-in task showed only the registry row, so disabling it there left the task
+  starting the program at sign-in, and two programs' tasks with one name, such as `\VendorA\Update` and
+  `\VendorB\Update`, showed as one. The task left out was also missing from the count in the Dashboard's "Why is it
+  slow?" check. Task Scheduler keeps each task once, so every task is now listed (#3300). This had been so since
+  0.12.1.
+
 ## [1.137.20] - 2026-12-10
 
 **Three fixes: the Uninstaller keeps listing the leftovers it will not touch after you remove the ones it offered,

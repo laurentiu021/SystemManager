@@ -386,6 +386,12 @@ public sealed partial class DiagnosticsBundleService
     {
         var sb = new StringBuilder();
         var matches = 0;
+        // The records read and the oldest of them: the read stops at MaxWindowsEventsRecords records of any kind, which
+        // a busy Application log reaches days short of the window, and the file said nothing was found in the last 14
+        // days (#3343).
+        var read = 0;
+        DateTime? oldestRead = null;
+        var sizeCapped = false;
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         linked.CancelAfter(WindowsEventsBudget);
@@ -400,6 +406,8 @@ public sealed partial class DiagnosticsBundleService
 
             await foreach (var entry in _readEvents(options, linked.Token).ConfigureAwait(false))
             {
+                read++;
+                if (oldestRead is null || entry.Timestamp < oldestRead) oldestRead = entry.Timestamp;
                 if (!IsTrackedCrashEvent(entry.ProviderName, entry.EventId)) continue;
                 if (!entry.FullMessage.Contains("SysManager", StringComparison.OrdinalIgnoreCase)) continue;
 
@@ -409,7 +417,11 @@ public sealed partial class DiagnosticsBundleService
                     $"{timestamp} [{entry.ProviderName} {entry.EventId}]"));
                 sb.AppendLine(LogService.SanitizePath(entry.FullMessage));
                 sb.AppendLine();
-                if (sb.Length >= MaxWindowsEventsBytes) break;
+                if (sb.Length >= MaxWindowsEventsBytes)
+                {
+                    sizeCapped = true;
+                    break;
+                }
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -423,11 +435,24 @@ public sealed partial class DiagnosticsBundleService
         if (matches == 0 && _events.LastOutcome != EventLogService.ReadOutcome.Ok)
             return $"The Application event log could not be read ({_events.LastOutcome}).";
 
+        var capped = read >= MaxWindowsEventsRecords && oldestRead is not null;
+        var since = oldestRead?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        if (sizeCapped)
+            sb.AppendLine("[SysManager: this file stops at 128 KB, so older matches are not in it.]");
+        else if (capped && sb.Length > 0)
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"[SysManager: this search read only the newest {MaxWindowsEventsRecords:N0} events in the Application "
+                + $"log, back to {since}. Older events of the last {WindowsEventsDays} days were not searched.]"));
+
+        const string none = "No matching crash events (Application Error, .NET Runtime, Application Hang or Windows "
+                            + "Error Reporting mentioning SysManager) were found";
         return sb.Length > 0
             ? sb.ToString()
-            : string.Create(CultureInfo.InvariantCulture,
-                $"No matching crash events (Application Error, .NET Runtime, Application Hang or Windows "
-                + $"Error Reporting mentioning SysManager) were found in the last {WindowsEventsDays} days.");
+            : capped
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"{none} since {since}. This search read only the newest {MaxWindowsEventsRecords:N0} events in the "
+                    + $"Application log, so older events of the last {WindowsEventsDays} days were not searched.")
+                : string.Create(CultureInfo.InvariantCulture, $"{none} in the last {WindowsEventsDays} days.");
     }
 
     /// <summary>Whether a record's provider and event ID are one of <see cref="CrashEventsTracked"/>.</summary>
@@ -522,7 +547,8 @@ public sealed partial class DiagnosticsBundleService
         sb.AppendLine("                     ones below — so an older error is not left out.");
         sb.AppendLine("  windows-events.txt Windows' own record of a crash SysManager could not log itself (a");
         sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
-            $"                     native fault or a hang), from the last {WindowsEventsDays} days."));
+            $"                     native fault or a hang), from the last {WindowsEventsDays} days, or as far"));
+        sb.AppendLine("                     back as the file says its search read.");
 
         if (logs.Count == 0)
         {

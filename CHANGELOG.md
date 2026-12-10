@@ -12,9 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.24] - 2026-12-10
 
-**Three fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer
-reads, System Logs no longer shows four 0 counts before it has read anything, and it no longer calls every Windows
-problem report a program crash.**
+**Four fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer
+reads, System Logs no longer shows four 0 counts before it has read anything or calls every Windows problem report a
+program crash, and the diagnostics bundle says how far back it searched for crashes.**
 
 ### Fixed
 - On Windows 11 24H2 and later, with the old Windows Copilot policy still set and no privacy protection on, Profile
@@ -31,6 +31,10 @@ problem report a program crash.**
   Update checks, and a blue screen report got the same advice. The explanation now follows the kind of report the
   event names: a program that crashed or stopped responding, a blue screen or driver problem, or a failed update,
   and otherwise says Windows filed a problem report, as the System Report now also does (#3342).
+- The diagnostics bundle's windows-events.txt read at most 5,000 events from the Application log, of any kind, and on
+  a PC whose log fills faster than that it stopped days short of the two weeks it searches, and still said no crash
+  was found in the last 14 days. It now says how far back it read, and that older events were not searched, and a
+  file cut at its 128 KB limit says so (#3343).
 
 ## [1.137.23] - 2026-12-10
 

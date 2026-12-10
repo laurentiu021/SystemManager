@@ -2629,7 +2629,8 @@ offers, "rate us" prompts:
   system report, your environment info, the three most recent daily log files, every
   `[ERR]`/`[FTL]` line (with its continuation lines) from every log still kept, not only
   those three, and Windows' own record of a crash SysManager could not log itself — a native
-  fault or a hang — from the last 14 days. It replaces four manual steps, the last two of
+  fault or a hang — from the last 14 days, or as far back as its search of the newest 5,000
+  Application-log events reached, which the file then says. It replaces four manual steps, the last two of
   which were finding a hidden `AppData` folder and working out which day's log covered the
   problem. **Nothing is sent anywhere** — you
   choose where the file goes and whether to attach it, and a `README.txt` inside names every

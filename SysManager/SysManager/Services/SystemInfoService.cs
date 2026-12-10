@@ -60,6 +60,10 @@ public sealed partial class SystemInfoService
     // straight to the syscalls instead of joining the wait (#2845).
     private bool _fillInFlight;
 
+    // Completed when the fill claimed above ends, so a scan or a report can wait for it rather than take the
+    // placeholders a poll takes (#3414). Guarded by _cacheLock.
+    private TaskCompletionSource? _fillDone;
+
     private readonly Func<SystemTimes?> _systemTimes;
     private readonly Func<PhysicalMemory?> _physicalMemory;
     private readonly Func<long> _millisecondsSinceBoot;
@@ -128,6 +132,23 @@ public sealed partial class SystemInfoService
     public Task<SystemSnapshot> CaptureAsync(CancellationToken ct = default)
         => Task.Run(() => Capture(cpu: null), ct);
 
+    /// <summary>
+    /// A snapshot taken once a first read of the system's parts that another caller is running has finished, for a
+    /// scan or a report that shows those parts (#3414).
+    /// </summary>
+    /// <remarks>
+    /// A poll that finds the read running takes placeholders rather than wait (#2845), which is right for a figure that
+    /// is read again in a moment, and wrong for a scan that shows them as its result: "CPU Unknown (0c/0t)", no disks.
+    /// A read that faults leaves its parts unread, and this capture then reads them again itself.
+    /// </remarks>
+    public async Task<SystemSnapshot> CaptureFilledAsync(CancellationToken ct = default)
+    {
+        Task? running;
+        lock (_cacheLock) running = _fillInFlight ? _fillDone?.Task : null;
+        if (running is not null) await running.WaitAsync(ct).ConfigureAwait(false);
+        return await CaptureAsync(ct).ConfigureAwait(false);
+    }
+
     /// <summary>A snapshot whose CPU load is <paramref name="cpu"/>'s next sample.</summary>
     public Task<SystemSnapshot> CaptureAsync(CpuLoadSampler cpu, CancellationToken ct = default)
     {
@@ -167,7 +188,11 @@ public sealed partial class SystemInfoService
             // it never queues up behind this thread's WMI round trips (#2845).
             iAmFilling = (osStatic is null || cpuStatic is null || disks is null || modules is null)
                          && !_fillInFlight;
-            if (iAmFilling) _fillInFlight = true;
+            if (iAmFilling)
+            {
+                _fillInFlight = true;
+                _fillDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
 
             // The same single claim for reading the disks again, so their health is the one Windows reports now.
             iAmRefreshingDisks = disks is not null && !_diskRefreshInFlight
@@ -182,19 +207,27 @@ public sealed partial class SystemInfoService
             // genuine empty result), so a transient hiccup (likely under the startup thundering-herd →
             // RPC-server-too-busy) is retried on a LATER poll instead of being cached as the permanent
             // "Unknown CPU" / "Windows" / no disks / no RAM answer.
-            osStatic ??= _queryOsStatic();
-            cpuStatic ??= _queryCpuStatic();
-            disks ??= _queryDisks();
-            modules ??= _queryMemoryModules();
-
-            lock (_cacheLock)
+            TaskCompletionSource? done = null;
+            try
             {
-                _cachedOs ??= osStatic;
-                _cachedCpuStatic ??= cpuStatic;
-                if (_cachedDisks is null && disks is not null) _disksReadAt = _time.GetTimestamp();
-                _cachedDisks ??= disks;
-                _cachedModules ??= modules;
-                _fillInFlight = false;
+                osStatic ??= _queryOsStatic();
+                cpuStatic ??= _queryCpuStatic();
+                disks ??= _queryDisks();
+                modules ??= _queryMemoryModules();
+            }
+            finally
+            {
+                lock (_cacheLock)
+                {
+                    _cachedOs ??= osStatic;
+                    _cachedCpuStatic ??= cpuStatic;
+                    if (_cachedDisks is null && disks is not null) _disksReadAt = _time.GetTimestamp();
+                    _cachedDisks ??= disks;
+                    _cachedModules ??= modules;
+                    _fillInFlight = false;
+                    (done, _fillDone) = (_fillDone, null);
+                }
+                done?.TrySetResult();
             }
         }
 
@@ -220,7 +253,15 @@ public sealed partial class SystemInfoService
         // CPU name/cores/threads/clock are static; only the load is dynamic, and it comes from
         // GetSystemTimes rather than a second Win32_Processor query — and never waits on the lock above.
         var processor = (cpuStatic ?? new CpuInfo("Unknown", 0, 0, 0, 0)) with { LoadPercent = CpuLoad(cpu) };
-        return new SystemSnapshot(os, processor, SampleMemory(modules ?? []), disks ?? [], DateTime.Now);
+        List<string> unanswered = [];
+        if (osStatic is null) unanswered.Add("the operating system");
+        if (cpuStatic is null) unanswered.Add("the processor");
+        if (disks is null) unanswered.Add("the disks");
+        if (modules is null) unanswered.Add("the memory modules");
+        return new SystemSnapshot(os, processor, SampleMemory(modules ?? []), disks ?? [], DateTime.Now)
+        {
+            Unanswered = unanswered,
+        };
     }
 
     /// <summary><paramref name="cpu"/>'s next sample, or without one the latest a sampler measured.</summary>

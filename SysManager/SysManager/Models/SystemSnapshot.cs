@@ -79,4 +79,12 @@ public sealed record SystemSnapshot(
     CpuInfo Cpu,
     MemoryInfo Memory,
     IReadOnlyList<DiskInfo> Disks,
-    DateTime CapturedAt);
+    DateTime CapturedAt)
+{
+    /// <summary>
+    /// The parts Windows had not answered for, in words ("the processor"), shown as placeholders in this snapshot:
+    /// "Unknown" for the processor, "Windows" for the system, no disks or no memory modules (#3414). Empty when every
+    /// part is what Windows reported.
+    /// </summary>
+    public IReadOnlyList<string> Unanswered { get; init; } = [];
+}

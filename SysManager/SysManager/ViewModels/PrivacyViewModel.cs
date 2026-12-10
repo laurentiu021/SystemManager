@@ -94,6 +94,9 @@ public sealed partial class PrivacyViewModel : ElevatedViewModelBase, ISearchDes
 
     public BulkObservableCollection<PrivacyToggle> FilteredToggles { get; } = new();
 
+    /// <summary>The read the tab started when it was last shown. Internal so a test can await it.</summary>
+    internal Task ShownReread { get; private set; } = Task.CompletedTask;
+
     public PrivacyViewModel(IPrivacyService service, ISessionRestorePoint restorePoint, IPrivacyChoicesHandoff importedChoices)
     {
         _service = service;
@@ -116,8 +119,42 @@ public sealed partial class PrivacyViewModel : ElevatedViewModelBase, ISearchDes
         // Not while a load is running, first or Refresh: it is about to replace every toggle, and it stages the
         // choices itself once it has (LoadToggles), so staging them now would put them on toggles that are
         // about to be thrown away. Nor while Apply waits for its restore point; it stages them when it is done.
-        if (value && InitializationComplete.IsCompleted && !IsBusy && !_awaitingRestorePoint)
-            StageImportedChoices();
+        if (!value || !InitializationComplete.IsCompleted || IsBusy || _awaitingRestorePoint) return;
+        StageImportedChoices();
+        // With nothing waiting for Apply, the switches are read again: Settings Watchdog's Restore writes some of the
+        // same values, and so can a Windows Update, and the tab went on showing what it had read (#3408). A change
+        // waiting for Apply is the user's, and stays.
+        if (PendingChangeCount == 0) ShownReread = ReadAgainAsync();
+    }
+
+    /// <summary>
+    /// Reads the switches again into the rows already listed, so the topic filter and the grouping stay as they are.
+    /// A switch the user changes while the read runs keeps the change. A different set of switches is loaded afresh.
+    /// </summary>
+    private async Task ReadAgainAsync()
+    {
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        try
+        {
+            var fresh = await Task.Run(_service.LoadToggles).ConfigureAwait(true);
+            if (!fresh.Select(t => t.Key).SequenceEqual(Toggles.Select(t => t.Key), StringComparer.Ordinal))
+            {
+                LoadToggles(fresh);
+                return;
+            }
+
+            foreach (var (shown, read) in Toggles.Zip(fresh))
+            {
+                var changed = _baselineStates.TryGetValue(shown, out var baseline) && baseline != shown.IsEnabled;
+                _baselineStates[shown] = read.IsEnabled;
+                if (!changed) shown.IsEnabled = read.IsEnabled;
+            }
+            ApplyFilter();
+            RecomputePendingChanges();
+            UpdateStatus();
+        }
+        finally { IsBusy = false; IsProgressIndeterminate = false; }
     }
 
     private async Task LoadTogglesAsync()

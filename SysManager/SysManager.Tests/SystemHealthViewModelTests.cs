@@ -22,6 +22,32 @@ public class SystemHealthViewModelTests
         new(new SystemInfoService(), diskHealth ?? new DiskHealthService(), memTest ?? new MemoryTestService(),
             new FixedDriveService(), runner ?? new PowerShellRunner(), new BiosService());
 
+    // ---------- a scan Windows did not answer in full (#3414) ----------
+
+    /// <summary>
+    /// A scan whose snapshot has placeholders says which parts Windows did not answer for, instead of the time of a
+    /// finished scan over "CPU Unknown (0c/0t)" and no disks.
+    /// </summary>
+    [Fact]
+    public async Task AScanWindowsDidNotAnswerInFull_SaysWhichParts()
+    {
+        var sys = new SystemInfoService(
+            () => null, () => new SystemInfoService.PhysicalMemory(8UL * 1024 * 1024 * 1024, 2UL * 1024 * 1024 * 1024),
+            () => 1234,
+            queryOsStatic: () => new OsInfo("Windows 11", "10.0", "22631", TimeSpan.Zero, "64-bit"),
+            queryCpuStatic: () => null,
+            queryDisks: () => null,
+            queryMemoryModules: () => []);
+        var vm = new SystemHealthViewModel(sys, new DiskHealthService(), new MemoryTestService(), new FixedDriveService(),
+            new PowerShellRunner(), new BiosService());
+        await vm.InitializationComplete;
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.Equal("Windows did not answer for the processor and the disks, so they are not shown. Scan again in a "
+            + "moment.", vm.StatusMessage);
+    }
+
     // ---------- construction ----------
 
     [Fact]

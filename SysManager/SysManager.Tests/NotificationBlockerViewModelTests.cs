@@ -368,4 +368,69 @@ public class NotificationBlockerViewModelTests
         Assert.Equal(0, dialog.Calls);
         Assert.Equal(2, vm.Apps.Count);
     }
+
+    // ── settings another tab changed (#3408) ──
+    // Game mode turns the main switch off through the same service and told this tab nothing. Opened during game mode,
+    // it kept saying every notification was muted after game mode put the switch back, and moving the switch back to
+    // muted said "No changes to apply."
+
+    /// <summary>A service whose main switch reads what <paramref name="allow"/> holds at each read.</summary>
+    private static INotificationBlockerService MainSwitchReads(Func<bool> allow)
+    {
+        var svc = Substitute.For<INotificationBlockerService>();
+        svc.GetApps().Returns(_ => new List<NotificationApp>());
+        svc.IsGlobalToastEnabled().Returns(_ => allow());
+        return svc;
+    }
+
+    [Fact]
+    public async Task ShownAgainWithNothingPending_ReadsTheMainSwitchAgain()
+    {
+        var allow = false;
+        var vm = new NotificationBlockerViewModel(MainSwitchReads(() => allow));
+        await vm.InitializationComplete;
+        Assert.False(vm.AllowNotifications);
+
+        allow = true;   // game mode ended and put the switch back
+        vm.IsActive = true;
+        await vm.ShownReread;
+
+        Assert.True(vm.AllowNotifications);
+        Assert.StartsWith("0 notification senders found", vm.StatusMessage, StringComparison.Ordinal);
+        vm.AllowNotifications = false;
+        Assert.Equal(1, vm.PendingChangeCount);
+    }
+
+    [Fact]
+    public async Task ShownAgainWithAChangePending_KeepsIt()
+    {
+        var allow = true;
+        var svc = MainSwitchReads(() => allow);
+        var vm = new NotificationBlockerViewModel(svc);
+        await vm.InitializationComplete;
+        vm.AllowNotifications = false;   // the user's own change, not applied yet
+        svc.ClearReceivedCalls();
+
+        vm.IsActive = true;
+        await vm.ShownReread;
+
+        svc.DidNotReceive().IsGlobalToastEnabled();
+        Assert.False(vm.AllowNotifications);
+        Assert.Equal(1, vm.PendingChangeCount);
+    }
+
+    [Fact]
+    public async Task GameModeEndingByItself_ReadsTheMainSwitchAgain_WhileTheTabIsShown()
+    {
+        var allow = false;
+        var gaming = Substitute.For<IGamingProfileService>();
+        var vm = new NotificationBlockerViewModel(MainSwitchReads(() => allow), gaming);
+        await vm.InitializationComplete;
+
+        allow = true;
+        gaming.SessionAutoReverted += Raise.Event<EventHandler<GamingRevertResult>>(gaming, new GamingRevertResult([]));
+        await vm.ShownReread;
+
+        Assert.True(vm.AllowNotifications);
+    }
 }

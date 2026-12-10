@@ -70,8 +70,28 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
         _gaming = gaming;
         _putBack = putBack;
         if (_putBack is not null) _putBack.PutBack += OnPutBack;
+        _gaming.SessionAutoReverted += OnGameModeEnded;
         PropertyChanged += OnVmPropertyChanged;
         InitializeAsync(InitAsync);
+    }
+
+    // Gaming Profile changes the power plan, visual effects and the processor state through the same service and told
+    // this tab nothing: opened during game mode, it went on showing what game mode had set after game mode put it back,
+    // and an Apply answered that it was set already (#3408). Shown again, or when game mode ends by itself, the tab
+    // reads the settings again, keeping the switches the user changed and has not applied, as an Apply's own read
+    // does. Not beside a read already running, which is the fresh one.
+    partial void OnIsActiveChanged(bool value)
+    {
+        if (value) ReadAgainOnScreen();
+    }
+
+    // The event fires from a Process.Exited callback on a pool thread.
+    private void OnGameModeEnded(object? sender, GamingRevertResult result) =>
+        UiThread.Post(() => { if (!IsDisposed) ReadAgainOnScreen(); });
+
+    private void ReadAgainOnScreen()
+    {
+        if (InitializationComplete.IsCompleted && _reading == 0) ShownReread = ReadQuietlyAsync(keepChanges: true);
     }
 
     // Refresh follows IsBusy, so the button greys out and F5, which asks CanExecute first, does nothing mid-command.
@@ -82,6 +102,15 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
 
     /// <summary>What the tab re-read after Undo Changes put Performance Mode back. Internal so a test can await it.</summary>
     internal Task PutBackReload { get; private set; } = Task.CompletedTask;
+
+    /// <summary>True while the tab is on screen. Set by <see cref="MainWindowViewModel.SetActive"/>.</summary>
+    [ObservableProperty] private bool _isActive;
+
+    /// <summary>
+    /// The read the tab started when it was last shown, or when game mode ended by itself. Internal so a test can
+    /// await it.
+    /// </summary>
+    internal Task ShownReread { get; private set; } = Task.CompletedTask;
 
     private const string ReadAgainAfterPutBack = "Settings read again after Undo Changes.";
 
@@ -444,21 +473,22 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     }
 
     // The settings read under one of the tab's own commands, after Undo Changes put them back: the command keeps its
-    // Busy and its status line, so a read that fails is only logged.
-    private async Task ReadQuietlyAsync()
+    // Busy and its status line, so a read that fails is only logged. Also when the tab is shown again or game mode
+    // ends by itself, where the status line says what the last command did (#3408).
+    private async Task ReadQuietlyAsync(bool keepChanges = false)
     {
         _readAgain = false;
         _reading++;
         try
         {
-            await ShowSettingsAsync();
+            await ShowSettingsAsync(keepChanges);
         }
         catch (InvalidOperationException ex) { Log.Warning("Performance settings read after Undo Changes failed: {Error}", ex.Message); }
         catch (SecurityException ex) { Log.Warning("Performance settings read after Undo Changes failed: {Error}", ex.Message); }
         catch (UnauthorizedAccessException ex) { Log.Warning("Performance settings read after Undo Changes failed: {Error}", ex.Message); }
         finally { _reading--; }
 
-        if (_readAgain) await ReadQuietlyAsync();
+        if (_readAgain) await ReadQuietlyAsync(keepChanges);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -1199,6 +1229,7 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
 
             _snapshotGate.Dispose();
             if (_putBack is not null) _putBack.PutBack -= OnPutBack;
+            _gaming.SessionAutoReverted -= OnGameModeEnded;
             PropertyChanged -= OnVmPropertyChanged;
         }
         base.Dispose(disposing);

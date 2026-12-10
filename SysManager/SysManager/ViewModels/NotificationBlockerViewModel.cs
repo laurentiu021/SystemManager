@@ -41,12 +41,42 @@ public sealed partial class NotificationBlockerViewModel : ViewModelBase
 
     public bool HasPendingChanges => PendingChangeCount > 0;
 
-    public NotificationBlockerViewModel(INotificationBlockerService service)
+    /// <summary>True while the tab is on screen. Set by <see cref="MainWindowViewModel.SetActive"/>.</summary>
+    [ObservableProperty] private bool _isActive;
+
+    /// <summary>
+    /// The read the tab started when it was last shown, or when game mode ended by itself. Internal so a test can
+    /// await it.
+    /// </summary>
+    internal Task ShownReread { get; private set; } = Task.CompletedTask;
+
+    private readonly IGamingProfileService? _gaming;
+
+    public NotificationBlockerViewModel(INotificationBlockerService service, IGamingProfileService? gaming = null)
     {
         _service = service;
+        _gaming = gaming;
+        if (_gaming is not null) _gaming.SessionAutoReverted += OnGameModeEnded;
         // Walk the notification-senders registry tree off the UI thread so first open
         // doesn't block; the UI update runs back on the UI thread (ConfigureAwait true).
         InitializeAsync(LoadAppsAsync);
+    }
+
+    // Game mode turns the main switch off through the same service and told this tab nothing, so what was read during
+    // game mode was shown after it had put the switch back (#3408). Shown again, or when game mode ends by itself, the
+    // tab reads the switches again, unless a change waits for Apply: that is the user's.
+    partial void OnIsActiveChanged(bool value)
+    {
+        if (value) ReadAgainIfNothingPending();
+    }
+
+    // The event fires from a Process.Exited callback on a pool thread.
+    private void OnGameModeEnded(object? sender, GamingRevertResult result) =>
+        UiThread.Post(() => { if (!IsDisposed) ReadAgainIfNothingPending(); });
+
+    private void ReadAgainIfNothingPending()
+    {
+        if (InitializationComplete.IsCompleted && !IsBusy && PendingChangeCount == 0) ShownReread = LoadAppsAsync();
     }
 
     private async Task LoadAppsAsync()
@@ -230,6 +260,7 @@ public sealed partial class NotificationBlockerViewModel : ViewModelBase
         {
             foreach (var a in Apps)
                 a.PropertyChanged -= OnAppPropertyChanged;
+            if (_gaming is not null) _gaming.SessionAutoReverted -= OnGameModeEnded;
         }
         base.Dispose(disposing);
     }

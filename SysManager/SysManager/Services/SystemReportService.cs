@@ -73,7 +73,8 @@ public sealed class SystemReportService
     /// </remarks>
     public async Task<SystemReportData> GenerateDataAsync(CancellationToken ct = default)
     {
-        var snapshot = await _sysInfo.CaptureAsync(ct).ConfigureAwait(false);
+        // Not the placeholders a poll takes while the first read of the PC's parts runs (#3414).
+        var snapshot = await _sysInfo.CaptureFilledAsync(ct).ConfigureAwait(false);
         var diskHealth = await _diskHealth.CollectAsync(ct).ConfigureAwait(false);
         var battery = await ReadBatteryAsync(ct).ConfigureAwait(false);
         var problems = await ReadRecentProblemsAsync(ct).ConfigureAwait(false);

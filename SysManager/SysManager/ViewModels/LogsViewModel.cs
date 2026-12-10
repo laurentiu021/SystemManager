@@ -101,6 +101,27 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
     [ObservableProperty] private int _warningCount;
     [ObservableProperty] private int _infoCount;
 
+    /// <summary>The Critical count as the card shows it (#3338).</summary>
+    public string CriticalCountText => CriticalCount.ToString(CultureInfo.CurrentCulture);
+
+    /// <summary>The Errors count as the card shows it (#3338).</summary>
+    public string ErrorCountText => ErrorCount.ToString(CultureInfo.CurrentCulture);
+
+    /// <summary>The Warnings count as the card shows it (#3338).</summary>
+    public string WarningCountText => WarningCount.ToString(CultureInfo.CurrentCulture);
+
+    /// <summary>The Info count as the card shows it (#3338).</summary>
+    public string InfoCountText => InfoCount.ToString(CultureInfo.CurrentCulture);
+
+    /// <summary>Whether the list says why it holds no event (#3338).</summary>
+    public bool ShowsNothingListed => false;
+
+    /// <summary>The title of the list with no event in it (#3338).</summary>
+    public string NothingListedTitle => "";
+
+    /// <summary>The message of the list with no event in it (#3338).</summary>
+    public string NothingListedMessage => "";
+
     [ObservableProperty] private string _logFolder = LogService.LogDir;
     [ObservableProperty] private int _visibleCount;
     [ObservableProperty] private bool _hasNoResults;

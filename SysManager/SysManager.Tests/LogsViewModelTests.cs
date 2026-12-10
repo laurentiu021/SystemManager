@@ -370,6 +370,67 @@ public class LogsViewModelTests
         }
     }
 
+    // ---- before the first read, and a read that found nothing (#3338) ----
+    // The tab reads nothing until Refresh, and showed "0 Critical", "0 Errors", "0 Warnings" and "0 Info" over a bare
+    // list: for the person the app is for, no problems found, when nothing had been checked.
+
+    [Fact]
+    public void BeforeTheFirstRead_TheCountsShowNoNumber_AndTheListSaysNothingWasRead()
+    {
+        var vm = new LogsViewModel(new EventLogService(), (_, ct) => EventsAsync(0, ct));
+
+        Assert.Equal(["—", "—", "—", "—"],
+            new[] { vm.CriticalCountText, vm.ErrorCountText, vm.WarningCountText, vm.InfoCountText });
+        Assert.True(vm.ShowsNothingListed);
+        Assert.Equal("Nothing read yet", vm.NothingListedTitle);
+        Assert.Equal("Press Refresh to read the System log.", vm.NothingListedMessage);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    public void AfterARead_TheCountsAreNumbers_AndAnEmptyListSaysWhatWasRead(int loaded)
+    {
+        var queue = new Queue<(SendOrPostCallback Work, object? State)>();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherLikeContext(queue));
+        try
+        {
+            var vm = new LogsViewModel(new EventLogService(), (_, ct) => EventsAsync(loaded, ct));
+
+            var refresh = vm.RefreshCommand.ExecuteAsync(null);
+            PumpUntilDone(queue, refresh);
+
+            Assert.Equal(["0", loaded.ToString(System.Globalization.CultureInfo.CurrentCulture), "0", "0"],
+                new[] { vm.CriticalCountText, vm.ErrorCountText, vm.WarningCountText, vm.InfoCountText });
+            Assert.Equal(loaded == 0, vm.ShowsNothingListed);
+            if (loaded == 0)
+            {
+                Assert.Equal("No events found", vm.NothingListedTitle);
+                Assert.Equal("The System log has no events in the last 24 hours at the severities switched on.",
+                    vm.NothingListedMessage);
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    [Fact]
+    public void TheView_ShowsTheCountsAndTheEmptyListTheViewModelChooses()
+    {
+        var view = System.Xml.Linq.XDocument.Load(Path.Combine(TestPaths.AppProject(), "Views", "LogsView.xaml"));
+        var texts = view.Descendants().Select(e => (string?)e.Attribute("Text")).ToHashSet();
+        foreach (var count in new[] { "Critical", "Error", "Warning", "Info" })
+            Assert.Contains($"{{Binding {count}CountText}}", texts);
+
+        var nothingListed = Assert.Single(view.Descendants(), e => e.Name.LocalName == "EmptyState"
+            && ((string?)e.Attribute("Visibility"))?.StartsWith("{Binding ShowsNothingListed", StringComparison.Ordinal) == true);
+        Assert.Equal("{Binding NothingListedTitle}", (string?)nothingListed.Attribute("Title"));
+        Assert.Equal("{Binding NothingListedMessage}", (string?)nothingListed.Attribute("Message"));
+    }
+
     /// <summary>Events that arrive one continuation at a time, as the real reader's do.</summary>
     private static async IAsyncEnumerable<FriendlyEventEntry> EventsAsync(
         int count, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)

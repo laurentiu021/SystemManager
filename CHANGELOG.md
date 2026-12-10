@@ -12,10 +12,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.21] - 2026-12-10
 
-**Five fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,
+**Six fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,
 System Health no longer lists a disk twice when Windows stops answering part-way through the disks, two buttons
-pressed with nothing picked say so, CPU Core Affinity's process box shows the cores just set, and Performance Mode's
-Restore All no longer stays greyed out.**
+pressed with nothing picked say so, CPU Core Affinity's process box shows the cores just set, Performance Mode's
+Restore All no longer stays greyed out, and New App Alerts says when it is not watching.**
 
 ### Fixed
 - Startup Manager left out a scheduled task whenever a row already listed had the same name. A program set to start
@@ -41,6 +41,9 @@ Restore All no longer stays greyed out.**
   a profile sync, or a damaged one, left it grey with nothing saying why. Restore All is now always offered and reads
   the record when pressed: it restores, says there is nothing to restore, or says the record could not be read just
   then or is damaged (#3340). This had been so since the tab came in, in 0.5.1.
+- New App Alerts' empty list said "New application installs will appear here as they happen" also while nothing
+  was watching, as on every start until Start Monitoring is pressed, so a program installing itself then went
+  unnoticed. While monitoring is off it now says so, and to press Start Monitoring (#3379).
 
 ## [1.137.20] - 2026-12-10
 

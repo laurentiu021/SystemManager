@@ -371,6 +371,22 @@ public class DnsHostsViewModelGateTests
 
     // ── ApplyDns (changes the system DNS servers) ─────────────────────────
 
+    /// <summary>
+    /// Apply with no DNS server picked says what is missing, as Volume Control's Apply preset does (#3305). It returned
+    /// with nothing said, and the tab's status line stays hidden while empty, so the click did nothing visible.
+    /// </summary>
+    [Fact]
+    public async Task ApplyDns_WithNoServerPicked_SaysSo_AndChangesNothing()
+    {
+        var runner = Substitute.For<IPowerShellRunner>();
+        var vm = new DnsHostsViewModel(new DnsService(runner), new HostsFileService(), autoInit: false);
+
+        await vm.ApplyDnsCommand.ExecuteAsync(null);
+
+        Assert.Equal("Pick a DNS server to apply.", vm.StatusMessage);
+        Assert.Empty(runner.ReceivedCalls());
+    }
+
     [StaFact]
     public async Task ApplyDns_WhenUserDeclinesCapturedTarget_DoesNotMutate()
     {

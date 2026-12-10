@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.21] - 2026-12-10
 
-**Startup Manager lists every scheduled task, also one whose name another start-up item already has.**
+**Two fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,
+and System Health no longer lists a disk twice when Windows stops answering part-way through the disks.**
 
 ### Fixed
 - Startup Manager left out a scheduled task whenever a row already listed had the same name. A program set to start
@@ -21,6 +22,11 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   `\VendorB\Update`, showed as one. The task left out was also missing from the count in the Dashboard's "Why is it
   slow?" check. Task Scheduler keeps each task once, so every task is now listed (#3300). This had been so since
   0.12.1.
+- System Health could list the same disks twice, once as "Healthy" with their media and bus and once as "OK" with
+  Unknown/Unknown, and count too many disks in its summary and notice. When Windows' storage provider stopped
+  answering part-way through the disks, as a failing external disk can make it, the second way of reading them added
+  every disk again to the ones already read. It now reads into a list of its own, and the list with more disks is
+  shown (#3301). This had been so since the first version.
 
 ## [1.137.20] - 2026-12-10
 

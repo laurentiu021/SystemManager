@@ -462,30 +462,41 @@ public sealed partial class SystemInfoService
     /// given, and throws <see cref="ManagementException"/> or <see cref="COMException"/> when WMI fails, also
     /// part-way through the list.
     /// </summary>
+    /// <remarks>
+    /// The fallback fills a list of its own. It used to add to the one the Storage read had partly filled, so each disk
+    /// read before a fault, such as a stalled provider's read timeout, was listed twice (#3301). Of the two lists, the
+    /// one with more disks is kept, so a disk the Storage read never reached is still listed, and the Storage read's,
+    /// with its health and media, when the fallback lists no more.
+    /// </remarks>
     internal static List<DiskInfo>? QueryDisksFrom(Action<List<DiskInfo>> readStorageDisks,
                                                    Action<List<DiskInfo>> readDiskDrives)
     {
-        List<DiskInfo> list = [];
-        var faulted = false;
+        List<DiskInfo> storage = [];
         try
         {
-            readStorageDisks(list);
+            readStorageDisks(storage);
+            return storage;
         }
         catch (Exception ex) when (ex is ManagementException or COMException)
         {
-            try
-            {
-                readDiskDrives(list);
-            }
-            catch (Exception exFallback) when (exFallback is ManagementException or COMException)
-            {
-                faulted = true;
-            }
+            Log.Debug("Storage disk read faulted after {Count} disks: {Error}", storage.Count, ex.Message);
         }
-        // If WMI faulted AND nothing enumerated from either source, return null so the cache
-        // retries next poll (a first-call fault must not permanently cache an empty disk list).
-        // A partial list (some disks enumerated before the fault) is a usable answer — cache it.
-        return faulted && list.Count == 0 ? null : list;
+
+        List<DiskInfo> drives = [];
+        var faulted = false;
+        try
+        {
+            readDiskDrives(drives);
+        }
+        catch (Exception ex) when (ex is ManagementException or COMException)
+        {
+            faulted = true;
+        }
+        if (drives.Count > storage.Count) return drives;
+        if (storage.Count > 0) return storage;
+        // Nothing from either source. A fault of both is no answer, so the cache retries next poll rather than keep an
+        // empty disk list; a fallback that answered with no disks is one.
+        return faulted ? null : drives;
     }
 
     // MSFT_PhysicalDisk, in the Storage namespace, which gives each disk's health, media and bus type.

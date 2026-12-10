@@ -65,6 +65,12 @@ public static class WingetFailure
             WingetExitCodes.InstallDiskFull => "There is not enough free disk space.",
             WingetExitCodes.InstallBlockedByPolicy => "A system policy blocks this installation.",
             WingetExitCodes.InstallRebootRequiredForInstall => "Windows needs a restart before this app can install.",
+            // The two administrator results App Updates' map explained and this one showed as a bare code (#3369).
+            WingetExitCodes.InstallerProhibitsElevation =>
+                "This app will not install while SysManager runs as administrator — open SysManager without "
+                + "administrator rights and install it from there.",
+            WingetExitCodes.CommandRequiresAdmin =>
+                "This install needs administrator rights — restart SysManager as administrator and try again.",
             WingetExitCodes.ShellExecInstallFailed or WingetExitCodes.MsiInstallFailed =>
                 "The app's own installer reported an error.",
             _ when WingetExitCodes.IsWingetCode(exitCode) => $"winget stopped with code {WingetExitCodes.Hex(exitCode)}.",

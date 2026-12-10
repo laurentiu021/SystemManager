@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.25] - 2026-12-10
 
-**Two fixes: Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning, and
-File Lock Detector no longer ends a Windows service host or installer after its mildest question.**
+**Three fixes: Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning,
+File Lock Detector no longer ends a Windows service host or installer after its mildest question, and the Bulk
+Installer says what to do when an app will not install as administrator.**
 
 ### Fixed
 - Process Manager refused to end ctfmon, dwm and userinit, saying ending them would crash Windows with a blue screen,
@@ -25,6 +26,10 @@ File Lock Detector no longer ends a Windows service host or installer after its 
   Process Manager's rules by the locker's process name and file: a Windows service host is refused, with the service
   to stop instead, Windows' servicing and security processes get Process Manager's warning, and ending any other
   Windows service says that service stops with it (#3359).
+- The Bulk Installer showed "Failed — winget stopped with code 0x8A150056." for an app that will not install as
+  administrator, such as Spotify, when SysManager ran as administrator, with nothing about what to do; a winget step
+  that needed administrator rights showed a bare code too. Both are now said in plain words, as App Updates already
+  did: open SysManager without administrator rights to install that app, or restart it as administrator (#3369).
 
 ## [1.137.24] - 2026-12-10
 

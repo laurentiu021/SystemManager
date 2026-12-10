@@ -271,6 +271,19 @@ public sealed partial class HostsFileService
         + "SysManager or by any other program — is replaced by that copy.";
 
     /// <summary>True if a copy of the hosts file is kept beside it as hosts.bak, whoever made it.</summary>
+    /// <summary>
+    /// What to say when Windows refused to change the hosts file while SysManager ran as administrator (#3315).
+    /// </summary>
+    internal string DescribeRefusedChange() => RefusedChange(readOnly: false, HostsPath);
+
+    /// <summary>The sentence <see cref="DescribeRefusedChange"/> says, for a file that is or is not read-only.</summary>
+    internal static string RefusedChange(bool readOnly, string path) =>
+        "Windows would not let SysManager replace the hosts file, so nothing was changed. The file may be set to "
+        + "read-only, or protected by security software.";
+
+    /// <summary>What to say when Windows refused to let SysManager read the hosts file (#3315).</summary>
+    internal static string RefusedRead(bool elevated) => "Access denied — run as administrator to read hosts file.";
+
     public bool HasBackup => File.Exists(BackupPath);
 
     /// <summary>

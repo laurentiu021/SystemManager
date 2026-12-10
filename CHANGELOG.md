@@ -10,6 +10,12 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.22] - 2026-12-10
+
+**DNS & Hosts says why Windows refused a change to the hosts file, rather than to run as administrator.**
+
+### Fixed
+
 ## [1.137.21] - 2026-12-10
 
 **Six fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,

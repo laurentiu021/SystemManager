@@ -222,6 +222,33 @@ public class DnsHostsViewModelGateTests
         }
     }
 
+    /// <summary>
+    /// A save refused as administrator says why, rather than to run as administrator, which SysManager already does
+    /// (#3315).
+    /// </summary>
+    [Fact]
+    public async Task SaveHosts_RefusedAsAdministrator_NamesTheReadOnlyFile()
+    {
+        var (vm, hostsPath, dir, _) = NewVm();
+        try
+        {
+            await vm.RefreshHostsCommand.ExecuteAsync(null);
+            vm.HostEntries.Add(new HostsEntry { IpAddress = "10.0.0.1", Hostname = "managed.local" });
+            File.SetAttributes(hostsPath, FileAttributes.ReadOnly);
+            using (new DialogAnswer(true))
+                await vm.SaveHostsCommand.ExecuteAsync(null);
+
+            Assert.Equal(HostsFileService.RefusedChange(readOnly: true, hostsPath), vm.HostsStatus);
+            Assert.Contains("read-only", vm.HostsStatus, StringComparison.Ordinal);
+            Assert.DoesNotContain("run as administrator", vm.HostsStatus, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            File.SetAttributes(hostsPath, FileAttributes.Normal);
+            DeleteTestDirectory(dir);
+        }
+    }
+
     // ── SaveHosts (overwrites the system hosts file) ──────────────────────
 
     [StaFact]

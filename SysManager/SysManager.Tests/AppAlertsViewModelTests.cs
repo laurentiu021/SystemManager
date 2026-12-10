@@ -40,6 +40,38 @@ public class AppAlertsViewModelTests
         Assert.Contains("Start", vm.MonitorStatus);
     }
 
+    /// <summary>
+    /// The empty list says whether anything is watching (#3379). It promised that installs would appear as they
+    /// happened also while monitoring was off, as it is on every start, so a program installing itself went unseen.
+    /// </summary>
+    [Fact]
+    public void TheEmptyList_SaysWhetherAnythingIsWatching()
+    {
+        var vm = NewVm();
+        List<string?> changed = [];
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.Equal("Monitoring is off", vm.EmptyTitle);
+        Assert.Equal("Press Start Monitoring to be told when a program installs itself.", vm.EmptyMessage);
+
+        vm.IsMonitoring = true;
+
+        Assert.Equal("No installations detected yet", vm.EmptyTitle);
+        Assert.Equal("New application installs will appear here as they happen.", vm.EmptyMessage);
+        Assert.Contains(nameof(AppAlertsViewModel.EmptyTitle), changed);
+        Assert.Contains(nameof(AppAlertsViewModel.EmptyMessage), changed);
+    }
+
+    [Fact]
+    public void TheEmptyList_ShowsTheWordsTheViewModelChooses()
+    {
+        var view = System.Xml.Linq.XDocument.Load(Path.Combine(TestPaths.AppProject(), "Views", "AppAlertsView.xaml"));
+        var empty = Assert.Single(view.Descendants(), e => e.Name.LocalName == "EmptyState");
+
+        Assert.Equal("{Binding EmptyTitle}", (string?)empty.Attribute("Title"));
+        Assert.Equal("{Binding EmptyMessage}", (string?)empty.Attribute("Message"));
+    }
+
     [Fact]
     public void AcknowledgeAll_SetsAllAcknowledged()
     {

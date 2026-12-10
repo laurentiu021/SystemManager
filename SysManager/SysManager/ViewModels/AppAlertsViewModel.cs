@@ -48,6 +48,12 @@ public sealed partial class AppAlertsViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ScanForNewAppsCommand))]
     private bool _isMonitoring;
+
+    /// <summary>The empty list's title (#3379).</summary>
+    public string EmptyTitle => "No installations detected yet";
+
+    /// <summary>The empty list's message (#3379).</summary>
+    public string EmptyMessage => "New application installs will appear here as they happen.";
     [ObservableProperty] private string _monitorStatus = "Click Start to begin monitoring for new installations.";
     [ObservableProperty] private int _alertCount;
     [ObservableProperty] private int _unacknowledgedCount;

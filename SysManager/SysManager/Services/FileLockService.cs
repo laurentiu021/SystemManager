@@ -190,7 +190,14 @@ public sealed class FileLockService : IFileLockService
         catch (ArgumentOutOfRangeException) { /* leave start null on bad FILETIME */ }
 
         string name = string.IsNullOrWhiteSpace(p.strAppName) ? "(unknown)" : p.strAppName;
-        return new FileLocker((int)p.Process.dwProcessId, name, p.ApplicationType.ToString(), start);
+        var pid = (int)p.Process.dwProcessId;
+        var (image, path) = ProcessManagerService.ImageOf(pid, start);
+        return new FileLocker(pid, name, p.ApplicationType.ToString(), start)
+        {
+            ImageName = image,
+            ImagePath = path,
+            ServiceName = string.IsNullOrWhiteSpace(p.strServiceShortName) ? null : p.strServiceShortName,
+        };
     }
 
     private static class NativeMethods

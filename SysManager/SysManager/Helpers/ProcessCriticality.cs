@@ -96,6 +96,17 @@ internal static class ProcessCriticality
         BootCriticalProcesses.Contains(bareName) && IsInSystemFolder(imagePath);
 
     /// <summary>
+    /// The question asked before ending a process in <see cref="HighConsequenceProcesses"/>, in Process Manager and in
+    /// File Lock Detector, which ended them after its mildest question (#3359).
+    /// </summary>
+    internal static string HighConsequencePrompt(string name, int pid) =>
+        $"\"{name}\" is a Windows security or servicing process (PID {pid}).\n\n" +
+        "This is riskier than ending a normal program. Depending on what it is doing right " +
+        "now, closing it can switch off protection or interrupt a Windows update part-way " +
+        "through, and that damage is not undone by restarting.\n\n" +
+        "Only continue if you know why you need to. Continue?";
+
+    /// <summary>
     /// True for a name in <see cref="HighConsequenceProcesses"/> whose image, if known, actually runs
     /// where Windows keeps its programs.
     /// </summary>

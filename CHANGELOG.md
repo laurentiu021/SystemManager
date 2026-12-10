@@ -12,13 +12,19 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.25] - 2026-12-10
 
-**Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning.**
+**Two fixes: Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning, and
+File Lock Detector no longer ends a Windows service host or installer after its mildest question.**
 
 ### Fixed
 - Process Manager refused to end ctfmon, dwm and userinit, saying ending them would crash Windows with a blue screen,
   and their tooltip said the same. None of them does: Windows starts ctfmon again when an app needs it and dwm at
   once, and userinit closes by itself a few seconds after sign-in. They can now be ended after a question that says
   what really happens, and the refusal is kept for the processes whose end does stop Windows (#3370).
+- File Lock Detector ended svchost, the Windows Modules Installer and msiexec after its mildest question, "Unsaved
+  work in that process will be lost", because its only refusal was the one Restart Manager makes. It now applies
+  Process Manager's rules by the locker's process name and file: a Windows service host is refused, with the service
+  to stop instead, Windows' servicing and security processes get Process Manager's warning, and ending any other
+  Windows service says that service stops with it (#3359).
 
 ## [1.137.24] - 2026-12-10
 

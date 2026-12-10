@@ -208,6 +208,28 @@ public sealed partial class ProcessManagerService
         _sampled = true;
     }
 
+    /// <summary>
+    /// The name, without ".exe", and the file of process <paramref name="pid"/>, for File Lock Detector's safety rules
+    /// (#3359); both null when it has exited or another process took its ID since <paramref name="started"/>.
+    /// </summary>
+    /// <remarks>
+    /// The name is in the process list, readable for any process; the file and the start time are not, without
+    /// administrator rights, for most of Windows' own. An unreadable start time leaves the name as it is listed.
+    /// </remarks>
+    internal static (string? Name, string? Path) ImageOf(int pid, DateTime? started)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            if (started is { } expected && StartTimeOf(p) is { } actual
+                && Math.Abs((actual - expected).TotalSeconds) >= 1)
+                return (null, null);
+            return (p.ProcessName, MainModulePath(pid));
+        }
+        catch (ArgumentException) { return (null, null); }                // it exited
+        catch (InvalidOperationException) { return (null, null); }        // it exited while being read
+    }
+
     /// <summary>The file process <paramref name="pid"/> runs from, or "" when Windows will not say.</summary>
     private static string MainModulePath(int pid)
     {

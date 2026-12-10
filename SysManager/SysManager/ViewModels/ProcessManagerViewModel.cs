@@ -411,12 +411,7 @@ public sealed partial class ProcessManagerViewModel : ElevatedViewModelBase
                 $"\"{entry.Name}\" is part of Windows (PID {entry.Pid}).\n\n" +
                 $"Ending it does not crash Windows: {restarted} Continue?",
 
-            _ when IsHighConsequence(entry) =>
-                $"\"{entry.Name}\" is a Windows security or servicing process (PID {entry.Pid}).\n\n" +
-                "This is riskier than ending a normal program. Depending on what it is doing right " +
-                "now, closing it can switch off protection or interrupt a Windows update part-way " +
-                "through, and that damage is not undone by restarting.\n\n" +
-                "Only continue if you know why you need to. Continue?",
+            _ when IsHighConsequence(entry) => ProcessCriticality.HighConsequencePrompt(entry.Name, entry.Pid),
 
             _ when IsWindowsComponent(entry) =>
                 $"\"{entry.Name}\" is part of Windows (PID {entry.Pid}).\n\n" +

@@ -5087,6 +5087,52 @@ public partial class ArchitectureTests
     [GeneratedRegex(@"\[RelayCommand\(CanExecute = nameof\((?<flag>\w+)\)\)\]\s*(?:private|public|internal)\s+(?:async\s+Task|void)\s+(?<method>\w+)\(")]
     private static partial Regex RelayCommandWithCanExecute();
 
+    /// <summary>A Cancel button is offered only while there is something to stop (#3283).</summary>
+    /// <remarks>
+    /// Seven were on screen and pressable with nothing running, and pressing them did nothing: System Logs' beside
+    /// Refresh, Traceroute's, System Health's disk check, Windows Update's, App Updates', Deep Cleanup's and Drivers'.
+    /// On the other tabs the button shows only while its work runs. A Cancel button passes when it, or an element
+    /// around it, is shown by a binding, when its IsEnabled is bound, or when its command names a CanExecute.
+    /// </remarks>
+    [Fact]
+    public void EveryCancelButton_IsOfferedOnlyWhileSomethingRuns()
+    {
+        var app = TestPaths.AppProject();
+        var binding = new Regex(@"^\{Binding\s+(?<name>\w+)", RegexOptions.CultureInvariant);
+        var offenders = new List<string>();
+        var buttons = 0;
+
+        foreach (var view in Directory.EnumerateFiles(Path.Combine(app, "Views"), "*.xaml")
+                     .OrderBy(p => p, StringComparer.Ordinal))
+        {
+            var viewName = Path.GetFileNameWithoutExtension(view);
+            var vmPath = Path.Combine(app, "ViewModels", viewName + "Model.cs");
+            var vm = File.Exists(vmPath) ? File.ReadAllText(vmPath) : string.Empty;
+
+            foreach (var element in XDocument.Load(view).Descendants())
+            {
+                var command = binding.Match((string?)element.Attribute("Command") ?? string.Empty);
+                if (!command.Success) continue;
+                var commandName = command.Groups["name"].Value;
+                if (!commandName.StartsWith("Cancel", StringComparison.Ordinal)) continue;
+                buttons++;
+
+                var shownByAFlag = element.AncestorsAndSelf()
+                    .Any(e => binding.IsMatch((string?)e.Attribute("Visibility") ?? string.Empty));
+                var enabledByAFlag = binding.IsMatch((string?)element.Attribute("IsEnabled") ?? string.Empty);
+                if (shownByAFlag || enabledByAFlag || CanExecuteFlagOf(vm, commandName) is not null) continue;
+                offenders.Add($"{viewName}: {commandName}");
+            }
+        }
+
+        // Vacuity floor: 29 Cancel buttons across Views/ today.
+        Assert.True(buttons >= 25, $"only {buttons} Cancel buttons were found across Views/ — the parse is broken, "
+                                   + "not the views.");
+        Assert.True(offenders.Count == 0,
+            "These Cancel buttons are on screen and can be pressed while nothing runs, and pressing them does "
+            + "nothing:\n  " + string.Join("\n  ", offenders));
+    }
+
     /// <summary>
     /// Every tab with something to re-read answers F5, with the command its own refresh button runs.
     /// </summary>

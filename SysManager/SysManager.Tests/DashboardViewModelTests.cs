@@ -1879,6 +1879,30 @@ public sealed class DashboardViewModelTests : IDisposable
         await gaming.Received(1).RecoverPendingAsync(Arg.Any<CancellationToken>());
     }
 
+    /// <summary>
+    /// A session that paused search indexing needs administrator rights to put back, and without them it is not asked
+    /// about: the revert left indexing stopped and deleted the record, so even Undo Changes could no longer put it
+    /// back (#3351). Its record is kept.
+    /// </summary>
+    [Fact]
+    public async Task AtStartup_ASessionThatNeedsAdministrator_IsNotRevertedWithoutIt()
+    {
+        var gaming = Substitute.For<IGamingProfileService>();
+        gaming.ReadPendingRecovery().Returns(new PendingRecovery(PendingRecoveryKind.LeftOn, NeedsAdmin: true));
+        gaming.ClaimRecoveryQuestion().Returns(true);
+        gaming.IsElevated.Returns(false);
+        gaming.RecoverPendingAsync(Arg.Any<CancellationToken>()).Returns(GamingRevertResult.Complete);
+        using var dialog = new DialogAnswer(confirm: true);
+
+        var said = await GamingProfileViewModel.OfferToRevertLeftoverAsync(gaming);
+
+        Assert.Empty(dialog.Messages);
+        await gaming.DidNotReceive().RecoverPendingAsync(Arg.Any<CancellationToken>());
+        Assert.NotNull(said);
+        Assert.Contains("needs administrator rights", said, StringComparison.Ordinal);
+        Assert.Contains("Undo Changes", said, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AtStartup_AnswerNo_PutsNothingBack()
     {

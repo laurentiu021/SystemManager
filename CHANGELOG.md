@@ -10,7 +10,20 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.25] - 2026-12-11
+## [1.137.26] - 2026-12-10
+
+**Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose device names
+Microsoft.**
+
+### Fixed
+- Drivers' "Hide built-in Windows drivers" went by the device maker's name, and hid a driver only when it said
+  Microsoft or Windows. Windows' own drivers mostly name their devices "(Standard system devices)", "(Standard disk
+  drives)" or "Generic", and an Intel or AMD chipset device running Windows' driver names its maker, so with the box
+  ticked they stayed listed and were counted as drivers your hardware maker installed. The tab now reads who
+  supplied each driver and the file Windows installed it from, and a driver Microsoft supplied, or one installed
+  from Windows' own driver files rather than a hardware maker's package, counts as built in (#3357).
+
+## [1.137.25] - 2026-12-10
 
 **Three fixes: Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning,
 File Lock Detector no longer ends a Windows service host or installer after its mildest question, and the Bulk

@@ -17,6 +17,18 @@ public sealed record DriverEntry
     public string DeviceName { get; init; } = "";
     public string Manufacturer { get; init; } = "";
     public string DriverVersion { get; init; } = "";
+
+    /// <summary>
+    /// Who supplied the driver (<c>DriverProviderName</c>), which is not who made the device: Windows' own drivers
+    /// name their devices "(Standard system devices)" and the like, and the chipset maker for a chipset (#3357).
+    /// </summary>
+    public string DriverProvider { get; init; } = "";
+
+    /// <summary>
+    /// The INF file Windows installed the driver from: one of Windows' own, or <c>oemNN.inf</c> for a package a
+    /// hardware maker or an app added to the driver store.
+    /// </summary>
+    public string InfName { get; init; } = "";
     public DateTime? DriverDate { get; init; }
 
     /// <summary>

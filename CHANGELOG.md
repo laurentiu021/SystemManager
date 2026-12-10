@@ -12,8 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.26] - 2026-12-10
 
-**Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose device names
-Microsoft.**
+**Two fixes: Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose device
+names Microsoft, and a game mode session left on is no longer reverted half-way without administrator rights.**
 
 ### Fixed
 - Drivers' "Hide built-in Windows drivers" went by the device maker's name, and hid a driver only when it said
@@ -22,6 +22,11 @@ Microsoft.**
   ticked they stayed listed and were counted as drivers your hardware maker installed. The tab now reads who
   supplied each driver and the file Windows installed it from, and a driver Microsoft supplied, or one installed
   from Windows' own driver files rather than a hardware maker's package, counts as built in (#3357).
+- A game mode session left on that had paused search indexing needs administrator rights to put back, and the
+  Dashboard and Gaming Profile offered to revert it in a normal run. The revert could not start Windows Search again,
+  and deleted its record anyway, so indexing stayed stopped and Undo Changes could no longer put it back. Without
+  administrator rights it is now not offered, its record is kept, and the tab says to use Run as administrator
+  (#3351).
 
 ## [1.137.25] - 2026-12-10
 

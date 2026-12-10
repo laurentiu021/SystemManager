@@ -240,6 +240,32 @@ public class CpuAffinityViewModelTests
         Assert.Contains("Restored", vm.StatusMessage, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// After Apply and after Restore, the picker's record of the process holds the mask Windows now has, so its label
+    /// ("— 4 of 16 cores") says whether it is pinned (#3332). The record kept the mask read with the list until Refresh.
+    /// </summary>
+    [Fact]
+    public void ApplyAndRestore_PutTheNewCoresInThePicker()
+    {
+        const int pid = 4242;
+        var service = FourCoreServiceWith(pid, 0b0001);
+        service.TrySetAffinity(pid, Arg.Any<DateTime?>(), Arg.Any<long>(), out Arg.Any<string>()).Returns(true);
+        var vm = NewVm(service);
+        vm.SelectedProcess = vm.Processes.Single(p => p.ProcessId == pid);
+
+        vm.SelectAllCoresCommand.Execute(null);
+        vm.ApplyCommand.Execute(null);
+
+        Assert.Equal(0b1111, vm.SelectedProcess?.AffinityMask);
+        Assert.Equal(0b1111, Assert.Single(vm.Processes).AffinityMask);
+
+        vm.RestoreCommand.Execute(null);
+
+        Assert.Equal(0b0001, vm.SelectedProcess?.AffinityMask);
+        Assert.Equal(0b0001, Assert.Single(vm.Processes).AffinityMask);
+        Assert.Contains("Restored", vm.StatusMessage, StringComparison.Ordinal);
+    }
+
     // ── Progress feedback (regression) ──
     // The view binds a progress bar to IsBusy and the sidebar spinner reads the same flag, but this
     // VM never set it — so enumerating every process (reading each one's affinity) gave the user no

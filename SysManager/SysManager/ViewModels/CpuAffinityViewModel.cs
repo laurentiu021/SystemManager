@@ -221,6 +221,7 @@ public sealed partial class CpuAffinityViewModel : ViewModelBase
         if (_service.TrySetAffinity(proc.ProcessId, proc.StartTime, mask, out string error))
         {
             Log.Information("Set CPU affinity 0x{Mask:X} on {Name} ({Pid})", mask, proc.Name, proc.ProcessId);
+            ShowInThePicker(proc, mask);
             StatusMessage = $"Pinned {proc.Name} to {CountBits(mask)} core(s). Reverts when the process exits.";
         }
         else
@@ -242,6 +243,7 @@ public sealed partial class CpuAffinityViewModel : ViewModelBase
 
         if (_service.TrySetAffinity(proc.ProcessId, proc.StartTime, original, out string error))
         {
+            ShowInThePicker(proc, original);
             foreach (var c in Cores) c.IsSelected = CpuAffinityService.IsCoreInMask(original, c.Index);
             StatusMessage = $"Restored {proc.Name} to its original cores.";
         }
@@ -250,6 +252,24 @@ public sealed partial class CpuAffinityViewModel : ViewModelBase
             StatusMessage = error;
             await RefreshIfClosedAsync(proc);
         }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="proc"/> back in the picker with the cores Windows now runs it on, and selects it again.
+    /// </summary>
+    /// <remarks>
+    /// The picker names each process by <see cref="RunningProcess.PinnedDisplay"/>, from the mask read with the list.
+    /// The record is immutable, so after Apply the box still read as not pinned, and after Restore as pinned, until
+    /// Refresh (#3332).
+    /// </remarks>
+    private void ShowInThePicker(RunningProcess proc, long mask)
+    {
+        var updated = proc with { AffinityMask = mask };
+        var all = _allProcesses.IndexOf(proc);
+        if (all >= 0) _allProcesses[all] = updated;
+        var shown = Processes.IndexOf(proc);
+        if (shown >= 0) Processes[shown] = updated;
+        SelectedProcess = updated;
     }
 
     /// <summary>

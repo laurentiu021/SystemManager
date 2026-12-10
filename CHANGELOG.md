@@ -12,9 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.21] - 2026-12-10
 
-**Three fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,
-System Health no longer lists a disk twice when Windows stops answering part-way through the disks, and two buttons
-pressed with nothing picked say so.**
+**Four fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,
+System Health no longer lists a disk twice when Windows stops answering part-way through the disks, two buttons
+pressed with nothing picked say so, and CPU Core Affinity's process box shows the cores just set.**
 
 ### Fixed
 - Startup Manager left out a scheduled task whenever a row already listed had the same name. A program set to start
@@ -31,6 +31,10 @@ pressed with nothing picked say so.**
 - DNS & Hosts' Apply, pressed before a DNS server was picked, and Volume Control's Delete preset, pressed before a
   preset was picked, did nothing and said nothing. They now say what to pick first, as Apply preset already did
   (#3305).
+- CPU Core Affinity's process box kept the label it had when the list was read: after Apply it still showed the
+  process as not pinned, without its "4 of 16 cores" suffix, and after Restore it still showed it pinned, until
+  Refresh. It now shows the cores Windows runs the process on after each change (#3332). This had been so since the
+  label came in, in 1.74.0.
 
 ## [1.137.20] - 2026-12-10
 

@@ -677,4 +677,47 @@ public class AppAlertsViewModelTests
         Assert.False(vm.IsMonitoring);
         Assert.Equal("Monitoring stopped. 0 alerts recorded.", vm.MonitorStatus);
     }
+
+    /// <summary>
+    /// Stop pressed while monitoring starts is honoured (#3333). Start reads the list of installed programs first,
+    /// which takes seconds, and Stop then did nothing and said nothing, so monitoring began against what was asked.
+    /// </summary>
+    [Fact]
+    public async Task Stop_PressedWhileMonitoringStarts_IsHonoured()
+    {
+        using var baseline = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var vm = new AppAlertsViewModel(new AppAlertService(() =>
+        {
+            baseline.Set();
+            Assert.True(release.Wait(TimeSpan.FromSeconds(30)), "the test never released the baseline");
+            return new([], Complete: true);
+        }), NoHistory());
+
+        var start = vm.StartMonitoringCommand.ExecuteAsync(null);
+        Assert.True(baseline.Wait(TimeSpan.FromSeconds(30)), "the baseline never read the uninstall entries");
+        Assert.True(vm.StopMonitoringCommand.CanExecute(null), "Stop is not offered while monitoring starts");
+        vm.StopMonitoringCommand.Execute(null);
+        release.Set();
+        await start;
+
+        Assert.False(vm.IsMonitoring);
+        Assert.Equal("Monitoring stopped. 0 alerts recorded.", vm.MonitorStatus);
+        Assert.True(vm.StartMonitoringCommand.CanExecute(null));
+        Assert.False(vm.StopMonitoringCommand.CanExecute(null), "Stop is offered with nothing to stop");
+    }
+
+    /// <summary>Start is offered only while nothing watches, and Stop only while something does (#3333).</summary>
+    [Fact]
+    public async Task StartAndStop_AreOfferedOnlyWhenTheyWouldDoSomething()
+    {
+        using var vm = new AppAlertsViewModel(new AppAlertService(() => new([], Complete: true)), NoHistory());
+        Assert.True(vm.StartMonitoringCommand.CanExecute(null));
+        Assert.False(vm.StopMonitoringCommand.CanExecute(null));
+
+        await vm.StartMonitoringCommand.ExecuteAsync(null);
+
+        Assert.False(vm.StartMonitoringCommand.CanExecute(null));
+        Assert.True(vm.StopMonitoringCommand.CanExecute(null));
+    }
 }

@@ -828,9 +828,7 @@ public sealed class UndoChangesService : IUndoChangesService
         {
             // Only ever as administrator, so not a matter of rights: the file is read-only, or something guards it.
             Log.Warning(ex, "Undo Changes could not restore the hosts file");
-            return new UndoOutcome(UndoOutcomeKind.Failed,
-                "Windows would not let SysManager replace the hosts file, so nothing was changed. The file may be set to "
-                + "read-only, or protected by security software.");
+            return new UndoOutcome(UndoOutcomeKind.Failed, _hosts.DescribeRefusedChange());
         }
         catch (IOException ex)
         {

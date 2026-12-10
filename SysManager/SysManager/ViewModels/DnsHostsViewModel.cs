@@ -161,7 +161,7 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
         catch (UnauthorizedAccessException)
         {
             HostsRead = false;
-            HostsStatus = "Access denied — run as administrator to read hosts file.";
+            HostsStatus = HostsFileService.RefusedRead(IsElevated);
         }
         catch (IOException ex)
         {
@@ -647,7 +647,7 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
         }
         catch (UnauthorizedAccessException)
         {
-            HostsStatus = "Access denied — run as administrator to save hosts file.";
+            HostsStatus = _hostsService.DescribeRefusedChange();
         }
         catch (IOException ex)
         {
@@ -675,7 +675,7 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
         }
         catch (UnauthorizedAccessException)
         {
-            HostsStatus = "Access denied — run as administrator to restore hosts file.";
+            HostsStatus = _hostsService.DescribeRefusedChange();
             return;
         }
         catch (IOException ex)
@@ -720,7 +720,7 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
         }
         catch (UnauthorizedAccessException)
         {
-            HostsStatus = "Access denied — run as administrator to restore hosts file.";
+            HostsStatus = _hostsService.DescribeRefusedChange();
         }
         catch (IOException ex)
         {

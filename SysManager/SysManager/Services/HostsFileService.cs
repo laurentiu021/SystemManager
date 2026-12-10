@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using Serilog;
 using SysManager.Helpers;
 using SysManager.Models;
 
@@ -269,6 +270,45 @@ public sealed partial class HostsFileService
     public static string RestoreQuestion(string madeOn) =>
         $"Restore the hosts file from the copy beside it, made on {madeOn}?\n\nEverything written to it since — by "
         + "SysManager or by any other program — is replaced by that copy.";
+
+    /// <summary>
+    /// What to say when Windows refused to change the hosts file while SysManager ran as administrator: the file is
+    /// read-only, which ad-blocking tools often set, or something guards it.
+    /// </summary>
+    /// <remarks>
+    /// The one sentence for DNS &amp; Hosts' save and restore and for Undo Changes. Those ran only as administrator, and
+    /// the tab still said "run as administrator", so the user started SysManager elevated again for the same refusal,
+    /// and the two places answered it differently (#3315).
+    /// </remarks>
+    internal string DescribeRefusedChange()
+    {
+        bool readOnly;
+        try
+        {
+            readOnly = File.GetAttributes(HostsPath).HasFlag(FileAttributes.ReadOnly);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Debug("Hosts file attributes could not be read: {Error}", ex.Message);
+            readOnly = false;
+        }
+        return RefusedChange(readOnly, HostsPath);
+    }
+
+    /// <summary>The sentence <see cref="DescribeRefusedChange"/> says, for a file that is or is not read-only.</summary>
+    internal static string RefusedChange(bool readOnly, string path) => readOnly
+        ? "Windows would not let SysManager change the hosts file, so nothing was changed: it is set to read-only. "
+          + $"Clear Read-only in the Properties of {path}, or in the program that set it, and try again."
+        : "Windows would not let SysManager change the hosts file, so nothing was changed. It may be protected by "
+          + "security software.";
+
+    /// <summary>
+    /// What to say when Windows refused to let SysManager read the hosts file. Reading it needs no administrator
+    /// rights, so asking for them is only worth it when SysManager is not running as one (#3315).
+    /// </summary>
+    internal static string RefusedRead(bool elevated) => elevated
+        ? "Windows would not let SysManager read the hosts file. It may be protected by security software."
+        : "Windows would not let SysManager read the hosts file. Running SysManager as administrator may let it.";
 
     /// <summary>True if a copy of the hosts file is kept beside it as hosts.bak, whoever made it.</summary>
     public bool HasBackup => File.Exists(BackupPath);

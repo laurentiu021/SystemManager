@@ -24,6 +24,40 @@ public class HostsFileServiceTests
         return (new HostsFileService(hosts), hosts, dir);
     }
 
+    // ---- a refusal as administrator (#3315) ----
+    // The save and restore run only as administrator, so a refusal then is the file itself, read-only or guarded,
+    // and "run as administrator" sent the user round for the same refusal.
+
+    [Fact]
+    public void ARefusedChange_NamesReadOnly_WhenTheFileIsSet_AndSecuritySoftwareOtherwise()
+    {
+        var (svc, hosts, dir) = NewServiceWithTempHosts("127.0.0.1 localhost\n");
+        try
+        {
+            Assert.Equal("Windows would not let SysManager change the hosts file, so nothing was changed. It may be "
+                + "protected by security software.", svc.DescribeRefusedChange());
+
+            File.SetAttributes(hosts, FileAttributes.ReadOnly);
+            Assert.Equal("Windows would not let SysManager change the hosts file, so nothing was changed: it is set to "
+                + $"read-only. Clear Read-only in the Properties of {hosts}, or in the program that set it, and try "
+                + "again.", svc.DescribeRefusedChange());
+        }
+        finally
+        {
+            File.SetAttributes(hosts, FileAttributes.Normal);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ARefusedRead_AsksForAdministratorOnlyWhenNotRunningAsOne()
+    {
+        Assert.Equal("Windows would not let SysManager read the hosts file. Running SysManager as administrator may "
+            + "let it.", HostsFileService.RefusedRead(elevated: false));
+        Assert.Equal("Windows would not let SysManager read the hosts file. It may be protected by security software.",
+            HostsFileService.RefusedRead(elevated: true));
+    }
+
     [Fact]
     public void SaveHosts_PreservesPristineOriginal_AcrossMultipleSaves()
     {

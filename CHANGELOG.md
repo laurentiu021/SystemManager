@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.23] - 2026-12-10
 
-**Three fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is
-something to stop, and Process Manager's empty list says why it is empty.**
+**Four fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is
+something to stop, Process Manager's empty list says why it is empty, and Task Scheduler no longer types Windows'
+failing-drive warning task as telemetry.**
 
 ### Fixed
 - Ping's "Ping every" box took any number, and one of 4,294,968 seconds or more, such as 9999999 typed into the
@@ -27,6 +28,11 @@ something to stop, and Process Manager's empty list says why it is empty.**
   was first read, after a read that failed, and when Show only apps alone hid every process. It now says the
   processes are being read, or could not be read, and the "nothing matches" message, which also names Show only
   apps, appears only when processes are listed and the search or that switch hides them all (#3284).
+- Task Scheduler typed every task in two Windows folders as Telemetry, among them the DiskDiagnostic Resolver, which
+  is how Windows warns that a drive reports a fault and to back up your files, and compatibility tasks such as
+  PcaPatchDbTask. Switching off telemetry tasks switched off that warning, "Hide system tasks" left them in view, and
+  disabling one asked no more than for any task. In those folders only the telemetry tasks are now Telemetry, and the
+  others are System, with the system-task warning (#3349).
 
 ## [1.137.22] - 2026-12-10
 

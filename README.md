@@ -845,8 +845,9 @@ Across the tab:
   `\Microsoft\Windows\` for System, and everything else is Third-party, whatever author the task
   names, since that is text whoever registered it wrote
 - **Color-coded by type** — Third-party, well-known **Telemetry** (Compatibility
-  Appraiser, CEIP, Feedback, Error Reporting, and the Autochk Proxy task), and **System** — so
-  it's obvious what's safe to touch
+  Appraiser, CEIP, Feedback, Error Reporting, the disk diagnostic data collector, and the Autochk
+  Proxy task), and **System** — so it's obvious what's safe to touch. A folder that also holds tasks
+  Windows needs, such as the one that warns of a failing drive, is typed task by task
 - **Enable / disable** any task; disabling is **fully reversible and never deletes
   the task** — System tasks show an extra warning before you disable them
 - Filter by name or path, and optionally hide system tasks to focus on the rest

@@ -77,9 +77,7 @@ public class TaskSchedulerServiceTests
 
 
     [Theory]
-    [InlineData(@"\Microsoft\Windows\Application Experience\", "Microsoft Corporation")]
     [InlineData(@"\Microsoft\Windows\Customer Experience Improvement Program\", "Microsoft")]
-    [InlineData(@"\Microsoft\Windows\DiskDiagnostic\", "Microsoft")]
     [InlineData(@"\Microsoft\Windows\Feedback\Siuf\", "Microsoft")]
     [InlineData(@"\Microsoft\Windows\Windows Error Reporting\", "Microsoft")]
     public void ClassifyTask_KnownTelemetryFolders_AreTelemetry(string path, string author)

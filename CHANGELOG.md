@@ -12,13 +12,17 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.23] - 2026-12-10
 
-**Ping keeps pinging whatever is typed into "Ping every".**
+**Two fixes: Ping keeps pinging whatever is typed into "Ping every", and seven Cancel buttons show only while there
+is something to stop.**
 
 ### Fixed
 - Ping's "Ping every" box took any number, and one of 4,294,968 seconds or more, such as 9999999 typed into the
   narrow box, stopped the pings without a word while the tab still showed them running, with Stop offered and the
   chart frozen. The box now keeps to 1 second to 1 hour and shows the value used, and the pinger never waits longer
   than an hour (#3282).
+- Seven Cancel buttons were on screen and could be pressed while nothing ran, and did nothing: System Logs' beside
+  Refresh, Traceroute's, System Health's disk check, Windows Update's, App Updates', Deep Cleanup's and Drivers'. Each
+  now shows only while its work runs, as on the other tabs (#3283).
 
 ## [1.137.22] - 2026-12-10
 

@@ -5055,13 +5055,14 @@ public partial class ArchitectureTests
             offenders.Add($"{stale} is listed as declining Escape but has no Cancel button any more; "
                           + "take it off the list");
 
-        // Vacuity floors: seventeen Cancel buttons carry a visibility flag today and eleven are on screen all the
-        // time. A parse that stopped finding either kind would report success having checked nothing.
-        Assert.True(pairs >= 12,
+        // Vacuity floors: twenty-four Cancel buttons carry a visibility flag today and five are on screen all the
+        // time, inside a panel shown while their work runs or with a command that names a CanExecute (#3283). A
+        // parse that stopped finding either kind would report success having checked nothing.
+        Assert.True(pairs >= 20,
             $"only {pairs} Cancel-with-visibility bindings were found across Views/ — the parse is "
             + "broken, not the views.");
-        Assert.True(alwaysShown >= 9,
-            $"only {alwaysShown} Cancel buttons without a visibility binding were found across Views/, out of 11 "
+        Assert.True(alwaysShown >= 4,
+            $"only {alwaysShown} Cancel buttons without a visibility binding were found across Views/, out of 5 "
             + "measured — the parse is broken, not the views.");
 
         Assert.True(offenders.Count == 0,

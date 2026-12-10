@@ -90,7 +90,9 @@
                                      Margin="0,0,8,0" IsEnabled="{Binding IsTracing, Converter={StaticResource BoolInvert}}"/>
                             <Button Content="Trace now" Command="{Binding TraceCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0"
                                     IsEnabled="{Binding IsTracing, Converter={StaticResource BoolInvert}}"/>
-                            <Button Content="Cancel" Command="{Binding CancelTraceCommand}" Style="{StaticResource GhostButton}"/>
+                            <Button Content="Cancel" Command="{Binding CancelTraceCommand}" Style="{StaticResource GhostButton}"
+                                    AutomationProperties.Name="Cancel trace"
+                                    Visibility="{Binding IsTracing, Converter={StaticResource FlexVis}}"/>
                         </WrapPanel>
                         <TextBlock Text="{Binding TraceStatus}" Style="{StaticResource Subtle}" Margin="0,6,0,0"/>
                     </StackPanel>

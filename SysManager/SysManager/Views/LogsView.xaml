@@ -70,8 +70,8 @@
                                 <DropShadowEffect Color="#FF3B30" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/>
                             </Ellipse.Effect>
                         </Ellipse>
-                        <TextBlock Text="{Binding CriticalCount}" Style="{StaticResource MetricSmall}" FontWeight="Bold"
-                                   AutomationProperties.Name="{Binding CriticalCount, StringFormat='Critical events: {0}'}"
+                        <TextBlock Text="{Binding CriticalCountText}" Style="{StaticResource MetricSmall}" FontWeight="Bold"
+                                   AutomationProperties.Name="{Binding CriticalCountText, StringFormat='Critical events: {0}'}"
                                    Foreground="{DynamicResource Danger}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                         <!-- Bold + ▲ glyph distinguish Critical from Error without relying on hue
                              (both are reds — a colorblind-safe, non-color cue). -->
@@ -93,8 +93,8 @@
                                 <DropShadowEffect Color="#F87171" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/>
                             </Ellipse.Effect>
                         </Ellipse>
-                        <TextBlock Text="{Binding ErrorCount}" Style="{StaticResource MetricSmall}" FontWeight="Bold"
-                                   AutomationProperties.Name="{Binding ErrorCount, StringFormat='Errors: {0}'}"
+                        <TextBlock Text="{Binding ErrorCountText}" Style="{StaticResource MetricSmall}" FontWeight="Bold"
+                                   AutomationProperties.Name="{Binding ErrorCountText, StringFormat='Errors: {0}'}"
                                    Foreground="{DynamicResource Danger}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                         <!-- Plain "Errors" — the coloured SevDot already marks the row; the leading
                              glyph is reserved for Critical (▲) as its colourblind-safe "most severe red"
@@ -119,8 +119,8 @@
                                 <DropShadowEffect Color="#FBBF24" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/>
                             </Ellipse.Effect>
                         </Ellipse>
-                        <TextBlock Text="{Binding WarningCount}" Style="{StaticResource MetricSmall}" FontWeight="Bold"
-                                   AutomationProperties.Name="{Binding WarningCount, StringFormat='Warnings: {0}'}"
+                        <TextBlock Text="{Binding WarningCountText}" Style="{StaticResource MetricSmall}" FontWeight="Bold"
+                                   AutomationProperties.Name="{Binding WarningCountText, StringFormat='Warnings: {0}'}"
                                    Foreground="{DynamicResource Warning}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                         <TextBlock Text="Warnings" Style="{StaticResource Subtle}" Foreground="{DynamicResource TextMuted}"
                                    VerticalAlignment="Center" Margin="10,0,0,0"/>
@@ -138,8 +138,8 @@
                                 <DropShadowEffect Color="#38BDF8" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/>
                             </Ellipse.Effect>
                         </Ellipse>
-                        <TextBlock Text="{Binding InfoCount}" Style="{StaticResource MetricSmall}" FontWeight="Bold"
-                                   AutomationProperties.Name="{Binding InfoCount, StringFormat='Info events: {0}'}"
+                        <TextBlock Text="{Binding InfoCountText}" Style="{StaticResource MetricSmall}" FontWeight="Bold"
+                                   AutomationProperties.Name="{Binding InfoCountText, StringFormat='Info events: {0}'}"
                                    Foreground="{DynamicResource Info}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                         <TextBlock Text="Info" Style="{StaticResource Subtle}" Foreground="{DynamicResource TextMuted}"
                                    VerticalAlignment="Center" Margin="10,0,0,0"/>
@@ -381,6 +381,12 @@
                         <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" MinWidth="120"/>
                     </DataGrid.Columns>
                 </DataGrid>
+
+                    <!-- Nothing listed: before the first read, or a read that found no event (#3338). -->
+                    <v:EmptyState Glyph="&#xE946;"
+                                  Title="{Binding NothingListedTitle}"
+                                  Message="{Binding NothingListedMessage}"
+                                  Visibility="{Binding ShowsNothingListed, Converter={StaticResource FlexVis}}"/>
 
                     <!-- No-results overlay: entries were loaded but the filters hid all of them. -->
                     <v:EmptyState Glyph="&#xE721;"

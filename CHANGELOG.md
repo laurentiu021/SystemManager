@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.24] - 2026-12-10
 
-**Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer reads.**
+**Two fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer
+reads, and System Logs no longer shows four 0 counts before it has read anything.**
 
 ### Fixed
 - On Windows 11 24H2 and later, with the old Windows Copilot policy still set and no privacy protection on, Profile
@@ -20,6 +21,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   The profile was then written in the newer format, so an older SysManager refused all of it, and imported on another
   PC it turned off every protection that PC had on. The section is now offered only when a protection Windows still
   reads is on, as the Privacy & Telemetry status line counts them, and then carries every switch (#3350).
+- System Logs reads nothing until Refresh, and opened on "0 Critical", "0 Errors", "0 Warnings" and "0 Info" over an
+  empty list, which reads as no problems found when nothing had been checked. A read that found no event left the
+  same bare list. Until the first read the counts show no number and the list says nothing was read yet and to press
+  Refresh, and after a read that found none it names the log and the range it read (#3338).
 
 ## [1.137.23] - 2026-12-10
 

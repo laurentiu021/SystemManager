@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.23] - 2026-12-10
+
+**Ping keeps pinging whatever is typed into "Ping every".**
+
+### Fixed
+- Ping's "Ping every" box took any number, and one of 4,294,968 seconds or more, such as 9999999 typed into the
+  narrow box, stopped the pings without a word while the tab still showed them running, with Stop offered and the
+  chart frozen. The box now keeps to 1 second to 1 hour and shows the value used, and the pinger never waits longer
+  than an hour (#3282).
+
 ## [1.137.22] - 2026-12-10
 
 **Three fixes: DNS & Hosts says why Windows refused a change to the hosts file, rather than to run as

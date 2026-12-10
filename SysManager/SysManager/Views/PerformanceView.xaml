@@ -39,10 +39,12 @@
                 <Button Content="Refresh" Command="{Binding RefreshCommand}"
                         AutomationProperties.Name="Refresh performance settings"
                         Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
+                <!-- Always offered: Restore All reads the record from disk and says when there is none, or when it
+                     cannot be read or used. Enabled by the record read at start, it stayed grey all session after a
+                     record locked for a moment (#3340). -->
                 <Button Content="Restore All" Command="{Binding RestoreAllCommand}"
                         AutomationProperties.Name="Restore all settings to original state"
-                        Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"
-                        IsEnabled="{Binding HasSnapshot}"/>
+                        Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
             </WrapPanel>
         </Border>
 

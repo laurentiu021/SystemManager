@@ -446,7 +446,8 @@ public sealed partial class AudioMixerViewModel : ViewModelBase
     [RelayCommand]
     private void DeletePreset()
     {
-        if (SelectedPreset is null) return;
+        // Said, as Apply preset beside it says it, rather than a click that does nothing (#3305).
+        if (SelectedPreset is null) { StatusMessage = "Pick a preset to delete."; return; }
         var name = SelectedPreset.Name;
 
         // Delete() rewrites the presets file on disk straight away, so there is no undo.

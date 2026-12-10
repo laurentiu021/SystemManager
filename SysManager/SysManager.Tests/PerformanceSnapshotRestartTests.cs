@@ -1551,5 +1551,51 @@ public sealed class PerformanceSnapshotRestartTests
         }
     }
 
+    // ---- Restore All after a record the start could not read (#3340) ----
+    // The button was enabled by HasSnapshot, set once at start from a read that dropped its reason, so a record locked
+    // for a moment then kept Restore All grey all session, and the messages Restore All has for that never showed.
+
+    [Fact]
+    public void RestoreAll_IsOffered_WhateverTheStartReadOfTheRecord()
+    {
+        var view = System.Xml.Linq.XDocument.Load(Path.Combine(TestPaths.AppProject(), "Views", "PerformanceView.xaml"));
+        var button = Assert.Single(view.Descendants(), e => e.Name.LocalName == "Button"
+            && (string?)e.Attribute("Command") == "{Binding RestoreAllCommand}");
+
+        Assert.Null(button.Attribute("IsEnabled"));
+    }
+
+    [Fact]
+    public async Task RestoreAll_AfterTheStartCouldNotReadTheRecord_ReadsItAgain_AndAsks()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            using var service = NewService(dir);
+            Assert.True(service.SaveSnapshot(ValidSnapshot(Recorded)));
+            PerformanceViewModel vm;
+            using (File.Open(Path.Combine(dir, "performance-snapshot.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                vm = new PerformanceViewModel(service, NoGamingSession());
+                await vm.InitializationComplete;
+            }
+            using (vm)
+            {
+                Assert.False(vm.HasSnapshot, "precondition: the start could not read the record");
+
+                // Declined, so the run cannot restore anything on the machine running it.
+                using var dialog = new DialogAnswer(confirm: false);
+                await vm.RestoreAllCommand.ExecuteAsync(null);
+
+                Assert.Equal(1, dialog.Calls);
+                Assert.True(vm.HasSnapshot);
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private static readonly DateTimeOffset Recorded = new(2026, 10, 5, 19, 40, 0, TimeSpan.Zero);
 }

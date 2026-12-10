@@ -514,11 +514,11 @@ public sealed class StartupService : IDisposable
                     var description = taskKey.GetValue("Description")?.ToString() ?? "";
                     var author = taskKey.GetValue("Author")?.ToString() ?? "";
 
+                    // Every task is listed, also one whose name a Run value, a Startup-folder item or another
+                    // folder's task already has: the cache holds each task once, under its own key. A name match here
+                    // hid a program's sign-in task behind its Run row, which Disable then left running (#3300).
                     var taskName = System.IO.Path.GetFileName(uri.TrimEnd('\\'));
                     if (string.IsNullOrWhiteSpace(taskName)) continue;
-
-                    if (results.Any(e => string.Equals(e.Name, taskName, StringComparison.OrdinalIgnoreCase)))
-                        continue;
 
                     // Read from the task's own definition: every task used to be listed as enabled, so a disabled
                     // one looked enabled and a Disable made here appeared to be undone by the next refresh

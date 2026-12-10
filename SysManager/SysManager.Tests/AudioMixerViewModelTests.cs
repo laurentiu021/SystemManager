@@ -1219,6 +1219,25 @@ public class AudioMixerViewModelTests
         Assert.Single(Loaded(presets));                       // and still on disk
     }
 
+    /// <summary>
+    /// Delete preset with none picked says what is missing, as Apply preset beside it does, and asks nothing (#3305).
+    /// </summary>
+    [Fact]
+    public async Task DeletePreset_WithNonePicked_SaysSo_AndAsksNothing()
+    {
+        var dir = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(), "SysManagerTests", System.Guid.NewGuid().ToString("N"));
+        var vm = new AudioMixerViewModel(ServiceWith(Session("s1", pid: 10, name: "Chrome", volume: 0.8f)),
+            new VolumePresetService(dir));
+        await vm.InitializationComplete;
+
+        using var answer = new DialogAnswer(true);
+        vm.DeletePresetCommand.Execute(null);
+
+        Assert.Equal("Pick a preset to delete.", vm.StatusMessage);
+        Assert.Equal(0, answer.Calls);
+    }
+
     [Fact]
     public async Task DeletePreset_WhenConfirmed_RemovesIt()
     {

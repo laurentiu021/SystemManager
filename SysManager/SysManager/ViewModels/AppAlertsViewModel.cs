@@ -47,7 +47,21 @@ public sealed partial class AppAlertsViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ScanForNewAppsCommand))]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle))]
+    [NotifyPropertyChangedFor(nameof(EmptyMessage))]
     private bool _isMonitoring;
+
+    /// <summary>The empty list's title, which says whether anything is watching.</summary>
+    /// <remarks>
+    /// Monitoring is off on every start until Start Monitoring is pressed, and the empty list promised that installs
+    /// would appear as they happened all the same, so a program that installed itself then went unseen (#3379).
+    /// </remarks>
+    public string EmptyTitle => IsMonitoring ? "No installations detected yet" : "Monitoring is off";
+
+    /// <summary>The empty list's message, under <see cref="EmptyTitle"/>.</summary>
+    public string EmptyMessage => IsMonitoring
+        ? "New application installs will appear here as they happen."
+        : "Press Start Monitoring to be told when a program installs itself.";
     [ObservableProperty] private string _monitorStatus = "Click Start to begin monitoring for new installations.";
     [ObservableProperty] private int _alertCount;
     [ObservableProperty] private int _unacknowledgedCount;

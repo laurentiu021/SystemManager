@@ -190,6 +190,30 @@ public sealed class StartupScheduledTaskListTests : IDisposable
         Assert.True(unreadable.IsEnabled);           // the old assumption, kept
     }
 
+    /// <summary>
+    /// A task is listed even when a row already in the list has its name (#3300). A program registered both in a Run
+    /// key and as a sign-in task showed only the Run row, so disabling it left the task starting it, and two vendors'
+    /// tasks with one name showed as one. Task Scheduler's cache holds each task once, under its own key.
+    /// </summary>
+    [Fact]
+    public void ATaskSharingANameWithAnotherRow_IsStillListed()
+    {
+        CacheTask(@"\Vendor\Foo");
+        CacheTask(@"\VendorA\Update");
+        CacheTask(@"\VendorB\Update");
+        List<StartupEntry> results =
+        [
+            new StartupEntry { Name = "Foo", Command = @"C:\Foo\foo.exe", Source = StartupSource.RegistryCurrentUser },
+        ];
+
+        Assert.True(StartupService.ReadScheduledTasks(_root, results, _tasksRoot));
+
+        Assert.Equal([@"\Vendor\Foo"], results.Where(e => e.Name == "Foo" && e.Source == StartupSource.TaskScheduler)
+            .Select(e => e.TaskPath));
+        Assert.Equal([@"\VendorA\Update", @"\VendorB\Update"], results.Where(e => e.Name == "Update")
+            .Select(e => e.TaskPath).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void NoCacheAtAll_IsNotARefusal()
     {

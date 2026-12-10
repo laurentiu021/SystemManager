@@ -151,8 +151,8 @@
 
             <!-- Empty state -->
             <v:EmptyState Glyph="&#xEC05;"
-                          Title="No installations detected yet"
-                          Message="New application installs will appear here as they happen."
+                          Title="{Binding EmptyTitle}"
+                          Message="{Binding EmptyMessage}"
                           Visibility="{Binding Alerts.Count, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"/>
             </Grid>
         </Border>

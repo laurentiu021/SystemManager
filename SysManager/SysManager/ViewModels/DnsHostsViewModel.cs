@@ -177,7 +177,9 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
     private async Task ApplyDnsAsync()
     {
         var preset = SelectedPreset;
-        if (preset is null) return;
+        // Said, as Volume Control's Apply preset says it: the status line stays hidden while empty, so a bare return
+        // left the click with nothing to show (#3305).
+        if (preset is null) { StatusMessage = "Pick a DNS server to apply."; return; }
 
         if (!IsElevated)
         {

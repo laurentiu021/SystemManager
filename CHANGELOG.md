@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.21] - 2026-12-10
 
-**Two fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,
-and System Health no longer lists a disk twice when Windows stops answering part-way through the disks.**
+**Three fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,
+System Health no longer lists a disk twice when Windows stops answering part-way through the disks, and two buttons
+pressed with nothing picked say so.**
 
 ### Fixed
 - Startup Manager left out a scheduled task whenever a row already listed had the same name. A program set to start
@@ -27,6 +28,9 @@ and System Health no longer lists a disk twice when Windows stops answering part
   answering part-way through the disks, as a failing external disk can make it, the second way of reading them added
   every disk again to the ones already read. It now reads into a list of its own, and the list with more disks is
   shown (#3301). This had been so since the first version.
+- DNS & Hosts' Apply, pressed before a DNS server was picked, and Volume Control's Delete preset, pressed before a
+  preset was picked, did nothing and said nothing. They now say what to pick first, as Apply preset already did
+  (#3305).
 
 ## [1.137.20] - 2026-12-10
 

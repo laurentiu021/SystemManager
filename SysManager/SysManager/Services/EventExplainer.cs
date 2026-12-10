@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.Collections.Frozen;
+using System.Text.RegularExpressions;
 using SysManager.Models;
 
 namespace SysManager.Services;
@@ -17,7 +18,7 @@ namespace SysManager.Services;
 /// informational trace line from .NET Runtime among them, and the System Report repeated it (#2776). Each row here is
 /// keyed by the provider name Windows records, which is what <see cref="EventLogService"/> reads.
 /// </remarks>
-public static class EventExplainer
+public static partial class EventExplainer
 {
     private readonly record struct Key(string Provider, int EventId);
 
@@ -33,10 +34,12 @@ public static class EventExplainer
         [new("Microsoft-Windows-WER-SystemErrorReporting", 1001)] = (
             "Windows blue-screened (BSOD) and recovered. A memory dump was written.",
             "Open the .dmp file in WinDbg or use BlueScreenView to identify the driver. Update the implicated driver first."),
-        // "Fault bucket …": the report Windows Error Reporting files after an application crash.
-        [new("Windows Error Reporting", 1001)] = (
-            "A crash report was filed with Windows Error Reporting.",
-            "See the Application Error just before it for the program and module that crashed."),
+        // "Fault bucket …": a problem report Windows Error Reporting filed, of any kind. The kind is in the message,
+        // which Enrich reads (ProblemReport); this row is for a caller with no message, such as the System Report. It
+        // called every report a program crash, most of them Store and Windows Update failures (#3342).
+        [new(ProblemReportProvider, ProblemReportEventId)] = (
+            "Windows filed a problem report with Windows Error Reporting.",
+            "One report on its own is usually nothing to act on. The event's Event Name line says what it was about."),
         // "The previous system shutdown at … was unexpected."
         [new("EventLog", 6008)] = (
             "The previous system shutdown was unexpected.",
@@ -167,8 +170,58 @@ public static class EventExplainer
                     "Windows Memory Diagnostic tested your RAM and found hardware errors.",
                     "Your RAM is likely faulty. Test each stick individually to find the culprit."))));
 
+    private const string ProblemReportProvider = "Windows Error Reporting";
+    private const int ProblemReportEventId = 1001;
+
+    /// <summary>
+    /// The kind of a problem report, from the value of its Event Name line, which Windows does not translate. Matched
+    /// on a line of its own after a label, whatever language the label is in.
+    /// </summary>
+    [GeneratedRegex(@"^[^:\r\n]{1,40}:\s*(?<kind>APPCRASH|BEX64|BEX|CLR20r3|MoAppCrash|AppHang\w*|MoAppHang\w*|"
+                    + @"BlueScreen|LiveKernelEvent|StoreAgent\w*|WindowsUpdateFailure\w*)\s*$",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex ReportKind();
+
+    /// <summary>
+    /// What a Windows Error Reporting 1001 event says by the kind of report it filed, or null for a kind with no
+    /// sentence of its own, which keeps the neutral one (#3342).
+    /// </summary>
+    private static (string Explanation, string Recommendation)? ProblemReport(FriendlyEventEntry entry)
+    {
+        var text = string.IsNullOrEmpty(entry.FullMessage) ? entry.Message : entry.FullMessage;
+        var kind = ReportKind().Match(text ?? "");
+        if (!kind.Success) return null;
+        var name = kind.Groups["kind"].Value;
+
+        if (name.Contains("Hang", StringComparison.Ordinal))
+            return ("A program stopped responding, and Windows filed a problem report about it.",
+                "See the Application Hang event just before it for the program. If the same program keeps doing it, "
+                + "update or reinstall it.");
+        if (name is "BlueScreen" or "LiveKernelEvent")
+            return ("Windows recovered from a blue screen or a driver problem, and filed a problem report about it.",
+                "Look for a blue screen (BugCheck) event around the same time, and update the driver it names, often "
+                + "the graphics or chipset driver.");
+        if (name.StartsWith("StoreAgent", StringComparison.Ordinal)
+            || name.StartsWith("WindowsUpdateFailure", StringComparison.Ordinal))
+            return ("A Microsoft Store or Windows Update check, download or install failed, and Windows filed a "
+                    + "problem report about it.",
+                "Usually harmless: Windows tries again by itself. If updates keep failing, run Windows Update from "
+                + "Settings.");
+        return ("A program crashed, and Windows filed a problem report about it.",
+            "See the Application Error just before it for the program and module that crashed.");
+    }
+
     public static void Enrich(FriendlyEventEntry entry)
     {
+        if (entry.EventId == ProblemReportEventId
+            && string.Equals(entry.ProviderName, ProblemReportProvider, StringComparison.Ordinal)
+            && ProblemReport(entry) is { } report)
+        {
+            entry.Explanation = report.Explanation;
+            entry.Recommendation = report.Recommendation;
+            return;
+        }
+
         if (TryLookup(entry, out var info))
         {
             entry.Explanation = info.Explanation;

@@ -235,11 +235,12 @@ public class EventExplainerExtendedTests
     [Fact]
     public void AnApplicationsCrashReport_IsExplainedAsOne()
     {
-        var e = Make("Windows Error Reporting", 1001, EventSeverity.Info);
+        var e = Report("APPCRASH");
 
         EventExplainer.Enrich(e);
 
-        Assert.Equal("A crash report was filed with Windows Error Reporting.", e.Explanation);
+        Assert.Equal("A program crashed, and Windows filed a problem report about it.", e.Explanation);
+        Assert.Contains("Application Error", e.Recommendation, StringComparison.Ordinal);
     }
 
     /// <summary>

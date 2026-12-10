@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.24] - 2026-12-10
 
-**Two fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer
-reads, and System Logs no longer shows four 0 counts before it has read anything.**
+**Three fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer
+reads, System Logs no longer shows four 0 counts before it has read anything, and it no longer calls every Windows
+problem report a program crash.**
 
 ### Fixed
 - On Windows 11 24H2 and later, with the old Windows Copilot policy still set and no privacy protection on, Profile
@@ -25,6 +26,11 @@ reads, and System Logs no longer shows four 0 counts before it has read anything
   empty list, which reads as no problems found when nothing had been checked. A read that found no event left the
   same bare list. Until the first read the counts show no number and the list says nothing was read yet and to press
   Refresh, and after a read that found none it names the log and the range it read (#3338).
+- System Logs explained every Windows Error Reporting 1001 event as a program crash, and sent you to an Application
+  Error event that was not there. Windows files one for every problem report, most of them failed Store or Windows
+  Update checks, and a blue screen report got the same advice. The explanation now follows the kind of report the
+  event names: a program that crashed or stopped responding, a blue screen or driver problem, or a failed update,
+  and otherwise says Windows filed a problem report, as the System Report now also does (#3342).
 
 ## [1.137.23] - 2026-12-10
 

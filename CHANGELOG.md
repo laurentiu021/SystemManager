@@ -12,8 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.23] - 2026-12-10
 
-**Two fixes: Ping keeps pinging whatever is typed into "Ping every", and seven Cancel buttons show only while there
-is something to stop.**
+**Three fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is
+something to stop, and Process Manager's empty list says why it is empty.**
 
 ### Fixed
 - Ping's "Ping every" box took any number, and one of 4,294,968 seconds or more, such as 9999999 typed into the
@@ -23,6 +23,10 @@ is something to stop.**
 - Seven Cancel buttons were on screen and could be pressed while nothing ran, and did nothing: System Logs' beside
   Refresh, Traceroute's, System Health's disk check, Windows Update's, App Updates', Deep Cleanup's and Drivers'. Each
   now shows only while its work runs, as on the other tabs (#3283).
+- Process Manager's empty list said "Nothing matches the current search" also with nothing typed: while the list
+  was first read, after a read that failed, and when Show only apps alone hid every process. It now says the
+  processes are being read, or could not be read, and the "nothing matches" message, which also names Show only
+  apps, appears only when processes are listed and the search or that switch hides them all (#3284).
 
 ## [1.137.22] - 2026-12-10
 

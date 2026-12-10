@@ -45,14 +45,34 @@ public sealed partial class ProcessManagerViewModel : ElevatedViewModelBase
     /// </summary>
     internal ActivationGate Shown { get; } = new(open: true);
 
-    /// <summary>The empty list's title (#3284).</summary>
-    public string EmptyTitle => "No processes to show";
+    /// <summary>
+    /// True when the search or Show only apps hides every listed process, so the list says nothing matches. It was
+    /// said whenever the shown list was empty: also during the first read and after a read that failed (#3284).
+    /// </summary>
+    [ObservableProperty] private bool _hasNoResults;
 
-    /// <summary>The empty list's message (#3284).</summary>
-    public string EmptyMessage => "Nothing matches the current search. Clear it to see every running process.";
+    /// <summary>True once a read of the running processes has finished.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _listRead;
 
-    /// <summary>True when the search or Show only apps hides every listed process (#3284).</summary>
-    public bool HasNoResults => FilteredProcesses.Count == 0;
+    /// <summary>True when the last read the tab announced failed and nothing has been read since.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _listFailed;
+
+    /// <summary>The title of the list with no process in it, which says why (#3284).</summary>
+    public string EmptyTitle => ListFailed
+        ? "The running processes could not be read"
+        : ListRead ? "No processes to show" : "Reading the running processes…";
+
+    /// <summary>The message of the list with no process in it (#3284).</summary>
+    public string EmptyMessage => ListFailed
+        ? "Windows did not give SysManager the list of running processes. It tries again every second, "
+          + "or press Refresh."
+        : ListRead
+            ? "Windows listed no running processes. Press Refresh to read them again."
+            : "SysManager is listing what runs on this PC. It takes a moment.";
 
     partial void OnFilterTextChanged(string value) => ApplyFilter();
     partial void OnShowOnlyAppsChanged(bool value) => ApplyFilter();
@@ -182,6 +202,8 @@ public sealed partial class ProcessManagerViewModel : ElevatedViewModelBase
             // selection and scroll position every second; ReconcileInto keeps the surviving
             // ProcessEntry instances (so selection survives) and only adds/removes/updates.
             ReconcileInto(Processes, enriched);
+            ListRead = true;
+            ListFailed = false;
 
             ApplyFilter();
             if (announce) StatusMessage = $"Loaded {ProcessCount} processes.";
@@ -193,15 +215,18 @@ public sealed partial class ProcessManagerViewModel : ElevatedViewModelBase
         catch (InvalidOperationException ex) when (announce)
         {
             StatusMessage = $"Failed: {ex.Message}";
+            ListFailed = true;
         }
         catch (System.ComponentModel.Win32Exception ex) when (announce)
         {
             StatusMessage = $"Failed: {ex.Message}";
+            ListFailed = true;
         }
         // A program file the list could not read, which reached the error dialog through Refresh and F5 (#2718).
         catch (IOException ex) when (announce)
         {
             StatusMessage = $"Failed: {ex.Message}";
+            ListFailed = true;
         }
         finally
         {
@@ -501,6 +526,7 @@ public sealed partial class ProcessManagerViewModel : ElevatedViewModelBase
         SyncOrdered(FilteredProcesses, desired);
 
         ProcessCount = FilteredProcesses.Count;
+        HasNoResults = Processes.Count > 0 && FilteredProcesses.Count == 0;
         TotalMemory = FilteredProcesses.Sum(p => p.MemoryBytes);
         Summary = $"{ProcessCount} processes · {FormatSize(TotalMemory)} total memory";
     }

@@ -381,9 +381,14 @@
 
             <!-- Empty state -->
             <v:EmptyState Glyph="&#xE946;"
-                          Title="No processes to show"
-                          Message="Nothing matches the current search. Clear it to see every running process."
-                          Visibility="{Binding FilteredProcesses.Count, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"/>
+                          Title="{Binding EmptyTitle}"
+                          Message="{Binding EmptyMessage}"
+                          Visibility="{Binding Processes.Count, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"/>
+            <!-- Listed, but the search and Show only apps hid every process. -->
+            <v:EmptyState Glyph="&#xE721;"
+                          Title="No processes match your filter"
+                          Message="Nothing matches the current search and filter. Clear the search, or turn off Show only apps, to see every running process."
+                          Visibility="{Binding HasNoResults, Converter={StaticResource FlexVis}}"/>
             </Grid>
         </Border>
 

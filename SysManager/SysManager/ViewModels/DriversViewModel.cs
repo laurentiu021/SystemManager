@@ -4,6 +4,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Serilog;
@@ -101,7 +102,8 @@ public sealed partial class DriversViewModel : ViewModelBase
                 exitCode = await _runner.RunScriptViaPwshAsync(@"
                     Get-CimInstance Win32_PnPSignedDriver |
                       Where-Object { $_.DeviceName -and $_.DriverVersion } |
-                      Select-Object DeviceName, DriverVersion, Manufacturer, DriverDate, IsSigned |
+                      Select-Object DeviceName, DriverVersion, Manufacturer, DriverProviderName, InfName,
+                        DriverDate, IsSigned |
                       ConvertTo-Json -Compress
                 ", cancellationToken: _cts.Token);
             }
@@ -197,6 +199,8 @@ public sealed partial class DriversViewModel : ViewModelBase
             {
                 DeviceName = el.TryGetProperty("DeviceName", out var dn) ? dn.GetString() ?? "" : "",
                 Manufacturer = el.TryGetProperty("Manufacturer", out var mf) ? mf.GetString() ?? "" : "",
+                DriverProvider = el.TryGetProperty("DriverProviderName", out var dp) ? dp.GetString() ?? "" : "",
+                InfName = el.TryGetProperty("InfName", out var inf) ? inf.GetString() ?? "" : "",
                 DriverVersion = el.TryGetProperty("DriverVersion", out var dv) ? dv.GetString() ?? "" : "",
                 DriverDate = ParseCimDate(el.TryGetProperty("DriverDate", out var dd) ? dd : default),
                 IsSigned = ParseCimBool(el.TryGetProperty("IsSigned", out var sg) ? sg : default),
@@ -227,11 +231,25 @@ public sealed partial class DriversViewModel : ViewModelBase
 
     /// <summary>
     /// True for a driver Windows itself supplies, as opposed to one a hardware maker installed.
-    /// Matched on the publisher name because <c>Win32_PnPSignedDriver</c> exposes no "inbox" flag.
     /// </summary>
+    /// <remarks>
+    /// <c>Win32_PnPSignedDriver</c> exposes no "inbox" flag. Who supplied the driver says it, and so does its INF: one
+    /// a hardware maker or an app added to the driver store is renamed <c>oemNN.inf</c>, and Windows' own keep their
+    /// names. It was the device maker's name, which for Windows' own drivers is "(Standard system devices)" and the
+    /// like, or the chipset maker, so most of them stayed listed (#3357). The device maker's name decides only for a
+    /// row that gives neither.
+    /// </remarks>
     internal static bool IsSystemDriver(DriverEntry d)
-        => d.Manufacturer.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) ||
-           d.Manufacturer.Contains("Windows", StringComparison.OrdinalIgnoreCase);
+    {
+        if (d.DriverProvider.Contains("Microsoft", StringComparison.OrdinalIgnoreCase)) return true;
+        if (d.InfName.Length > 0) return !OemInf().IsMatch(d.InfName);
+        if (d.DriverProvider.Length > 0) return false;
+        return d.Manufacturer.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) ||
+               d.Manufacturer.Contains("Windows", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [GeneratedRegex(@"^oem\d+\.inf$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OemInf();
 
     /// <summary>
     /// Reads a CIM boolean, keeping "absent" distinct from "false".

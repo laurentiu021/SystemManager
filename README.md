@@ -2456,8 +2456,9 @@ offers, "rate us" prompts:
 - **Hide built-in Windows drivers** — tick the filter to leave only the drivers your
   hardware maker installed (graphics, audio, network, …), which is usually what you
   care about when checking whether something needs updating. A driver counts as built-in when
-  its manufacturer name says Microsoft or Windows. The count shows both totals, so nothing looks
-  like it vanished
+  Microsoft supplied it, or when it was installed from Windows' own driver files rather than a
+  hardware maker's package, whatever the device maker is called. The count shows both totals, so
+  nothing looks like it vanished
 - Data parsed from `Get-CimInstance Win32_PnPSignedDriver`
 - A scan that fails says so instead of reporting 0 drivers, and keeps the previous list.
   If Windows reports an error part-way through, the drivers it did list are shown with a

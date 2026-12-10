@@ -43,6 +43,9 @@ public sealed partial class BootAnalyzerViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(EmptyMessage))]
     private bool _readFailed;
 
+    /// <summary>The empty boot list's title (#3331).</summary>
+    public string EmptyTitle => "No boot records";
+
     /// <summary>What the empty boot list says, which depends on whether SysManager could read the history at all.</summary>
     /// <remarks>
     /// It said "Boot history needs administrator to read." whenever the list was empty, including when SysManager

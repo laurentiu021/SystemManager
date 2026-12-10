@@ -266,6 +266,50 @@ public class BootAnalyzerViewModelTests
         Assert.Contains(nameof(BootAnalyzerViewModel.SlowedBootEmptyMessage), raised);
     }
 
+    // ---- the Boot history card's title (#3331) ----
+    // It was fixed text, "No boot records", also while the history was being read, without administrator and after a
+    // read that failed: a claim about the PC the tab had not established.
+
+    [Fact]
+    public async Task TheBootHistoryTitle_SaysWhatTheReadFound()
+    {
+        var notElevated = NewVm(elevated: false, () => new ScriptedBootReader(Fails()), () => new ScriptedBootReader(Fails()));
+        var failed = NewVm(elevated: true, () => new ScriptedBootReader(Fails()), () => new ScriptedBootReader(End()));
+        var none = NewVm(elevated: true, () => new ScriptedBootReader(End()), () => new ScriptedBootReader(End()));
+        await Task.WhenAll(notElevated.InitializationComplete, failed.InitializationComplete, none.InitializationComplete);
+
+        Assert.Equal("Needs administrator", notElevated.EmptyTitle);
+        Assert.Equal("Could not be read", failed.EmptyTitle);
+        Assert.Equal("No boot records yet", none.EmptyTitle);
+    }
+
+    [Fact]
+    public async Task TheBootHistoryCard_WhileReading_SaysItIsReading()
+    {
+        var vm = NewVm(elevated: true, () => new ScriptedBootReader(End()), () => new ScriptedBootReader(End()));
+        await vm.InitializationComplete;
+        List<string?> raised = [];
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        vm.IsBusy = true;
+
+        Assert.Equal("Reading boot history…", vm.EmptyTitle);
+        Assert.Equal("SysManager is reading Windows' boot performance records. It can take a moment.", vm.EmptyMessage);
+        Assert.Contains(nameof(BootAnalyzerViewModel.EmptyTitle), raised);
+        Assert.Contains(nameof(BootAnalyzerViewModel.EmptyMessage), raised);
+    }
+
+    [Fact]
+    public void TheBootHistoryCard_ShowsTheWordsTheViewModelChooses()
+    {
+        var view = System.Xml.Linq.XDocument.Load(Path.Combine(TestPaths.AppProject(), "Views", "BootAnalyzerView.xaml"));
+        var card = Assert.Single(view.Descendants(), e => e.Name.LocalName == "EmptyState"
+            && ((string?)e.Attribute("Visibility"))?.Contains("Boots.Count", StringComparison.Ordinal) == true);
+
+        Assert.Equal("{Binding EmptyTitle}", (string?)card.Attribute("Title"));
+        Assert.Equal("{Binding EmptyMessage}", (string?)card.Attribute("Message"));
+    }
+
     [Fact]
     public void TheSlowedBootCard_ShowsTheWordsTheViewModelChooses()
     {

@@ -170,6 +170,79 @@ public class FileLockViewModelTests
         }
     }
 
+    // ---- Process Manager's rules reach File Lock Detector (#3359) ----
+    // Its only refusal was Restart Manager's "critical" type, which a stoppable service host and an installer are not,
+    // so svchost, TrustedInstaller and msiexec were ended after "Unsaved work in that process will be lost".
+
+    private static string InSystem32(string file) => Path.Combine(Environment.SystemDirectory, file);
+
+    private static (string? Informed, string? Asked, IFileLockService Service) EndSelected(FileLocker locker)
+    {
+        var prevDialog = DialogService.Instance;
+        var dialog = Substitute.For<IDialogService>();
+        string? informed = null, asked = null;
+        dialog.When(d => d.Inform(Arg.Any<string>(), Arg.Any<string>())).Do(c => informed = c.ArgAt<string>(0));
+        dialog.Confirm(Arg.Do<string>(m => asked = m), Arg.Any<string>()).Returns(false); // decline: never kills
+        DialogService.Instance = dialog;
+        try
+        {
+            var service = Substitute.For<IFileLockService>();
+            var vm = NewVm(service);
+            vm.SelectedLocker = locker;
+            vm.KillSelectedCommand.Execute(null);
+            return (informed, asked, service);
+        }
+        finally
+        {
+            DialogService.Instance = prevDialog;
+        }
+    }
+
+    [Fact]
+    public void ASvchostServiceLocker_IsRefused_AndPointsToStoppingItsService()
+    {
+        var (informed, asked, service) = EndSelected(new FileLocker(1200, "DNS Client", "RmService", null)
+        {
+            ImageName = "svchost",
+            ImagePath = InSystem32("svchost.exe"),
+            ServiceName = "Dnscache",
+        });
+
+        Assert.Null(asked);
+        Assert.NotNull(informed);
+        Assert.Contains("Dnscache", informed, StringComparison.Ordinal);
+        service.DidNotReceiveWithAnyArgs().KillProcess(default, default);
+    }
+
+    [Fact]
+    public void ATrustedInstallerLocker_GetsProcessManagersServicingWarning()
+    {
+        var (_, asked, _) = EndSelected(new FileLocker(3300, "Windows Modules Installer", "RmService", null)
+        {
+            ImageName = "TrustedInstaller",
+            ImagePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "servicing",
+                "TrustedInstaller.exe"),
+            ServiceName = "TrustedInstaller",
+        });
+
+        Assert.NotNull(asked);
+        Assert.Contains("interrupt a Windows update", asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AServiceLocker_SaysTheServiceStopsWithIt()
+    {
+        var (_, asked, _) = EndSelected(new FileLocker(2200, "Print Spooler", "RmService", null)
+        {
+            ImageName = "spoolsv",
+            ImagePath = InSystem32("spoolsv.exe"),
+            ServiceName = "Spooler",
+        });
+
+        Assert.NotNull(asked);
+        Assert.Contains("the Spooler service stops with it", asked, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void KillSelected_WhenUserDeclines_DoesNothing()
     {

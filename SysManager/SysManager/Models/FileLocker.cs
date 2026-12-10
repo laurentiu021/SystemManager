@@ -16,6 +16,19 @@ public sealed record FileLocker(
     string AppType,
     DateTime? StartTime)
 {
+    /// <summary>
+    /// The locker's process name without ".exe", as Windows lists it, or null when it could not be read. Restart Manager
+    /// names a locker by its program's description, so <see cref="ProcessName"/> cannot be matched against Windows'
+    /// process names (#3359).
+    /// </summary>
+    public string? ImageName { get; init; }
+
+    /// <summary>The file the locker runs from, or null or "" when Windows will not say.</summary>
+    public string? ImagePath { get; init; }
+
+    /// <summary>The short name of the Windows service the locker is, as Restart Manager gives it, or null.</summary>
+    public string? ServiceName { get; init; }
+
     /// <summary>What a screen reader calls the grid row, rather than the record's fields (#2785).</summary>
     public override string ToString() => $"{ProcessName} ({ProcessId})";
 

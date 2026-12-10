@@ -116,11 +116,24 @@ public sealed partial class DiagnosticsBundleService
     /// reason as <paramref name="logDir"/>: the default reads this PC's real Application log.
     /// </param>
     public DiagnosticsBundleService(SystemReportService report, string? logDir = null, EventLogService? events = null)
+        : this(report, logDir, events, readEvents: null)
+    {
+    }
+
+    /// <summary>
+    /// Test seam: <paramref name="readEvents"/> stands in for <see cref="EventLogService.ReadAsync"/>, so a test can feed
+    /// the Windows-events search more records than it reads without this PC's Application log.
+    /// </summary>
+    internal DiagnosticsBundleService(SystemReportService report, string? logDir, EventLogService? events,
+        Func<EventLogQueryOptions, CancellationToken, IAsyncEnumerable<FriendlyEventEntry>>? readEvents)
     {
         _report = report;
         _logDir = logDir ?? LogService.LogDir;
         _events = events ?? new EventLogService();
+        _readEvents = readEvents ?? _events.ReadAsync;
     }
+
+    private readonly Func<EventLogQueryOptions, CancellationToken, IAsyncEnumerable<FriendlyEventEntry>> _readEvents;
 
     /// <summary>What went into the bundle, so the caller can say so rather than guess.</summary>
     /// <param name="LogFilesIncluded">The log files in the zip.</param>
@@ -369,7 +382,7 @@ public sealed partial class DiagnosticsBundleService
     /// place a Windows user name could appear is the message, which <see cref="LogService.SanitizePath(string?)"/>
     /// already strips from every app log line.</para>
     /// </remarks>
-    private async Task<string> BuildWindowsEventsTextAsync(CancellationToken ct)
+    internal async Task<string> BuildWindowsEventsTextAsync(CancellationToken ct)
     {
         var sb = new StringBuilder();
         var matches = 0;
@@ -385,7 +398,7 @@ public sealed partial class DiagnosticsBundleService
                 MaxResults = MaxWindowsEventsRecords,
             };
 
-            await foreach (var entry in _events.ReadAsync(options, linked.Token).ConfigureAwait(false))
+            await foreach (var entry in _readEvents(options, linked.Token).ConfigureAwait(false))
             {
                 if (!IsTrackedCrashEvent(entry.ProviderName, entry.EventId)) continue;
                 if (!entry.FullMessage.Contains("SysManager", StringComparison.OrdinalIgnoreCase)) continue;

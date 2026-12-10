@@ -5,6 +5,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using SysManager.Models;
 using SysManager.Services;
 
 namespace SysManager.Tests;
@@ -257,6 +258,53 @@ public sealed class DiagnosticsBundleServiceTests : IDisposable
         var text = DiagnosticsBundleService.BuildErrorsText(_logDir);
 
         Assert.False(string.IsNullOrWhiteSpace(text));
+    }
+
+    // ── windows-events.txt: a search that stopped at its record cap says so (#3343) ──
+    // It read at most 5,000 Application-log records of any kind and said "No matching crash events ... were found in
+    // the last 14 days" when it stopped there, days short, on a PC whose log is busy.
+
+    private static async IAsyncEnumerable<FriendlyEventEntry> Records(int count, DateTime newest)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            await Task.Yield();
+            yield return new FriendlyEventEntry
+            {
+                ProviderName = "Software Protection Platform Service",
+                EventId = 16384,
+                Timestamp = newest.AddMinutes(-i),
+                FullMessage = "Successfully scheduled Software Protection service for re-start.",
+            };
+        }
+    }
+
+    private DiagnosticsBundleService Reading(int count, DateTime newest) =>
+        new(new SystemReportService(new SystemInfoService(), new DiskHealthService(), new BatteryService(),
+            new EventLogService()), _logDir, null, (_, _) => Records(count, newest));
+
+    [Fact]
+    public async Task ASearchThatStoppedAtItsRecordCap_SaysHowFarBackItRead()
+    {
+        var newest = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Local);
+        var oldest = newest.AddMinutes(-(DiagnosticsBundleService.MaxWindowsEventsRecords - 1));
+
+        var text = await Reading(DiagnosticsBundleService.MaxWindowsEventsRecords, newest)
+            .BuildWindowsEventsTextAsync(CancellationToken.None);
+
+        Assert.DoesNotContain("in the last 14 days", text, StringComparison.Ordinal);
+        Assert.Contains("since " + oldest.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            text, StringComparison.Ordinal);
+        Assert.Contains("newest 5,000 events", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ASearchThatReadTheWholeWindow_StillSaysTheLastFourteenDays()
+    {
+        var text = await Reading(10, new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Local))
+            .BuildWindowsEventsTextAsync(CancellationToken.None);
+
+        Assert.Contains("in the last 14 days", text, StringComparison.Ordinal);
     }
 
     // ── windows-events.txt: the crashes SysManager cannot log itself (#2861) ──

@@ -45,6 +45,15 @@ public sealed partial class ProcessManagerViewModel : ElevatedViewModelBase
     /// </summary>
     internal ActivationGate Shown { get; } = new(open: true);
 
+    /// <summary>The empty list's title (#3284).</summary>
+    public string EmptyTitle => "No processes to show";
+
+    /// <summary>The empty list's message (#3284).</summary>
+    public string EmptyMessage => "Nothing matches the current search. Clear it to see every running process.";
+
+    /// <summary>True when the search or Show only apps hides every listed process (#3284).</summary>
+    public bool HasNoResults => FilteredProcesses.Count == 0;
+
     partial void OnFilterTextChanged(string value) => ApplyFilter();
     partial void OnShowOnlyAppsChanged(bool value) => ApplyFilter();
 

@@ -603,4 +603,83 @@ public class ProcessManagerViewModelTests
         vm.IsActive = true;
         Assert.True(vm.Shown.IsOpen);
     }
+
+    // ---- the empty list (#3284) ----
+    // It had one message, "Nothing matches the current search", shown whenever the filtered list was empty: also
+    // during the first read, after a read that failed, and when Show only apps alone hid every process.
+
+    private static ProcessManagerService Listing(Func<IReadOnlyList<ProcessManagerService.ListedProcess>> list) =>
+        new(() => new Dictionary<int, IntPtr>(), _ => false, listProcesses: list);
+
+    [Fact]
+    public async Task TheEmptyList_SaysTheProcessesAreBeingRead_ThenWhatTheReadFound()
+    {
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var vm = new ProcessManagerViewModel(Listing(() =>
+        {
+            started.Set();
+            Assert.True(release.Wait(TimeSpan.FromSeconds(30)), "the test never released the read");
+            return [];
+        }));
+        Assert.True(started.Wait(TimeSpan.FromSeconds(30)), "the first read never started");
+
+        Assert.Equal("Reading the running processes…", vm.EmptyTitle);
+        Assert.False(vm.HasNoResults);
+
+        release.Set();
+        await vm.InitializationComplete;
+
+        Assert.Equal("No processes to show", vm.EmptyTitle);
+        Assert.Equal("Windows listed no running processes. Press Refresh to read them again.", vm.EmptyMessage);
+        Assert.False(vm.HasNoResults);
+    }
+
+    [Fact]
+    public async Task TheEmptyList_AfterAReadThatFailed_SaysSo()
+    {
+        using var vm = new ProcessManagerViewModel(Listing(() => throw new InvalidOperationException("no answer")));
+        await vm.InitializationComplete;
+
+        Assert.Equal("The running processes could not be read", vm.EmptyTitle);
+        Assert.Equal("Windows did not give SysManager the list of running processes. It tries again every second, "
+                     + "or press Refresh.", vm.EmptyMessage);
+        Assert.False(vm.HasNoResults);
+    }
+
+    [Fact]
+    public async Task NothingMatches_OnlyWhenTheSearchOrShowOnlyAppsHidesEveryListedProcess()
+    {
+        using var vm = new ProcessManagerViewModel(Listing(() =>
+            [new(Environment.ProcessId, "testhost.exe", 1, 1024, 0, 0)]));
+        await vm.InitializationComplete;
+        Assert.False(vm.HasNoResults);
+
+        vm.ShowOnlyApps = true;
+        Assert.True(vm.HasNoResults);
+
+        vm.ShowOnlyApps = false;
+        vm.FilterText = "no process is called this";
+        Assert.True(vm.HasNoResults);
+
+        vm.FilterText = "";
+        Assert.False(vm.HasNoResults);
+    }
+
+    [Fact]
+    public void TheEmptyList_ShowsTheWordsTheViewModelChooses_AndNothingMatchesOnlyForAFilter()
+    {
+        var view = System.Xml.Linq.XDocument.Load(Path.Combine(TestPaths.AppProject(), "Views", "ProcessManagerView.xaml"));
+        var states = view.Descendants().Where(e => e.Name.LocalName == "EmptyState").ToList();
+
+        var nothingListed = Assert.Single(states,
+            e => ((string?)e.Attribute("Visibility"))?.Contains("Processes.Count", StringComparison.Ordinal) == true);
+        Assert.Equal("{Binding EmptyTitle}", (string?)nothingListed.Attribute("Title"));
+        Assert.Equal("{Binding EmptyMessage}", (string?)nothingListed.Attribute("Message"));
+        Assert.DoesNotContain("FilteredProcesses", (string?)nothingListed.Attribute("Visibility"), StringComparison.Ordinal);
+
+        var noMatch = Assert.Single(states,
+            e => ((string?)e.Attribute("Visibility"))?.StartsWith("{Binding HasNoResults", StringComparison.Ordinal) == true);
+        Assert.Equal("No processes match your filter", (string?)noMatch.Attribute("Title"));
+    }
 }

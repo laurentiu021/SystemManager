@@ -403,8 +403,14 @@ public sealed partial class ProcessManagerViewModel : ElevatedViewModelBase
         // magnitude, and telling that user "a feature may look broken until you sign out" would be a
         // false reassurance from the app itself. Every tier still asks rather than refusing; only the
         // boot-critical set above is refused outright.
+        var restarted = ProcessCriticality.WhenEndedWindowsRestarts(Path.GetFileNameWithoutExtension(entry.Name),
+            entry.FilePath);
         var prompt = entry switch
         {
+            _ when restarted is not null =>
+                $"\"{entry.Name}\" is part of Windows (PID {entry.Pid}).\n\n" +
+                $"Ending it does not crash Windows: {restarted} Continue?",
+
             _ when IsHighConsequence(entry) =>
                 $"\"{entry.Name}\" is a Windows security or servicing process (PID {entry.Pid}).\n\n" +
                 "This is riskier than ending a normal program. Depending on what it is doing right " +

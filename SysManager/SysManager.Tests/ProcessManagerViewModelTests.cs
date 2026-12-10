@@ -286,9 +286,11 @@ public class ProcessManagerViewModelTests
     /// ctfmon is asked about, with what ending it really does, not refused with the blue-screen sentence (#3370).
     /// </summary>
     [Fact]
-    public void KillProcess_ProcessWindowsStartsAgain_AsksWithWhatReallyHappens()
+    public async Task KillProcess_ProcessWindowsStartsAgain_AsksWithWhatReallyHappens()
     {
         var vm = new ProcessManagerViewModel(new ProcessManagerService());
+        // The first refresh writes the status line too: settled first, so the line read below is the kill's.
+        await vm.InitializationComplete;
         var prevDialog = DialogService.Instance;
         var dialog = Substitute.For<IDialogService>();
         string? asked = null;

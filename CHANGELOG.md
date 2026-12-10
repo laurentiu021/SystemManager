@@ -10,7 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.24] - 2026-12-11
+## [1.137.25] - 2026-12-10
+
+**Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning.**
+
+### Fixed
+- Process Manager refused to end ctfmon, dwm and userinit, saying ending them would crash Windows with a blue screen,
+  and their tooltip said the same. None of them does: Windows starts ctfmon again when an app needs it and dwm at
+  once, and userinit closes by itself a few seconds after sign-in. They can now be ended after a question that says
+  what really happens, and the refusal is kept for the processes whose end does stop Windows (#3370).
+
+## [1.137.24] - 2026-12-10
 
 **Four fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer
 reads, System Logs no longer shows four 0 counts before it has read anything or calls every Windows problem report a

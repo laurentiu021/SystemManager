@@ -282,6 +282,33 @@ public class ProcessManagerViewModelTests
         }
     }
 
+    /// <summary>
+    /// ctfmon is asked about, with what ending it really does, not refused with the blue-screen sentence (#3370).
+    /// </summary>
+    [Fact]
+    public void KillProcess_ProcessWindowsStartsAgain_AsksWithWhatReallyHappens()
+    {
+        var vm = new ProcessManagerViewModel(new ProcessManagerService());
+        var prevDialog = DialogService.Instance;
+        var dialog = Substitute.For<IDialogService>();
+        string? asked = null;
+        dialog.Confirm(Arg.Do<string>(m => asked = m), Arg.Any<string>()).Returns(false); // decline: never kills
+        DialogService.Instance = dialog;
+        try
+        {
+            vm.KillProcessCommand.Execute(Named("ctfmon.exe", nameof(ProcessSafety.System)));
+        }
+        finally
+        {
+            DialogService.Instance = prevDialog;
+        }
+
+        Assert.NotNull(asked);
+        Assert.Contains("does not crash Windows", asked, StringComparison.Ordinal);
+        Assert.Contains("typing", asked, StringComparison.Ordinal);
+        Assert.DoesNotContain("BSOD", vm.StatusMessage ?? "", StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("winlogon.exe")]
     [InlineData("csrss.exe")]

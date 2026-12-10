@@ -66,6 +66,9 @@ internal static class ProcessCriticality
         "TrustedInstaller", "msiexec", "WmiPrvSE", "WUDFHost",
     };
 
+    /// <summary>What ending a Windows process that Windows starts again does, or null for any other (#3370).</summary>
+    internal static string? WhenEndedWindowsRestarts(string bareName, string? imagePath) => null;
+
     /// <summary>
     /// True for a name in <see cref="BootCriticalProcesses"/> whose image, if known, actually runs from
     /// the System folder itself.

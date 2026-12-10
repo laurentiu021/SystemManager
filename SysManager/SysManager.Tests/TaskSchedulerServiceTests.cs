@@ -86,6 +86,23 @@ public class TaskSchedulerServiceTests
         => Assert.Equal(TaskCategory.Telemetry, TaskSchedulerService.ClassifyTask(path, "AnyTask", author));
 
     /// <summary>
+    /// The two folders that mix telemetry with tasks Windows needs are matched task by task (#3349). The whole of
+    /// DiskDiagnostic was Telemetry, so the Resolver, which warns that a drive reports a S.M.A.R.T. fault, could be
+    /// switched off with the telemetry and without the system-task warning; Application Experience the same.
+    /// </summary>
+    [Theory]
+    [InlineData("DiskDiagnostic", "Microsoft-Windows-DiskDiagnosticDataCollector", "Telemetry")]
+    [InlineData("DiskDiagnostic", "Microsoft-Windows-DiskDiagnosticResolver", "System")]
+    [InlineData("Application Experience", "Microsoft Compatibility Appraiser", "Telemetry")]
+    [InlineData("Application Experience", "ProgramDataUpdater", "Telemetry")]
+    [InlineData("Application Experience", "PcaPatchDbTask", "System")]
+    [InlineData("Application Experience", "StartupAppTask", "System")]
+    public void ClassifyTask_InAFolderThatMixesTelemetryWithWindowsTasks_GoesByTheTask(
+        string folder, string name, string expected)
+        => Assert.Equal(expected,
+            TaskSchedulerService.ClassifyTask($@"\Microsoft\Windows\{folder}\", name, "Microsoft").ToString());
+
+    /// <summary>
     /// Through the folder and the name apart, as Task Scheduler reports them and both callers pass them: the test
     /// joined them itself, a shape production never supplies, so it stayed green while the task was classed as System
     /// (#2781).

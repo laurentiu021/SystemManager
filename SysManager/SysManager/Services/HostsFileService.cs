@@ -271,7 +271,6 @@ public sealed partial class HostsFileService
         $"Restore the hosts file from the copy beside it, made on {madeOn}?\n\nEverything written to it since — by "
         + "SysManager or by any other program — is replaced by that copy.";
 
-    /// <summary>True if a copy of the hosts file is kept beside it as hosts.bak, whoever made it.</summary>
     /// <summary>
     /// What to say when Windows refused to change the hosts file while SysManager ran as administrator: the file is
     /// read-only, which ad-blocking tools often set, or something guards it.
@@ -311,6 +310,7 @@ public sealed partial class HostsFileService
         ? "Windows would not let SysManager read the hosts file. It may be protected by security software."
         : "Windows would not let SysManager read the hosts file. Running SysManager as administrator may let it.";
 
+    /// <summary>True if a copy of the hosts file is kept beside it as hosts.bak, whoever made it.</summary>
     public bool HasBackup => File.Exists(BackupPath);
 
     /// <summary>

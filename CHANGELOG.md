@@ -12,9 +12,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.21] - 2026-12-10
 
-**Four fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,
+**Five fixes: Startup Manager lists every scheduled task, also one whose name another start-up item already has,
 System Health no longer lists a disk twice when Windows stops answering part-way through the disks, two buttons
-pressed with nothing picked say so, and CPU Core Affinity's process box shows the cores just set.**
+pressed with nothing picked say so, CPU Core Affinity's process box shows the cores just set, and Performance Mode's
+Restore All no longer stays greyed out.**
 
 ### Fixed
 - Startup Manager left out a scheduled task whenever a row already listed had the same name. A program set to start
@@ -35,6 +36,11 @@ pressed with nothing picked say so, and CPU Core Affinity's process box shows th
   process as not pinned, without its "4 of 16 cores" suffix, and after Restore it still showed it pinned, until
   Refresh. It now shows the cores Windows runs the process on after each change (#3332). This had been so since the
   label came in, in 1.74.0.
+- Performance Mode's Restore All could stay greyed out for the whole session. It was enabled only when the record of
+  your original settings had been read as the tab opened, so a record held for a moment then, by an antivirus scan or
+  a profile sync, or a damaged one, left it grey with nothing saying why. Restore All is now always offered and reads
+  the record when pressed: it restores, says there is nothing to restore, or says the record could not be read just
+  then or is damaged (#3340). This had been so since the tab came in, in 0.5.1.
 
 ## [1.137.20] - 2026-12-10
 

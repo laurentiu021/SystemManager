@@ -247,6 +247,41 @@ public sealed partial class StartupViewModel : ViewModelBase
         }
     }
 
+    /// <summary>What Enable All asks before it re-enables <paramref name="toEnable"/>.</summary>
+    /// <remarks>
+    /// It said every item would run again at the next boot. A scheduled task on an hourly or daily trigger goes back to
+    /// its own schedule instead, and the set can hold Edge's two update tasks, which Edge/OneDrive Remover turns off
+    /// and nothing else said were being turned on again (#3366).
+    /// </remarks>
+    internal static string EnableAllQuestion(IReadOnlyCollection<StartupEntry> toEnable)
+    {
+        var atStart = toEnable.Count(e => e.StartsWithWindows);
+        var scheduled = toEnable.Count - atStart;
+        List<string> lines = [];
+        if (atStart > 0)
+            lines.Add($"{atStart} {(atStart == 1 ? "starts" : "start")} with Windows again from the next start.");
+        if (scheduled > 0)
+            lines.Add(scheduled == 1
+                ? "1 scheduled task goes back to running on its own schedule, which can be within the hour."
+                : $"{scheduled} scheduled tasks go back to running on their own schedule, which can be within the "
+                  + "hour.");
+        if (toEnable.Any(IsEdgeUpdateTask))
+            lines.Add("Among them are Edge's update tasks, which Edge/OneDrive Remover turned off: Edge will update "
+                      + "itself again.");
+
+        return $"Re-enable {toEnable.Count} disabled item{(toEnable.Count == 1 ? "" : "s")}?\n\n"
+               + string.Join("\n", lines)
+               + "\n\nYou can disable any of them again individually.";
+    }
+
+    /// <summary>Whether <paramref name="entry"/> is one of the Edge update tasks Edge/OneDrive Remover turns off.
+    /// </summary>
+    private static bool IsEdgeUpdateTask(StartupEntry entry) =>
+        entry.Source == StartupSource.TaskScheduler
+        && entry.TaskPath.LastIndexOf('\\') == 0
+        && EdgeOneDriveService.EdgeUpdateTaskNames.Any(
+            n => entry.Name.StartsWith(n, StringComparison.OrdinalIgnoreCase));
+
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task EnableAllAsync()
     {
@@ -260,10 +295,7 @@ public sealed partial class StartupViewModel : ViewModelBase
         // Enabling every disabled item at once re-arms programs the user (or another tool)
         // deliberately turned off, and each one adds boot time. Confirm the bulk change first —
         // matching the confirm-before-bulk-write pattern used across the app (AppBlocker, Cleanup).
-        if (!DialogService.Instance.Confirm(
-                $"Re-enable {toEnable.Count} disabled startup item(s)?\n\n" +
-                "Each will run again at the next boot. You can disable any of them again individually.",
-                "Enable All Startup Items — Confirm"))
+        if (!DialogService.Instance.Confirm(EnableAllQuestion(toEnable), "Enable All Startup Items — Confirm"))
             return;
 
         IsBusy = true;

@@ -12,9 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.23] - 2026-12-10
 
-**Four fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is
-something to stop, Process Manager's empty list says why it is empty, and Task Scheduler no longer types Windows'
-failing-drive warning task as telemetry.**
+**Five fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is
+something to stop, Process Manager's empty list says why it is empty, Task Scheduler no longer types Windows'
+failing-drive warning task as telemetry, and Startup Manager's Enable All says what it will turn back on.**
 
 ### Fixed
 - Ping's "Ping every" box took any number, and one of 4,294,968 seconds or more, such as 9999999 typed into the
@@ -33,6 +33,10 @@ failing-drive warning task as telemetry.**
   PcaPatchDbTask. Switching off telemetry tasks switched off that warning, "Hide system tasks" left them in view, and
   disabling one asked no more than for any task. In those folders only the telemetry tasks are now Telemetry, and the
   others are System, with the system-task warning (#3349).
+- Startup Manager's Enable All said every item would run again at the next boot, also for scheduled tasks, which go
+  back to their own schedule, hourly or daily for most updaters. It also said nothing when Edge's update tasks,
+  which Edge/OneDrive Remover turns off, were among them, so Edge started updating itself again unannounced. The
+  question now counts start-up items and scheduled tasks apart and names Edge's update tasks (#3366).
 
 ## [1.137.22] - 2026-12-10
 

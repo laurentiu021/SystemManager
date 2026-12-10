@@ -224,13 +224,19 @@ public class StartupViewModelTests
         vm.Entries.Add(new StartupEntry { Name = "Seeded", Command = @"c:\x.exe", IsEnabled = false });
         vm.Entries.Add(new StartupEntry
         {
-            Name = "VendorUpdate", Source = StartupSource.TaskScheduler, TaskPath = @"\Vendor\VendorUpdate",
-            IsEnabled = false, StartsWithWindows = false,
+            Name = "VendorUpdate",
+            Source = StartupSource.TaskScheduler,
+            TaskPath = @"\Vendor\VendorUpdate",
+            IsEnabled = false,
+            StartsWithWindows = false,
         });
         vm.Entries.Add(new StartupEntry
         {
-            Name = "MicrosoftEdgeUpdateTaskMachineCore{0A1B}", Source = StartupSource.TaskScheduler,
-            TaskPath = @"\MicrosoftEdgeUpdateTaskMachineCore{0A1B}", IsEnabled = false, StartsWithWindows = false,
+            Name = "MicrosoftEdgeUpdateTaskMachineCore{0A1B}",
+            Source = StartupSource.TaskScheduler,
+            TaskPath = @"\MicrosoftEdgeUpdateTaskMachineCore{0A1B}",
+            IsEnabled = false,
+            StartsWithWindows = false,
         });
 
         var prevDialog = DialogService.Instance;

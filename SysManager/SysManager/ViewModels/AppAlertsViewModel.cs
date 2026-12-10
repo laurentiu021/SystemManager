@@ -47,9 +47,20 @@ public sealed partial class AppAlertsViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ScanForNewAppsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartMonitoringCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StopMonitoringCommand))]
     [NotifyPropertyChangedFor(nameof(EmptyTitle))]
     [NotifyPropertyChangedFor(nameof(EmptyMessage))]
     private bool _isMonitoring;
+
+    // Whether Start is reading the list of installed programs it compares against, which takes seconds, and whether
+    // Stop was pressed meanwhile. That Stop did nothing, and monitoring began against what was asked (#3333).
+    private bool _starting;
+    private bool _stopAsked;
+
+    private bool CanStart => !IsMonitoring && !_starting;
+
+    private bool CanStop => IsMonitoring || _starting;
 
     /// <summary>The empty list's title, which says whether anything is watching.</summary>
     /// <remarks>
@@ -108,10 +119,14 @@ public sealed partial class AppAlertsViewModel : ViewModelBase
             : $"{saved.Alerts.Count} installations noticed earlier are listed below. Click Start to watch for new ones.";
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartMonitoringAsync()
     {
-        if (IsMonitoring) return;
+        if (!CanStart) return;
+        _starting = true;
+        _stopAsked = false;
+        StartMonitoringCommand.NotifyCanExecuteChanged();
+        StopMonitoringCommand.NotifyCanExecuteChanged();
 
         // TakeBaseline() walks Program Files / LocalAppData\Programs AND enumerates both
         // HKLM Uninstall trees (hundreds of subkeys) — the same enumeration
@@ -135,8 +150,19 @@ public sealed partial class AppAlertsViewModel : ViewModelBase
         }
         finally
         {
+            _starting = false;
             IsBusy = false;
             IsProgressIndeterminate = false;
+            StartMonitoringCommand.NotifyCanExecuteChanged();
+            StopMonitoringCommand.NotifyCanExecuteChanged();
+        }
+
+        if (_stopAsked)
+        {
+            _service.Stop();
+            MonitorStatus = StoppedStatus;
+            Log.Information("App alert monitoring stopped by user while it started");
+            return;
         }
 
         IsMonitoring = true;
@@ -144,16 +170,25 @@ public sealed partial class AppAlertsViewModel : ViewModelBase
         Log.Information("App alert monitoring started by user");
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStop))]
     private void StopMonitoring()
     {
+        if (_starting)
+        {
+            // Start ends by seeing this, and stops what it started.
+            _stopAsked = true;
+            MonitorStatus = "Stopping once the list of installed programs has been read…";
+            return;
+        }
         if (!IsMonitoring) return;
 
         _service.Stop();
         IsMonitoring = false;
-        MonitorStatus = $"Monitoring stopped. {AlertCount} alert{(AlertCount == 1 ? "" : "s")} recorded.";
+        MonitorStatus = StoppedStatus;
         Log.Information("App alert monitoring stopped by user");
     }
+
+    private string StoppedStatus => $"Monitoring stopped. {AlertCount} alert{(AlertCount == 1 ? "" : "s")} recorded.";
 
     [RelayCommand]
     private void AcknowledgeAll()

@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.22] - 2026-12-10
 
-**Two fixes: DNS & Hosts says why Windows refused a change to the hosts file, rather than to run as administrator,
-and Boot Analyzer's Boot history card no longer says there are no boot records before it has read them.**
+**Three fixes: DNS & Hosts says why Windows refused a change to the hosts file, rather than to run as
+administrator, Boot Analyzer's Boot history card no longer says there are no boot records before it has read them,
+and New App Alerts stops when you press Stop while it is starting.**
 
 ### Fixed
 - DNS & Hosts saves and restores the hosts file only as administrator, and when Windows still refused, it told you
@@ -26,6 +27,9 @@ and Boot Analyzer's Boot history card no longer says there are no boot records b
 - Boot Analyzer's Boot history card said "No boot records" while the history was still being read, without
   administrator rights, and after a read that failed. Its title now says which: Reading boot history, Needs
   administrator, Could not be read, or No boot records yet, as the Slowed boot card beside it already did (#3331).
+- New App Alerts ignored a Stop pressed while monitoring started, when it reads the list of installed programs it
+  compares against, which takes seconds: monitoring began anyway. Stop is now honoured then, and Start and Stop are
+  offered only when they would do something (#3333).
 
 ## [1.137.21] - 2026-12-10
 

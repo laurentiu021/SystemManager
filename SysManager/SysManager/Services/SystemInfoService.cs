@@ -454,75 +454,31 @@ public sealed partial class SystemInfoService
 
     // Returns null on a WMI fault that yields NO disks so the caller's ??= cache retries next
     // poll; a successful (even if empty) enumeration returns the list so it is cached.
-    private static List<DiskInfo>? QueryDisks()
+    private static List<DiskInfo>? QueryDisks() => QueryDisksFrom(ReadStorageDisks, ReadDiskDrives);
+
+    /// <summary>
+    /// The disks, from Windows' Storage provider (<paramref name="readStorageDisks"/>), or from Win32_DiskDrive
+    /// (<paramref name="readDiskDrives"/>) when that read faults. Each adds the disks it reads to the list it is
+    /// given, and throws <see cref="ManagementException"/> or <see cref="COMException"/> when WMI fails, also
+    /// part-way through the list.
+    /// </summary>
+    internal static List<DiskInfo>? QueryDisksFrom(Action<List<DiskInfo>> readStorageDisks,
+                                                   Action<List<DiskInfo>> readDiskDrives)
     {
         List<DiskInfo> list = [];
         var faulted = false;
-        // Use Storage namespace for MSFT_PhysicalDisk (gives HealthStatus / MediaType)
         try
         {
-            var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
-            scope.Connect();
-            using var searcher = Wmi.Searcher(scope,
-                "SELECT FriendlyName,MediaType,BusType,Size,HealthStatus,OperationalStatus FROM MSFT_PhysicalDisk");
-            using var diskCollection = searcher.Get();
-            foreach (ManagementObject mo in diskCollection)
-            {
-                using (mo)
-                {
-                    var size = Convert.ToDouble(mo["Size"] ?? 0) / 1024d / 1024d / 1024d;
-                    var mediaType = StorageLabels.Media(Convert.ToUInt32(mo["MediaType"] ?? 0u));
-                    var busType = StorageLabels.Bus(Convert.ToUInt32(mo["BusType"] ?? 0u));
-                    var health = (ushort)Convert.ToUInt32(mo["HealthStatus"] ?? 0u) switch
-                    {
-                        0 => "Healthy",
-                        1 => "Warning",
-                        2 => "Unhealthy",
-                        _ => "Unknown"
-                    };
-                    var opStatus = mo["OperationalStatus"] is ushort[] arr && arr.Length > 0
-                        ? string.Join(",", arr.Select(OpStatusName))
-                        : "Unknown";
-                    list.Add(new DiskInfo(
-                        mo["FriendlyName"]?.ToString() ?? "Disk",
-                        mediaType, busType, size, health, opStatus, null, null));
-                }
-            }
+            readStorageDisks(list);
         }
-        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is ManagementException or COMException)
         {
-            // Fallback to Win32_DiskDrive if MSFT_PhysicalDisk / the Storage WMI namespace
-            // isn't available (older/headless Windows — scope.Connect() throws COMException).
-            // This fallback runs precisely when WMI is already degraded, so it needs its own
-            // guard: a fault here (or a malformed Size) must degrade to the partial list, not
-            // propagate out of Capture() and surface as an error — mirroring every other method.
             try
             {
-                using var s = Wmi.Searcher("SELECT Model,Size,Status FROM Win32_DiskDrive");
-                using var fallbackCollection = s.Get();
-                foreach (ManagementObject mo in fallbackCollection)
-                {
-                    using (mo)
-                    {
-                        try
-                        {
-                            var size = Convert.ToDouble(mo["Size"] ?? 0) / 1024d / 1024d / 1024d;
-                            list.Add(new DiskInfo(
-                                mo["Model"]?.ToString() ?? "Disk",
-                                "Unknown", "Unknown", size,
-                                mo["Status"]?.ToString() ?? "Unknown",
-                                "Unknown", null, null));
-                        }
-                        catch (Exception exItem) when (exItem is FormatException or OverflowException or InvalidCastException)
-                        {
-                            /* malformed Size on this disk — skip it, keep the rest */
-                        }
-                    }
-                }
+                readDiskDrives(list);
             }
-            catch (Exception exFallback) when (exFallback is ManagementException or System.Runtime.InteropServices.COMException)
+            catch (Exception exFallback) when (exFallback is ManagementException or COMException)
             {
-                /* Win32_DiskDrive also unavailable — both WMI sources faulted */
                 faulted = true;
             }
         }
@@ -530,6 +486,66 @@ public sealed partial class SystemInfoService
         // retries next poll (a first-call fault must not permanently cache an empty disk list).
         // A partial list (some disks enumerated before the fault) is a usable answer — cache it.
         return faulted && list.Count == 0 ? null : list;
+    }
+
+    // MSFT_PhysicalDisk, in the Storage namespace, which gives each disk's health, media and bus type.
+    private static void ReadStorageDisks(List<DiskInfo> list)
+    {
+        var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
+        scope.Connect();
+        using var searcher = Wmi.Searcher(scope,
+            "SELECT FriendlyName,MediaType,BusType,Size,HealthStatus,OperationalStatus FROM MSFT_PhysicalDisk");
+        using var diskCollection = searcher.Get();
+        foreach (ManagementObject mo in diskCollection)
+        {
+            using (mo)
+            {
+                var size = Convert.ToDouble(mo["Size"] ?? 0) / 1024d / 1024d / 1024d;
+                var mediaType = StorageLabels.Media(Convert.ToUInt32(mo["MediaType"] ?? 0u));
+                var busType = StorageLabels.Bus(Convert.ToUInt32(mo["BusType"] ?? 0u));
+                var health = (ushort)Convert.ToUInt32(mo["HealthStatus"] ?? 0u) switch
+                {
+                    0 => "Healthy",
+                    1 => "Warning",
+                    2 => "Unhealthy",
+                    _ => "Unknown"
+                };
+                var opStatus = mo["OperationalStatus"] is ushort[] arr && arr.Length > 0
+                    ? string.Join(",", arr.Select(OpStatusName))
+                    : "Unknown";
+                list.Add(new DiskInfo(
+                    mo["FriendlyName"]?.ToString() ?? "Disk",
+                    mediaType, busType, size, health, opStatus, null, null));
+            }
+        }
+    }
+
+    // Win32_DiskDrive, for when MSFT_PhysicalDisk or the Storage namespace is not there (older or headless Windows,
+    // where scope.Connect() throws COMException) or faults. It runs precisely when WMI is already degraded, so a
+    // malformed Size skips only its own disk.
+    private static void ReadDiskDrives(List<DiskInfo> list)
+    {
+        using var s = Wmi.Searcher("SELECT Model,Size,Status FROM Win32_DiskDrive");
+        using var fallbackCollection = s.Get();
+        foreach (ManagementObject mo in fallbackCollection)
+        {
+            using (mo)
+            {
+                try
+                {
+                    var size = Convert.ToDouble(mo["Size"] ?? 0) / 1024d / 1024d / 1024d;
+                    list.Add(new DiskInfo(
+                        mo["Model"]?.ToString() ?? "Disk",
+                        "Unknown", "Unknown", size,
+                        mo["Status"]?.ToString() ?? "Unknown",
+                        "Unknown", null, null));
+                }
+                catch (Exception exItem) when (exItem is FormatException or OverflowException or InvalidCastException)
+                {
+                    /* malformed Size on this disk — skip it, keep the rest */
+                }
+            }
+        }
     }
 
     /// <summary>A disk's operational status, named by the CIM value map MSFT_PhysicalDisk uses.</summary>

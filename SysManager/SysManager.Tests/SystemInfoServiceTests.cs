@@ -371,6 +371,64 @@ public class SystemInfoServiceTests
         Assert.Equal(1, diskQueryCount);
     }
 
+    // ---- a disk read that faults part-way (#3301) ----
+    // The Win32_DiskDrive fallback added every disk to the list the Storage read had already filled, so each disk read
+    // before the fault was listed twice: once "Healthy" with its media and bus, once "OK" with Unknown/Unknown.
+
+    private static DiskInfo NamedDisk(string name, string health = "Healthy") =>
+        new(name, "SSD", "NVMe", 512, health, "OK", null, null);
+
+    private static Action<List<DiskInfo>> Lists(params DiskInfo[] disks) => list => list.AddRange(disks);
+
+    private static Action<List<DiskInfo>> ListsThenFaults(params DiskInfo[] disks) => list =>
+    {
+        list.AddRange(disks);
+        throw new System.Management.ManagementException("the provider stopped answering");
+    };
+
+    [Fact]
+    public void AStorageReadThatFaultsPartWay_ListsNoDiskTwice()
+    {
+        var disks = SystemInfoService.QueryDisksFrom(
+            ListsThenFaults(NamedDisk("Samsung SSD")),
+            Lists(NamedDisk("Samsung SSD", "OK"), NamedDisk("WD External", "OK")));
+
+        Assert.NotNull(disks);
+        Assert.Equal(["Samsung SSD", "WD External"], disks.Select(d => d.FriendlyName));
+    }
+
+    [Fact]
+    public void AStorageReadThatFaultsPartWay_KeepsWhatItRead_WhenTheFallbackListsNoMore()
+    {
+        var disks = SystemInfoService.QueryDisksFrom(
+            ListsThenFaults(NamedDisk("Samsung SSD"), NamedDisk("WD External")),
+            Lists(NamedDisk("Samsung SSD", "OK")));
+
+        Assert.NotNull(disks);
+        Assert.Equal(["Samsung SSD", "WD External"], disks.Select(d => d.FriendlyName));
+        Assert.All(disks, d => Assert.Equal("Healthy", d.HealthStatus));
+    }
+
+    [Fact]
+    public void AStorageReadThatFaultsAtOnce_TakesTheFallback_AndBothFaultingIsNoAnswer()
+    {
+        var fallback = SystemInfoService.QueryDisksFrom(ListsThenFaults(), Lists(NamedDisk("WD External", "OK")));
+        var none = SystemInfoService.QueryDisksFrom(ListsThenFaults(), ListsThenFaults());
+
+        Assert.Equal(["WD External"], fallback!.Select(d => d.FriendlyName));
+        Assert.Null(none);
+    }
+
+    [Fact]
+    public void AStorageReadThatAnswers_IsTheList_AndTheFallbackIsNotRead()
+    {
+        var fallbackRead = false;
+        var disks = SystemInfoService.QueryDisksFrom(Lists(NamedDisk("Samsung SSD")), _ => fallbackRead = true);
+
+        Assert.Equal(["Samsung SSD"], disks!.Select(d => d.FriendlyName));
+        Assert.False(fallbackRead);
+    }
+
     // ---- a snapshot of placeholders said to be one (#3414) ----
     // A caller that finds the first read running gets placeholders, by design (#2845), and a WMI fault gives them too.
     // System Health showed them as a finished scan: "CPU Unknown (0c/0t)", "OS Windows", no disks, and its toast.

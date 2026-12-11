@@ -718,6 +718,50 @@ public class EnvironmentVariableServiceTests
         Assert.True(env.Service.HasMachineBackup);
     }
 
+    /// <summary>
+    /// Windows writes the processor values from the hardware at every start, so a copy that held them offered to put
+    /// back old ones after a processor or virtual machine change, and the restore wrote them (#3314).
+    /// </summary>
+    [Fact]
+    public void TheProcessorValuesWindowsWrites_AreLeftOutOfANewCopy_AndNeverPutBack()
+    {
+        using var env = new RedirectedEnvironment();
+        env.SetMachine("SAFE_MACHINE", "original");
+        env.SetMachine("NUMBER_OF_PROCESSORS", "8");
+        env.Service.EnsureBackup(includeUser: false, includeMachine: true);
+        env.SetMachine("NUMBER_OF_PROCESSORS", "16");
+
+        Assert.DoesNotContain("NUMBER_OF_PROCESSORS", Assert.IsType<string>(env.GetMachineBackupRaw()),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(env.Service.PreviewRestore()!.Differences);
+        var result = env.Service.RestoreFromBackup();
+
+        Assert.Equal((0, 0, 0), (result.Restored, result.Removed, result.Failed));
+        Assert.Equal("16", env.GetMachine("NUMBER_OF_PROCESSORS"));
+    }
+
+    /// <summary>
+    /// A copy made before holds the processor values: they are left out on both sides, so the copy's old ones are not
+    /// put back and a value Windows added since is not removed (#3314).
+    /// </summary>
+    [Fact]
+    public void ACopyThatHoldsTheProcessorValues_IsComparedWithoutThem()
+    {
+        using var env = new RedirectedEnvironment();
+        env.WriteMachineBackup("""{"Machine":{"SAFE_MACHINE":"original","NUMBER_OF_PROCESSORS":"8"}}""",
+            RegistryValueKind.String);
+        env.SetMachine("SAFE_MACHINE", "original");
+        env.SetMachine("NUMBER_OF_PROCESSORS", "16");
+        env.SetMachine("PROCESSOR_LEVEL", "6");
+
+        Assert.Empty(env.Service.PreviewRestore()!.Differences);
+        var result = env.Service.RestoreFromBackup();
+
+        Assert.Equal((0, 0, 0), (result.Restored, result.Removed, result.Failed));
+        Assert.Equal("16", env.GetMachine("NUMBER_OF_PROCESSORS"));
+        Assert.Equal("6", env.GetMachine("PROCESSOR_LEVEL"));
+    }
+
     [Fact]
     public void RestoreFromBackup_UsesProtectedMachineSnapshotAndDoesNotOverwriteIt()
     {

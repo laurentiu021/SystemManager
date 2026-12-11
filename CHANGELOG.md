@@ -10,6 +10,31 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.33] - 2026-12-11
+
+**Four fixes: with the mouse wheel set to scroll one screen at a time, pages scroll the right way, Undo no longer
+offers to put back the processor values Windows writes at every start, a healthy drive's gauges and the Dashboard's
+disk alert agree with System Health's verdict, and Bandwidth Monitor's precise mode keeps each program apart.**
+
+### Fixed
+- With the Windows mouse setting "Roll the mouse wheel to scroll: One screen at a time", turning the wheel down moved
+  a page taller than the window up, and turning it up moved it down, on every page: Windows reports that setting as
+  -1 lines, and the page multiplied by it. The wheel now scrolls by lines when Windows gives a number of lines, and
+  a screen at a time otherwise, as Windows' own lists do (#3306).
+- Environment Variables' safety copy of the machine-wide variables held `NUMBER_OF_PROCESSORS` and the four
+  `PROCESSOR_` values, which Windows writes from the hardware at every start. After a processor upgrade, a change to
+  the cores a virtual machine is given, or SMT switched in the firmware, Undo Changes and the tab's Restore offered to
+  put the old values back, and doing so told programs the old core count until the next restart, where the row came
+  back. Those values are now left out of new copies and of the comparison with a copy made before (#3314).
+- System Health coloured a healthy drive's HEALTH and LIFE REMAINING gauges amber past 20% wear and red past 80%,
+  beside the green "Healthy" verdict, which counts wear as normal until 90%. The gauges now take the verdict's
+  limits, as the temperature gauge does. And one drive whose health Windows could not report made the Dashboard say
+  "Disk health degrading" beside a healthy one; the alert now judges the drives that were read and says how many
+  could not be (#3312).
+- Bandwidth Monitor's precise mode counted traffic by process ID alone, for ten minutes after a program last used
+  the network, so a program Windows gave the ID of one that had closed was listed under the old program's name, with
+  the old program's totals added to its own. A process that starts now begins a row of its own, from zero (#3344).
+
 ## [1.137.32] - 2026-12-11
 
 **Four fixes: Disk Analyzer no longer counts OneDrive files that are stored online only, the notification area

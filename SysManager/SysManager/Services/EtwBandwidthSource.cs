@@ -107,7 +107,8 @@ public sealed class EtwBandwidthSource : IBandwidthMonitorService
         try
         {
             _session = _openSession();
-            _session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
+            // Process too, for its start events: a PID Windows gives a new process ends the old one's counters (#3344).
+            _session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP | KernelTraceEventParser.Keywords.Process);
 
             var kernel = _session.Source.Kernel;
             kernel.TcpIpRecv += d => AddUnlessLoopback(d.ProcessID, down: d.size, up: 0, d.ProcessName, d.saddr, d.daddr);
@@ -118,6 +119,7 @@ public sealed class EtwBandwidthSource : IBandwidthMonitorService
             kernel.UdpIpRecvIPV6 += d => AddUnlessLoopback(d.ProcessID, down: d.size, up: 0, d.ProcessName, d.saddr, d.daddr);
             kernel.UdpIpSend += d => AddUnlessLoopback(d.ProcessID, down: 0, up: d.size, d.ProcessName, d.saddr, d.daddr);
             kernel.UdpIpSendIPV6 += d => AddUnlessLoopback(d.ProcessID, down: 0, up: d.size, d.ProcessName, d.saddr, d.daddr);
+            kernel.ProcessStart += d => ProcessStarted(d.ProcessID);
 
             // Process the trace on a background thread; Source.Process() blocks until the session
             // is stopped/disposed. Available before it starts, so a trace that ends at once cannot be
@@ -231,6 +233,16 @@ public sealed class EtwBandwidthSource : IBandwidthMonitorService
     }
 
     private static bool IsLoopback(IPAddress? address) => address is not null && IPAddress.IsLoopback(address);
+
+    /// <summary>
+    /// A process started with <paramref name="pid"/>, so what is counted for it is a process before it that closed.
+    /// </summary>
+    /// <remarks>
+    /// Counted by ID alone for ten idle minutes, a process Windows gave the ID of one that closed was listed under the
+    /// old program's name, with the old program's totals added to its own (#3344). The kernel's process start event
+    /// ends the entry; the old program's row goes with it, as it would have once idle.
+    /// </remarks>
+    internal void ProcessStarted(int pid) => _counters.TryRemove(pid, out _);
 
     /// <summary>
     /// Accumulate one event's bytes against a PID. <c>internal</c> rather than private so the eviction

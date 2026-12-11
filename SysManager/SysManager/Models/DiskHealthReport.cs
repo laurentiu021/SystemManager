@@ -185,17 +185,21 @@ public sealed partial class DiskHealthReport : ObservableObject
 
     /// <summary>Color hex for the health percentage gauge.</summary>
     /// <remarks>
-    /// A drive Windows reports as failing is red whatever its score: the score is capped at
-    /// <see cref="FailingCeiling"/>, where the amber band starts, so the gauge read amber under a red
-    /// "Drive is failing" (#2753).
+    /// By the verdict's limits, as <see cref="StorageTemperatureColorHex"/> is: red for a failing drive, amber for one
+    /// to watch, and for a drive in good condition green, or blue once half its life is used. A drive Windows reports
+    /// as failing read amber under a red "Drive is failing" (#2753), and the gauge had bands of its own, so a Healthy
+    /// SSD at 85% wear read HEALTH 15% in red beside a green "Healthy" (#3312).
     /// </remarks>
-    public string HealthPercentColorHex => Condition == DiskCondition.Failing ? StatusColors.Bad : HealthPercent switch
+    public string HealthPercentColorHex => Condition switch
     {
-        null => StatusColors.Neutral,
-        >= 80 => StatusColors.Good,
-        >= 50 => StatusColors.Warning,
-        >= 20 => StatusColors.Elevated,
-        _ => StatusColors.Bad
+        DiskCondition.Failing => StatusColors.Bad,
+        DiskCondition.Watch => StatusColors.Warning,
+        _ => HealthPercent switch
+        {
+            null => StatusColors.Neutral,
+            >= 50 => StatusColors.Good,
+            _ => StatusColors.Info,
+        },
     };
 
     /// <summary>Color hex for the temperature reading.</summary>
@@ -243,14 +247,20 @@ public sealed partial class DiskHealthReport : ObservableObject
     public string WearDisplay => WearPercent.HasValue ? $"{WearGauge}%" : "—";
 
     /// <summary>Color hex for the wear gauge.</summary>
-    public string WearColorHex => WearPercent switch
-    {
-        null => StatusColors.Neutral,
-        <= 20 => StatusColors.Good,
-        <= 50 => StatusColors.Warning,
-        <= 80 => StatusColors.Elevated,
-        _ => StatusColors.Bad
-    };
+    /// <remarks>
+    /// By the verdict's limits: green, blue from half the rated endurance used, and amber from
+    /// <see cref="ReplaceAtWearPercent"/>, where the verdict says to plan a replacement; red only for a failing drive.
+    /// It turned amber past 20% wear and red past 80%, under a green "Healthy" (#3312).
+    /// </remarks>
+    public string WearColorHex => Condition == DiskCondition.Failing && WearPercent is not null
+        ? StatusColors.Bad
+        : WearPercent switch
+        {
+            null => StatusColors.Neutral,
+            >= ReplaceAtWearPercent => StatusColors.Warning,
+            >= 50 => StatusColors.Info,
+            _ => StatusColors.Good,
+        };
 
     /// <summary>The read error count as the card shows it, or "—" when the drive does not report it.</summary>
     public string ReadErrorsDisplay => ReadErrors?.ToString(CultureInfo.InvariantCulture) ?? "—";

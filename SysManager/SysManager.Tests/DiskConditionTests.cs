@@ -98,6 +98,44 @@ public class DiskConditionTests
         Assert.Equal(colour, drive.VerdictColorHex);
     }
 
+    /// <summary>
+    /// The verdict counts wear as normal until the replace line, and the gauges beside it turned amber past 20% wear
+    /// and red past 80%, under a green "Healthy" (#3312).
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(25)]
+    [InlineData(55)]
+    [InlineData(85)]
+    [InlineData(89)]
+    public void AFineDrive_NeverGetsAnAmberOrRedGauge(int wear)
+    {
+        var drive = Drive(wear: wear, celsius: 38);
+        string[] alarming = [StatusColors.Warning, StatusColors.Elevated, StatusColors.Bad];
+
+        Assert.Equal(DiskCondition.Fine, drive.Condition);
+        Assert.DoesNotContain(drive.WearColorHex, alarming);
+        Assert.DoesNotContain(drive.HealthPercentColorHex, alarming);
+    }
+
+    /// <summary>
+    /// One drive Windows could not report scored the stand-in 80, the lowest of the drives, and the Dashboard read
+    /// that as "Disk health degrading" beside a healthy one (#3312).
+    /// </summary>
+    [Fact]
+    public void AHealthyDrive_BesideOneThatCouldNotBeRead_IsHealthy_AndTheAlertSaysSo()
+    {
+        var result = HealthScoreService.Evaluate(null, [Drive(wear: 5, celsius: 35), Drive(status: "Unknown")],
+            null, null, null);
+        var (title, severity) = DashboardViewModel.ClassifySmartHealth(
+            result.DiskScore, result.IsUnavailable(HealthScoreService.DiskComponent), result.UnreadDisks);
+
+        Assert.Equal(100, result.DiskScore);
+        Assert.Equal(1, result.UnreadDisks);
+        Assert.Equal(AlertSeverity.Green, severity);
+        Assert.Equal("All SMART indicators healthy; 1 drive could not be read", title);
+    }
+
     [Fact]
     public void TheReportedDrive_GetsNoDashboardAlert_AndNoBackupAdvice()
     {

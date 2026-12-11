@@ -10,6 +10,32 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.31] - 2026-12-11
+
+**Four fixes: the diagnostics bundle's errors.txt keeps the newest errors of every log and says what it left out,
+Right-Click Menu no longer calls a 32-bit program's add-on a leftover, and About says so before an update when
+SysManager.exe is marked Read-only, and says how a download ended and how to load What's new.**
+
+### Fixed
+- The diagnostics bundle's errors.txt stopped at its 256 KB limit part-way through the newest log, when a failure
+  repeated often enough to fill it: the errors just before the bundle was saved were the ones left out, no older log
+  was read, and nothing in the file said so. Each log now has its own share, the newest the largest, and keeps its
+  most recent errors, every kept log is read, and a line says when older errors of a log were left out (#3287).
+- Right-Click Menu described the add-on of an installed 32-bit program, such as the 32-bit 7-Zip, as left behind by a
+  program that is no longer installed, because it looked for the add-on only where 64-bit programs register theirs.
+  It now looks where 32-bit programs register theirs too and says it is a 32-bit add-on. An add-on registered by a
+  file name alone is looked up in Windows' own folders, where Windows loads it from, and no longer in the folder
+  SysManager was started from, so its source names the right program (#3292).
+- About's Install and Go back closed SysManager, failed, and opened the old build again with "Windows did not let
+  SysManager replace its own file" when SysManager.exe was marked Read-only, as a copy from a CD or an ISO is, and
+  every later try went the same way. About now says before it closes anything that the file is marked Read-only and
+  how to clear it (#3297).
+- About wrote why a download ended to rows that were all hidden when you cancelled it, or when a newer version was
+  found while it downloaded or while Install checked it: the bar or the Install button went away and nothing said
+  why, to the eye or to a screen reader. Those endings now have a row of their own. And What's new was blank, under
+  its heading, whenever the check at startup was skipped, as it is on the first start after an update: it now says
+  that release notes are read from GitHub when you ask, and to press Refresh (#3302).
+
 ## [1.137.30] - 2026-12-11
 
 **Two fixes: Run as administrator with another account's password now follows your own account over Remote Desktop

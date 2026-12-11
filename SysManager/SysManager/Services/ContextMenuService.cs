@@ -285,7 +285,7 @@ public sealed partial class ContextMenuService : IContextMenuService
 
                         if (!seen.Add(clsid + "|" + location)) continue;
 
-                        var (friendly, dll) = ResolveClsid(clsid);
+                        var (friendly, dll, only32Bit) = ResolveHandlerClass(clsid);
                         var displayName = !string.IsNullOrWhiteSpace(friendly) ? friendly
                             : !string.IsNullOrWhiteSpace(handlerName) && !ClsidPattern().IsMatch(handlerName) ? handlerName
                             : !string.IsNullOrWhiteSpace(description) && !ClsidPattern().IsMatch(description)
@@ -310,7 +310,7 @@ public sealed partial class ContextMenuService : IContextMenuService
                             // hiding it is reversible, and refusing outright would be guessing at what
                             // the user is allowed to want.
                             IsSystemEntry = IsWindowsOwned(dll),
-                            Explanation = HandlerExplanation(dll)
+                            Explanation = HandlerExplanation(dll, only32Bit)
                         });
                     }
                     catch (SecurityException ex) { Log.Debug("Shell extension inaccessible {Name}: {Error}", handlerName, ex.Message); }
@@ -412,10 +412,35 @@ public sealed partial class ContextMenuService : IContextMenuService
     /// </remarks>
     internal (string Friendly, string Dll) ResolveClsid(string clsid)
     {
+        var (friendly, dll, _) = ResolveClass($@"CLSID\{clsid}");
+        return (friendly, dll);
+    }
+
+    /// <summary>
+    /// <see cref="ResolveClsid"/>, and when the class is not registered for 64-bit programs, where 32-bit programs
+    /// look, <c>WOW6432Node\CLSID</c>, with <c>Only32Bit</c> set.
+    /// </summary>
+    /// <remarks>
+    /// A 32-bit installer on 64-bit Windows writes its handler where both views see it and its class where only
+    /// 32-bit programs do. Looked for only under <c>CLSID</c>, the add-on of an installed program was described as
+    /// left behind by one that is gone (#3292).
+    /// </remarks>
+    internal (string Friendly, string Dll, bool Only32Bit) ResolveHandlerClass(string clsid)
+    {
+        var native = ResolveClass($@"CLSID\{clsid}");
+        if (native.Found) return (native.Friendly, native.Dll, false);
+
+        var wow = ResolveClass($@"WOW6432Node\CLSID\{clsid}");
+        return (wow.Friendly, wow.Dll, wow.Found);
+    }
+
+    /// <summary>The name and server of the class at <paramref name="keyPath"/>, and whether it is there at all.</summary>
+    private (string Friendly, string Dll, bool Found) ResolveClass(string keyPath)
+    {
         try
         {
-            using var clsidKey = _classesRoot.OpenSubKey($@"CLSID\{clsid}", writable: false);
-            if (clsidKey is null) return ("", "");
+            using var clsidKey = _classesRoot.OpenSubKey(keyPath, writable: false);
+            if (clsidKey is null) return ("", "", false);
 
             var friendly = clsidKey.GetValue("")?.ToString() ?? "";
 
@@ -427,11 +452,11 @@ public sealed partial class ContextMenuService : IContextMenuService
                 if (!string.IsNullOrWhiteSpace(path)) { dll = Unwrapped(path); break; }
             }
 
-            return (friendly.Trim(), dll);
+            return (friendly.Trim(), dll, true);
         }
-        catch (SecurityException) { return ("", ""); }
-        catch (UnauthorizedAccessException) { return ("", ""); }
-        catch (IOException) { return ("", ""); }
+        catch (SecurityException) { return ("", "", false); }
+        catch (UnauthorizedAccessException) { return ("", "", false); }
+        catch (IOException) { return ("", "", false); }
     }
 
     /// <summary>
@@ -447,8 +472,11 @@ public sealed partial class ContextMenuService : IContextMenuService
     }
 
     /// <summary>Plain-language line for a handler row, since it has no command to describe.</summary>
-    private static string HandlerExplanation(string dll) =>
-        string.IsNullOrWhiteSpace(dll)
+    private static string HandlerExplanation(string dll, bool only32Bit) =>
+        only32Bit
+            ? "A 32-bit program's add-on. File Explorer is 64-bit and does not load it, so it does not slow your "
+              + "right-click menu; the Open and Save windows of 32-bit programs use it."
+        : string.IsNullOrWhiteSpace(dll)
             ? "An add-on registered by a program that is no longer installed, or whose file is missing. "
               + "Explorer still looks for it every time you right-click."
             : "An add-on from another program that adds its own items to the right-click menu. Explorer "
@@ -1289,8 +1317,20 @@ public sealed partial class ContextMenuService : IContextMenuService
     /// Names the program a file belongs to, preferring its product then its company name, and falling
     /// back to the bare file name when the file is not there to ask.
     /// </summary>
+    /// <remarks>
+    /// A file name alone is the file Windows loads, its copy in Windows' own folders
+    /// (<see cref="SystemPaths.InWindowsFolders"/>), as <see cref="IsWindowsOwned"/> judges it: asked as written, it
+    /// was read from the folder SysManager was started from (#3292).
+    /// </remarks>
     private static string DescribeFile(string path)
     {
+        if (path.IndexOfAny(['\\', '/', ':']) < 0)
+        {
+            var windowsCopy = SystemPaths.InWindowsFolders(path);
+            if (windowsCopy.Length == 0) return Path.GetFileNameWithoutExtension(path);
+            path = windowsCopy;
+        }
+
         if (File.Exists(path))
         {
             var vi = FileVersionInfo.GetVersionInfo(path);

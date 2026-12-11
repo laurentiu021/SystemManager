@@ -271,6 +271,10 @@ internal static class UpdateApplier
     /// <summary>The refusal <see cref="IsValidApplyTarget"/> gives for a target under Windows or Program Files.</summary>
     internal const string ProtectedFolderReason = "the target is inside a protected system directory";
 
+    /// <summary>What <see cref="WhyItCannotReplace"/> says of a target marked Read-only.</summary>
+    internal const string ReadOnlyReason =
+        "its file is marked Read-only (untick Read-only in the file's Properties to let it)";
+
     /// <summary>
     /// Why the applier would not replace <paramref name="targetExe"/>, as words for the person, or null when it would.
     /// </summary>
@@ -278,7 +282,9 @@ internal static class UpdateApplier
     /// The applier runs after SysManager has closed, so its own refusal could only be written to the log: under
     /// Program Files, Install and Go back closed SysManager for good, every time, with nothing said (#2725). Asked in
     /// SysManager before it confirms, this is <see cref="IsValidApplyTarget"/>, which <c>Run</c> still applies, and
-    /// whether the folder takes a new file at all, since the new build is staged beside the old one.
+    /// whether the folder takes a new file at all, since the new build is staged beside the old one, and whether the
+    /// file is marked Read-only, which Windows refuses at once to replace: the swap failed after SysManager had closed,
+    /// and every later try the same way (#3297).
     /// </remarks>
     /// <param name="canCreateFileIn">Whether a file can be created in a folder; the real attempt unless a test passes its own.</param>
     internal static string? WhyItCannotReplace(string targetExe, Func<string, bool>? canCreateFileIn = null)
@@ -286,10 +292,26 @@ internal static class UpdateApplier
         if (!IsValidApplyTarget(targetExe, out var reason))
             return reason == ProtectedFolderReason ? "it runs from a folder Windows protects, such as Program Files" : reason;
 
-        var folder = Path.GetDirectoryName(Path.GetFullPath(targetExe));
+        var full = Path.GetFullPath(targetExe);
+        if (IsReadOnly(full)) return ReadOnlyReason;
+
+        var folder = Path.GetDirectoryName(full);
         return string.IsNullOrEmpty(folder) || !(canCreateFileIn ?? CanCreateFileIn)(folder)
             ? "it cannot write to the folder it runs from"
             : null;
+    }
+
+    /// <summary>Whether <paramref name="path"/> is marked Read-only; false when its attributes cannot be read.</summary>
+    private static bool IsReadOnly(string path)
+    {
+        try
+        {
+            return File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Creates, and at once deletes, a file in <paramref name="folder"/>.</summary>

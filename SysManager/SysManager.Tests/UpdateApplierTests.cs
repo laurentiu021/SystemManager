@@ -912,6 +912,28 @@ public class UpdateApplierTests
         finally { dir.Delete(recursive: true); }
     }
 
+    /// <summary>
+    /// Windows refuses at once to replace a Read-only file, so the swap failed after SysManager had closed, and every
+    /// later try the same way, with nothing said about what to change (#3297).
+    /// </summary>
+    [Fact]
+    public void WhyItCannotReplace_AReadOnlyCopy_SaysItIsReadOnly()
+    {
+        var dir = Directory.CreateTempSubdirectory("ApplierTarget_");
+        try
+        {
+            var target = CopyOfThisBuild(dir);
+            File.SetAttributes(target, FileAttributes.ReadOnly);
+
+            Assert.Equal(UpdateApplier.ReadOnlyReason, UpdateApplier.WhyItCannotReplace(target));
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(dir.FullName)) File.SetAttributes(file, FileAttributes.Normal);
+            dir.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void WhyItCannotReplace_AWritableCopyOfThisBuild_IsNothing_AndLeavesNoFileBehind()
     {

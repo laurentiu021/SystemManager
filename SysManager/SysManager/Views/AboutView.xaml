@@ -297,6 +297,19 @@
                                        TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite" helpers:LiveRegion.Announces="True"/>
                         </DockPanel>
+
+                        <!-- A download that ended with nothing to install and nothing wrong: cancelled, or overtaken by
+                             a newer version found while it downloaded or while Install checked it. Each of those turns
+                             every row above off, so the line saying why was never drawn, nor read out (#3302). The
+                             same shape as the two rows above, in the muted colours: nothing went wrong. -->
+                        <DockPanel Margin="0,14,0,0"
+                                   Visibility="{Binding ShowsDownloadNote, Converter={StaticResource FlexVis}}">
+                            <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{DynamicResource TextMuted}"
+                                     VerticalAlignment="Top" Margin="0,5,8,0"/>
+                            <TextBlock Text="{Binding DownloadStatus}" Style="{StaticResource SectionTitle}" Foreground="{DynamicResource TextSecondary}"
+                                       TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" helpers:LiveRegion.Announces="True"/>
+                        </DockPanel>
                     </StackPanel>
                 </Border>
 
@@ -391,6 +404,14 @@
                                       Title="Could not reach GitHub"
                                       Message="Release notes need a connection. Check yours and press Refresh."
                                       Visibility="{Binding HistoryUnavailable, Converter={StaticResource FlexVis}}"/>
+
+                        <!-- Not asked for: the check at startup was skipped, as it is on the first start after an
+                             update, and it is what fetches the notes. Nothing goes online on its own, and the section
+                             says how to load them rather than showing its heading over nothing (#3302). -->
+                        <v:EmptyState Glyph="&#xE946;"
+                                      Title="No release notes loaded yet"
+                                      Message="Release notes are read from GitHub when you ask. Press Refresh to load them."
+                                      Visibility="{Binding HistoryNotLoaded, Converter={StaticResource FlexVis}}"/>
                     </StackPanel>
                 </Border>
 

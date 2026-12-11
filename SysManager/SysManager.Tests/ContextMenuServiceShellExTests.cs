@@ -2,6 +2,7 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
 using NSubstitute;
@@ -446,6 +447,47 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         GivenComClass(Archiver, "Test Archiver Shell Extension", dll.Length == 0 ? null : dll);
 
         Assert.False(Assert.Single(Scan()).IsSystemEntry);
+    }
+
+    /// <summary>
+    /// A 32-bit program on 64-bit Windows registers its add-on's class where 32-bit programs look, under
+    /// <c>WOW6432Node\CLSID</c>, and its handler where both do. Looked for only under <c>CLSID</c>, the add-on of an
+    /// installed program was described as left behind by one that is gone (#3292).
+    /// </summary>
+    [Fact]
+    public void ScanEntries_FindsA32BitProgramsAddOn_AndSaysItIs32Bit()
+    {
+        const string dll = @"C:\Program Files (x86)\TestArchiver\ext32.dll";
+        GivenHandler("*", "TestArchiver32", Archiver);
+        using (var key = _root.CreateSubKey($@"WOW6432Node\CLSID\{Archiver}", writable: true)!)
+        {
+            key.SetValue("", "Test Archiver 32-bit Shell Extension");
+            using var server = key.CreateSubKey("InprocServer32", writable: true)!;
+            server.SetValue("", dll);
+        }
+
+        var entry = Assert.Single(Scan());
+
+        Assert.Equal("Test Archiver 32-bit Shell Extension", entry.Name);
+        Assert.Equal(dll, entry.Command);
+        Assert.Contains("32-bit", entry.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("no longer installed", entry.Explanation, StringComparison.Ordinal);
+        Assert.False(entry.IsSystemEntry);
+    }
+
+    /// <summary>
+    /// A server registered by a file name alone is the file Windows loads from its own folders. Its source was read
+    /// from a file of that name in the folder SysManager was started from, and so named no program (#3292).
+    /// </summary>
+    [Fact]
+    public void ScanEntries_NamesTheSourceOfABareFileName_FromWindowsOwnCopy()
+    {
+        GivenHandler("*", "TestBareName", Archiver);
+        GivenComClass(Archiver, "Test Bare Name", "shell32.dll");
+        var product = FileVersionInfo.GetVersionInfo(Path.Combine(Environment.SystemDirectory, "shell32.dll")).ProductName;
+        Assert.False(string.IsNullOrWhiteSpace(product), "shell32.dll names no product here; this test proves nothing.");
+
+        Assert.Equal(product, Assert.Single(Scan()).Source);
     }
 
     [Fact]

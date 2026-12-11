@@ -74,6 +74,12 @@ public sealed partial class AboutViewModel : ViewModelBase
     /// </remarks>
     [ObservableProperty] private bool _historyUnavailable;
 
+    /// <summary>
+    /// True when the release notes were not asked for, because the check at startup was skipped, so the section says
+    /// how to load them rather than showing its heading over nothing (#3302).
+    /// </summary>
+    [ObservableProperty] private bool _historyNotLoaded;
+
     [ObservableProperty] private string _currentVersion = UpdateService.CurrentVersion.ToString(3);
 
     /// <summary>The commit this build came from, shortened, or empty when the build does not carry one.</summary>
@@ -106,10 +112,14 @@ public sealed partial class AboutViewModel : ViewModelBase
     // Download state
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowDownloadButton))]
+    [NotifyPropertyChangedFor(nameof(ShowsDownloadNote))]
     private bool _isDownloading;
 
     [ObservableProperty] private int _downloadPercent;
-    [ObservableProperty] private string _downloadStatus = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsDownloadNote))]
+    private string _downloadStatus = string.Empty;
 
     /// <summary>
     /// The line under the download bar, counting the megabytes as they arrive. Its own property, so the progress
@@ -120,9 +130,12 @@ public sealed partial class AboutViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowDownloadButton))]
+    [NotifyPropertyChangedFor(nameof(ShowsDownloadNote))]
     private string? _downloadedPath;
 
-    [ObservableProperty] private bool _autoDownloadFailed;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsDownloadNote))]
+    private bool _autoDownloadFailed;
 
     /// <summary>
     /// True when this running copy is the one winget's own portable installer manages. Set once at
@@ -152,9 +165,20 @@ public sealed partial class AboutViewModel : ViewModelBase
     /// hash could not be fetched, the running copy could not be found, or the new version would not start. The view
     /// then shows the reason in a warning row in place of the green one, with Install still offered.
     /// </summary>
-    [ObservableProperty] private bool _installFailed;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsDownloadNote))]
+    private bool _installFailed;
 
     public bool ShowDownloadButton => !IsDownloading && string.IsNullOrEmpty(DownloadedPath) && !IsManagedByWinGet;
+
+    /// <summary>
+    /// True when a download ended with nothing to install and nothing wrong, and <see cref="DownloadStatus"/> says
+    /// why: it was cancelled, or a newer release was found while it downloaded or while Install checked it. Every
+    /// other row showing <see cref="DownloadStatus"/> is off then (#3302).
+    /// </summary>
+    public bool ShowsDownloadNote =>
+        !IsDownloading && string.IsNullOrEmpty(DownloadedPath) && !AutoDownloadFailed && !InstallFailed
+        && !string.IsNullOrEmpty(DownloadStatus);
 
     /// <summary>
     /// True when the previous build was retained and can be restored. Drives the visibility of the
@@ -402,6 +426,7 @@ public sealed partial class AboutViewModel : ViewModelBase
             // used to do (#2614). Nothing is written over it, so the next launch reads it again.
             Log.Warning("Startup update check skipped: the saved setting could not be read");
             UpdateStatus = "The saved settings for the checks at startup could not be read, so neither ran. Use Check for updates to look now.";
+            HistoryNotLoaded = ReleaseHistory.Count == 0;
             return;
         }
 
@@ -413,7 +438,8 @@ public sealed partial class AboutViewModel : ViewModelBase
             Log.Debug("Startup update check skipped (enabled={Enabled}, last={Last})",
                 preference.CheckOnStartup, preference.LastCheckUtc);
             // The release history is not fetched either: it comes from GitHub too, and Refresh loads
-            // it when asked.
+            // it when asked, which the section says rather than showing its heading over nothing (#3302).
+            HistoryNotLoaded = ReleaseHistory.Count == 0;
             UpdateStatus = _failedUpdate is { } failed
                 ? $"{FailedUpdateLine(failed)} Use Check for updates to look for it again."
                 : preference.CheckOnStartup
@@ -523,6 +549,7 @@ public sealed partial class AboutViewModel : ViewModelBase
     [RelayCommand]
     private async Task LoadHistoryAsync()
     {
+        HistoryNotLoaded = false;
         try
         {
             var list = await _updates.GetRecentAsync(10);

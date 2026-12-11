@@ -303,8 +303,11 @@ public sealed partial class DiagnosticsBundleService
     /// lines are kept. A line that does not start a new timestamped entry is a continuation of
     /// whichever entry came before it — that is how Serilog renders an exception's stack trace and any
     /// embedded newline in a message, with no timestamp of its own (<see cref="LogService"/>'s sink).
-    /// Stops once <see cref="MaxErrorBytes"/> is reached, so one log full of the same repeated failure
-    /// cannot crowd out a different one in an older file.
+    /// Each log has its own share of <see cref="MaxErrorBytes"/>, the newest half of it and the others the rest
+    /// between them, and keeps its most recent entries within it, with a line saying what was left out: so one log full
+    /// of the same repeated failure cannot crowd out a different one in an older file, nor the newest errors of its own.
+    /// One budget for all the logs stopped part-way through the newest, read from its first line, and read no other,
+    /// silently (#3287).
     /// </remarks>
     internal static string BuildErrorsText(string logDir, CancellationToken ct = default)
     {
@@ -323,36 +326,73 @@ public sealed partial class DiagnosticsBundleService
             return "The log folder could not be read.";
         }
 
-        foreach (var file in files)
+        for (var i = 0; i < files.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            if (sb.Length >= MaxErrorBytes) break;
-            AppendErrorLines(file, sb);
+            AppendErrorLines(files[i], ErrorShare(i, files.Count), sb);
         }
 
         return sb.Length > 0 ? sb.ToString() : "No [ERR] or [FTL] lines were found in any retained log.";
     }
 
-    private static void AppendErrorLines(string path, StringBuilder sb)
+    /// <summary>
+    /// How much of <see cref="MaxErrorBytes"/> the <paramref name="index"/>-th newest of <paramref name="count"/> logs
+    /// may fill: half for the newest, the rest shared by the others, and at least 4 KB each so an older log's error
+    /// always fits.
+    /// </summary>
+    internal static long ErrorShare(int index, int count) =>
+        count == 1 ? MaxErrorBytes
+        : index == 0 ? MaxErrorBytes / 2
+        : Math.Max(4 * 1024, MaxErrorBytes / 2 / (count - 1));
+
+    /// <summary>
+    /// The <c>[ERR]</c>/<c>[FTL]</c> entries of one log, its most recent within <paramref name="share"/>, with a line
+    /// first saying how much older error text was left out.
+    /// </summary>
+    private static void AppendErrorLines(string path, long share, StringBuilder sb)
     {
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var reader = new StreamReader(stream, Encoding.UTF8);
 
-            var collecting = false;
+            Queue<string> kept = [];
+            long keptLength = 0, dropped = 0;
+            StringBuilder? entry = null;
+
+            void Close()
+            {
+                if (entry is null) return;
+                var text = entry.ToString();
+                entry = null;
+                kept.Enqueue(text);
+                keptLength += text.Length;
+                while (keptLength > share && kept.Count > 1)
+                {
+                    var oldest = kept.Dequeue();
+                    keptLength -= oldest.Length;
+                    dropped += oldest.Length;
+                }
+            }
+
             string? line;
             while ((line = reader.ReadLine()) is not null)
             {
                 var entryStart = LogEntryStart().Match(line);
                 if (entryStart.Success)
-                    collecting = entryStart.Groups[1].Value is "ERR" or "FTL";
-
-                if (!collecting) continue;
-
-                sb.AppendLine(line);
-                if (sb.Length >= MaxErrorBytes) return;
+                {
+                    Close();
+                    if (entryStart.Groups[1].Value is "ERR" or "FTL") entry = new StringBuilder();
+                }
+                entry?.AppendLine(line);
             }
+            Close();
+
+            if (dropped > 0)
+                sb.AppendLine(CultureInfo.InvariantCulture,
+                    $"[SysManager: {Math.Max(1, dropped / 1024)} KB of older errors in {Path.GetFileName(path)} were left "
+                    + $"out to keep the bundle small enough to attach. What follows are its most recent errors.]");
+            foreach (var text in kept) sb.Append(text);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -544,7 +584,8 @@ public sealed partial class DiagnosticsBundleService
         sb.AppendLine("                     graphics, motherboard, drives and their health, network adapters.");
         sb.AppendLine("  errors.txt         Every line the log marked [ERR] or [FTL], with its continuation");
         sb.AppendLine("                     lines, from EVERY log file still kept on this PC — not only the");
-        sb.AppendLine("                     ones below — so an older error is not left out.");
+        sb.AppendLine("                     ones below — so an older error is not left out. A log with more");
+        sb.AppendLine("                     errors than fit keeps its most recent ones, and says so.");
         sb.AppendLine("  windows-events.txt Windows' own record of a crash SysManager could not log itself (a");
         sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
             $"                     native fault or a hang), from the last {WindowsEventsDays} days, or as far"));

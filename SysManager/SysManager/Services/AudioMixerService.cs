@@ -892,25 +892,38 @@ public sealed class AudioMixerService : IAudioMixerService, IDisposable
     // key and therefore misses the cache and re-resolves, so a row can never show a prior process's
     // stale name/icon. Bounded so a long session with many short-lived audio apps can't grow it
     // without limit. The slow MainModule walk is thus paid once per app-session-group, not per tick.
-    private readonly Dictionary<string, (string Name, string Path)> _identityCache = new(StringComparer.Ordinal);
-    private const int IdentityCacheMax = 256;
+    private readonly AppIdentityCache _identityCache = new(ResolveProcess);
 
-    private (string Name, string Path) ResolveIdentityCached(string groupKey, uint pid, bool pidKnown)
+    private (string Name, string Path) ResolveIdentityCached(string groupKey, uint pid, bool pidKnown) =>
+        _identityCache.Get(groupKey, pid, pidKnown);
+
+    /// <summary>
+    /// The name and file of each app's sessions, by group key, resolved once. Internal so a test can supply the
+    /// lookup.
+    /// </summary>
+    internal sealed class AppIdentityCache(Func<uint, bool, (string Name, string Path, bool Found)> resolve)
     {
-        if (_identityCache.TryGetValue(groupKey, out var cached)) return cached;
+        private const int Max = 256;
+        private readonly Dictionary<string, (string Name, string Path)> _cache = new(StringComparer.Ordinal);
 
-        var resolved = ResolveProcess(pid, pidKnown);
-        if (_identityCache.Count >= IdentityCacheMax) _identityCache.Clear();
-        _identityCache[groupKey] = resolved;
-        return resolved;
+        /// <summary>The identity of <paramref name="groupKey"/>, looked up with <paramref name="pid"/> when not held.</summary>
+        public (string Name, string Path) Get(string groupKey, uint pid, bool pidKnown)
+        {
+            if (_cache.TryGetValue(groupKey, out var cached)) return cached;
+
+            var (name, path, _) = resolve(pid, pidKnown);
+            if (_cache.Count >= Max) _cache.Clear();
+            _cache[groupKey] = (name, path);
+            return (name, path);
+        }
     }
 
-    private static (string Name, string Path) ResolveProcess(uint pid, bool pidKnown)
+    private static (string Name, string Path, bool Found) ResolveProcess(uint pid, bool pidKnown)
     {
         // A non-system session whose PID couldn't be read (GetProcessId failed → pid 0) must not
         // be mislabeled "System Sounds" (that name is reserved for the real system-sounds session,
         // routed via GroupAccumulator.IsSystemSounds). Give it a neutral label instead.
-        if (!pidKnown || pid == 0) return ("Unknown app", string.Empty);
+        if (!pidKnown || pid == 0) return ("Unknown app", string.Empty, false);
         try
         {
             using var p = Process.GetProcessById((int)pid);
@@ -928,10 +941,10 @@ public sealed class AudioMixerService : IAudioMixerService, IDisposable
             // refresh of the mixer (#2718).
             var description = FileDescription.Of(path);
             if (!string.IsNullOrWhiteSpace(description)) name = description;
-            return (name, path);
+            return (name, path, true);
         }
-        catch (ArgumentException) { return ($"PID {pid}", string.Empty); }   // exited mid-enumeration
-        catch (InvalidOperationException) { return ($"PID {pid}", string.Empty); }
+        catch (ArgumentException) { return ($"PID {pid}", string.Empty, false); }   // exited mid-enumeration
+        catch (InvalidOperationException) { return ($"PID {pid}", string.Empty, false); }
     }
 
     /// <summary>

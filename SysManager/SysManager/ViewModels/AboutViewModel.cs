@@ -74,6 +74,12 @@ public sealed partial class AboutViewModel : ViewModelBase
     /// </remarks>
     [ObservableProperty] private bool _historyUnavailable;
 
+    /// <summary>
+    /// True when the release notes were not asked for, because the check at startup was skipped, so the section says
+    /// how to load them rather than showing its heading over nothing (#3302).
+    /// </summary>
+    [ObservableProperty] private bool _historyNotLoaded;
+
     [ObservableProperty] private string _currentVersion = UpdateService.CurrentVersion.ToString(3);
 
     /// <summary>The commit this build came from, shortened, or empty when the build does not carry one.</summary>
@@ -155,6 +161,13 @@ public sealed partial class AboutViewModel : ViewModelBase
     [ObservableProperty] private bool _installFailed;
 
     public bool ShowDownloadButton => !IsDownloading && string.IsNullOrEmpty(DownloadedPath) && !IsManagedByWinGet;
+
+    /// <summary>
+    /// True when a download ended with nothing to install and nothing wrong, and <see cref="DownloadStatus"/> says
+    /// why: it was cancelled, or a newer release was found while it downloaded or while Install checked it. Every
+    /// other row showing <see cref="DownloadStatus"/> is off then (#3302).
+    /// </summary>
+    public bool ShowsDownloadNote => false;
 
     /// <summary>
     /// True when the previous build was retained and can be restored. Drives the visibility of the

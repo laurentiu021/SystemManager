@@ -891,6 +891,8 @@ public sealed class AboutViewModelUpdateGateTests : IDisposable
         // user stopped, and the Download button has to come back.
         Assert.False(vm.AutoDownloadFailed);
         Assert.False(vm.IsDownloading);
+        // Every other row showing the line is off, so it has one of its own (#3302).
+        Assert.True(vm.ShowsDownloadNote);
     }
 
     /// <summary>
@@ -1012,6 +1014,7 @@ public sealed class AboutViewModelUpdateGateTests : IDisposable
         Assert.Empty(vm.LatestVersionLabel);        // nothing came back, because nothing was asked
         Assert.False(vm.UpdateCheckFailed);         // and it is not presented as an error
         Assert.Contains("off", vm.UpdateStatus, StringComparison.OrdinalIgnoreCase);
+        Assert.True(vm.HistoryNotLoaded);           // What's new says how to load the notes (#3302)
     }
 
     [Fact]
@@ -1028,6 +1031,30 @@ public sealed class AboutViewModelUpdateGateTests : IDisposable
         await updates.DidNotReceive().GetLatestAsync(Arg.Any<CancellationToken>());
         Assert.False(vm.UpdateCheckFailed);
         Assert.Contains("recently", vm.UpdateStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// A skipped check at startup does not fetch the release notes, and What's new showed its heading over nothing,
+    /// on the first start after every update (#3302). It says how to load them until they are loaded.
+    /// </summary>
+    [Fact]
+    public async Task WithTheStartupCheckSkipped_WhatsNewSaysHowToLoadTheNotes_UntilTheyAreLoaded()
+    {
+        var prefs = new UpdateCheckPreferenceService(_dir);
+        prefs.RecordCheck(DateTimeOffset.UtcNow);
+        var updates = NewUpdates();
+
+        using var vm = NewVm(prefs, updates);
+        await vm.InitializationComplete;
+
+        Assert.Empty(vm.ReleaseHistory);
+        Assert.True(vm.HistoryNotLoaded);
+
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        Assert.NotEmpty(vm.ReleaseHistory);
+        Assert.False(vm.HistoryNotLoaded);
+        Assert.False(vm.HistoryUnavailable);
     }
 
     [Fact]

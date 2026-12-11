@@ -336,6 +336,7 @@ public sealed class AboutUpdateExitTests : IDisposable
         Assert.Equal(AboutViewModel.NewerReleaseWhileDownloadingLine, vm.DownloadStatus);
         Assert.Null(vm.DownloadedPath);
         Assert.True(vm.ShowDownloadButton);
+        Assert.True(vm.ShowsDownloadNote);      // the line has a row to be shown in (#3302)
     }
 
     [Fact]
@@ -358,6 +359,7 @@ public sealed class AboutUpdateExitTests : IDisposable
 
         Assert.Equal(file, vm.DownloadedPath);
         Assert.StartsWith("Download complete.", vm.DownloadStatus, StringComparison.Ordinal);
+        Assert.False(vm.ShowsDownloadNote);     // the green row shows it, and only that one
     }
 
     [Fact]
@@ -383,6 +385,7 @@ public sealed class AboutUpdateExitTests : IDisposable
         Assert.Null(vm.DownloadedPath);
         Assert.False(vm.InstallFailed);
         Assert.True(vm.ShowDownloadButton);
+        Assert.True(vm.ShowsDownloadNote);      // the line has a row to be shown in (#3302)
     }
 
     // ── Refused before SysManager closes when it cannot replace itself (#2725) ───────────────────

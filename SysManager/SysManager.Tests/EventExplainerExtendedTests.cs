@@ -179,14 +179,68 @@ public class EventExplainerExtendedTests
         Assert.Contains(".dmp", e.Recommendation, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AnApplicationsCrashReport_IsExplainedAsOne()
+    // ---- Windows Error Reporting 1001: the report kind is in the message (#3342) ----
+    // Windows writes 1001 for every problem report it files, and most in a typical Application log are Store or
+    // Windows Update failures. Each was explained as a program crash, with advice to look at an Application Error that
+    // does not exist; a blue screen report got the same.
+
+    private static FriendlyEventEntry Report(string kind) => new()
     {
-        var e = Make("Windows Error Reporting", 1001, EventSeverity.Info);
+        ProviderName = "Windows Error Reporting",
+        EventId = 1001,
+        Severity = EventSeverity.Info,
+        Message = "Fault bucket 1234567890, type 5",
+        FullMessage = $"Fault bucket 1234567890, type 5\r\nEvent Name: {kind}\r\nResponse: Not available\r\nCab Id: 0",
+    };
+
+    private static readonly Dictionary<string, string> ReportExplanations = new(StringComparer.Ordinal)
+    {
+        ["crash"] = "A program crashed, and Windows filed a problem report about it.",
+        ["hang"] = "A program stopped responding, and Windows filed a problem report about it.",
+        ["bluescreen"] = "Windows recovered from a blue screen or a driver problem, and filed a problem report about it.",
+        ["update"] = "A Microsoft Store or Windows Update check, download or install failed, and Windows filed a "
+                     + "problem report about it.",
+        ["other"] = "Windows filed a problem report with Windows Error Reporting.",
+    };
+
+    [Theory]
+    [InlineData("APPCRASH", "crash")]
+    [InlineData("BEX64", "crash")]
+    [InlineData("AppHangB1", "hang")]
+    [InlineData("BlueScreen", "bluescreen")]
+    [InlineData("LiveKernelEvent", "bluescreen")]
+    [InlineData("StoreAgentScanForUpdatesFailure0", "update")]
+    [InlineData("WindowsUpdateFailure3", "update")]
+    [InlineData("RADAR_PRE_LEAK_64", "other")]
+    public void AProblemReport_IsExplainedByTheKindOfReport(string kind, string explained)
+    {
+        var e = Report(kind);
 
         EventExplainer.Enrich(e);
 
-        Assert.Equal("A crash report was filed with Windows Error Reporting.", e.Explanation);
+        Assert.Equal(ReportExplanations[explained], e.Explanation);
+    }
+
+    /// <summary>
+    /// The System Report groups events by source and ID and never reads a message, so it gets the neutral sentence,
+    /// not a program crash (#3342).
+    /// </summary>
+    [Fact]
+    public void AProblemReportExplainedWithoutItsMessage_IsNotCalledACrash()
+    {
+        Assert.True(EventExplainer.TryExplain("Windows Error Reporting", 1001, out var info));
+        Assert.Equal("Windows filed a problem report with Windows Error Reporting.", info.Explanation);
+    }
+
+    [Fact]
+    public void AnApplicationsCrashReport_IsExplainedAsOne()
+    {
+        var e = Report("APPCRASH");
+
+        EventExplainer.Enrich(e);
+
+        Assert.Equal("A program crashed, and Windows filed a problem report about it.", e.Explanation);
+        Assert.Contains("Application Error", e.Recommendation, StringComparison.Ordinal);
     }
 
     /// <summary>

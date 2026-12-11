@@ -96,10 +96,69 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
             entry.Xml = xml;
     }
 
-    [ObservableProperty] private int _criticalCount;
-    [ObservableProperty] private int _errorCount;
-    [ObservableProperty] private int _warningCount;
-    [ObservableProperty] private int _infoCount;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CriticalCountText))]
+    private int _criticalCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ErrorCountText))]
+    private int _errorCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WarningCountText))]
+    private int _warningCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InfoCountText))]
+    private int _infoCount;
+
+    /// <summary>
+    /// True once a read of the list has finished. Until then the count cards show no number and the list says nothing
+    /// was read: the tab reads nothing until Refresh, and showed four 0 counts over a bare list, which reads as no
+    /// problems found when nothing had been checked (#3338).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CriticalCountText), nameof(ErrorCountText), nameof(WarningCountText),
+        nameof(InfoCountText), nameof(NothingListedTitle), nameof(NothingListedMessage))]
+    private bool _hasRead;
+
+    /// <summary>The Critical count as the card shows it: no number before the first read.</summary>
+    public string CriticalCountText => CountText(CriticalCount);
+
+    /// <summary>The Errors count as the card shows it: no number before the first read.</summary>
+    public string ErrorCountText => CountText(ErrorCount);
+
+    /// <summary>The Warnings count as the card shows it: no number before the first read.</summary>
+    public string WarningCountText => CountText(WarningCount);
+
+    /// <summary>The Info count as the card shows it: no number before the first read.</summary>
+    public string InfoCountText => CountText(InfoCount);
+
+    private string CountText(int count) => HasRead ? count.ToString(CultureInfo.CurrentCulture) : "—";
+
+    /// <summary>
+    /// Whether the list holds no event while nothing is being read and the log was not refused, which the refused
+    /// overlay explains instead.
+    /// </summary>
+    [ObservableProperty] private bool _showsNothingListed = true;
+
+    /// <summary>The range the last finished read covered, as the range box names it.</summary>
+    private string? _readRange;
+
+    /// <summary>The title of the list with no event in it: nothing read yet, or a read that found none.</summary>
+    public string NothingListedTitle => HasRead ? "No events found" : "Nothing read yet";
+
+    /// <summary>
+    /// The message of the list with no event in it, naming the log and the range a finished read covered.
+    /// </summary>
+    public string NothingListedMessage => HasRead
+        ? $"The {_loadedLog} log has no events {RangePhrase(_readRange)} at the severities switched on."
+        : $"Press Refresh to read the {SelectedLog} log.";
+
+    private static string RangePhrase(string? range) =>
+        range is null || range == "All" ? "at all" : "in the " + range.ToLowerInvariant();
+
+    private void UpdateNothingListed() => ShowsNothingListed = Entries.Count == 0 && !IsBusy && !LoadWasRefused;
 
     [ObservableProperty] private string _logFolder = LogService.LogDir;
     [ObservableProperty] private int _visibleCount;
@@ -155,7 +214,11 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
         // cancelled run's queued UI batches pollute the new Entries list. IsBusy lives
         // in the base class, so observe it here to re-evaluate the command.
         PropertyChanged += OnVmPropertyChanged;
-        Entries.CollectionChanged += (_, _) => ExportCsvCommand.NotifyCanExecuteChanged();
+        Entries.CollectionChanged += (_, _) =>
+        {
+            ExportCsvCommand.NotifyCanExecuteChanged();
+            UpdateNothingListed();
+        };
     }
 
 
@@ -168,6 +231,8 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
             RefreshCommand.NotifyCanExecuteChanged();
             ExportCsvCommand.NotifyCanExecuteChanged();
         }
+        if (e.PropertyName is nameof(IsBusy) or nameof(LoadWasRefused)) UpdateNothingListed();
+        if (e.PropertyName is nameof(SelectedLog) && !HasRead) OnPropertyChanged(nameof(NothingListedMessage));
     }
 
     private void UpdateVisibleCount()
@@ -414,6 +479,9 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
             StatusMessage = DescribeLoad(Entries.Count, _eventLogs.LastOutcome, opt.LogName);
             LoadWasRefused = Entries.Count == 0 && _eventLogs.LastOutcome != EventLogService.ReadOutcome.Ok;
             UpdateVisibleCount();
+            _readRange = SelectedTimeRange;
+            if (HasRead) OnPropertyChanged(nameof(NothingListedMessage));
+            HasRead = true;
             return true;
         }
         catch (OperationCanceledException) { StatusMessage = "Cancelled"; }

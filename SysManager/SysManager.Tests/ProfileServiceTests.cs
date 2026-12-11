@@ -532,6 +532,34 @@ public class ProfileServiceTests : IDisposable
         Assert.Equal("Privacy & Telemetry choices", privacy.DisplayName);
     }
 
+    /// <summary>
+    /// A retired switch that is on is no protection, so on its own it offers no privacy section (#3350). On Windows 11
+    /// 24H2 and later the old Windows Copilot policy is listed while set and is always on; the section was offered,
+    /// carrying every real protection as off, and its schema 2 made an older SysManager refuse the whole profile.
+    /// </summary>
+    [Fact]
+    public void ARetiredSwitchOnItsOwn_OffersNoPrivacySection_AndTheProfileStaysSchemaOne()
+    {
+        var svc = WithPrivacy(FakePrivacy.Toggle("retired", on: true, retired: true),
+            FakePrivacy.Toggle("tips", on: false));
+
+        Assert.DoesNotContain(svc.AvailableSections(), ProfileService.IsPrivacySection);
+        Assert.Equal(1, svc.BuildProfile(ExportedAt).SchemaVersion);
+    }
+
+    /// <summary>Once a protection is on, the retired switch is carried with the rest (#3350).</summary>
+    [Fact]
+    public void WithAProtectionOn_TheRetiredSwitchIsCarriedWithTheRest()
+    {
+        var svc = WithPrivacy(FakePrivacy.Toggle("retired", on: true, retired: true),
+            FakePrivacy.Toggle("tips", on: true));
+        var section = Assert.Single(svc.BuildProfile(ExportedAt).Sections);
+
+        Assert.Equal([("retired", true), ("tips", true)],
+            svc.ReadPrivacyChoices(section)!.Protections.OrderBy(c => c.Key, StringComparer.Ordinal)
+                .Select(c => (c.Key, c.Value)));
+    }
+
     [Fact]
     public void ThePrivacySection_CarriesEveryToggle_OnAndOff()
     {

@@ -10,6 +10,32 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.24] - 2026-12-11
+
+**Four fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer
+reads, System Logs no longer shows four 0 counts before it has read anything or calls every Windows problem report a
+program crash, and the diagnostics bundle says how far back it searched for crashes.**
+
+### Fixed
+- On Windows 11 24H2 and later, with the old Windows Copilot policy still set and no privacy protection on, Profile
+  offered "Privacy & Telemetry choices" for export, ticked, while Privacy & Telemetry said no protection was active.
+  The profile was then written in the newer format, so an older SysManager refused all of it, and imported on another
+  PC it turned off every protection that PC had on. The section is now offered only when a protection Windows still
+  reads is on, as the Privacy & Telemetry status line counts them, and then carries every switch (#3350).
+- System Logs reads nothing until Refresh, and opened on "0 Critical", "0 Errors", "0 Warnings" and "0 Info" over an
+  empty list, which reads as no problems found when nothing had been checked. A read that found no event left the
+  same bare list. Until the first read the counts show no number and the list says nothing was read yet and to press
+  Refresh, and after a read that found none it names the log and the range it read (#3338).
+- System Logs explained every Windows Error Reporting 1001 event as a program crash, and sent you to an Application
+  Error event that was not there. Windows files one for every problem report, most of them failed Store or Windows
+  Update checks, and a blue screen report got the same advice. The explanation now follows the kind of report the
+  event names: a program that crashed or stopped responding, a blue screen or driver problem, or a failed update,
+  and otherwise says Windows filed a problem report, as the System Report now also does (#3342).
+- The diagnostics bundle's windows-events.txt read at most 5,000 events from the Application log, of any kind, and on
+  a PC whose log fills faster than that it stopped days short of the two weeks it searches, and still said no crash
+  was found in the last 14 days. It now says how far back it read, and that older events were not searched, and a
+  file cut at its 128 KB limit says so (#3343).
+
 ## [1.137.23] - 2026-12-11
 
 **Five fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is

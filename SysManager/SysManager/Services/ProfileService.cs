@@ -191,7 +191,10 @@ public sealed class ProfileService
     private ConfigSection? PrivacySection()
     {
         var toggles = _privacy.LoadToggles();
-        if (!toggles.Any(t => t.IsEnabled)) return null;
+        // A retired switch, one the Windows on this PC no longer reads, is no protection: the Windows Copilot policy is
+        // listed on 24H2 and later only while it is set, so it is always on, and it offered the section on a PC with no
+        // protection on, as the Privacy & Telemetry status line, which skips it, did not (#3350).
+        if (!toggles.Any(t => t.IsEnabled && !t.IsRetired)) return null;
 
         var choices = new PrivacyChoices
         {

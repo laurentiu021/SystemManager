@@ -253,6 +253,46 @@ public class DisplayProfileViewModelTests
         Assert.True(vm.RefreshDisplaysCommand.CanExecute(null));
     }
 
+    /// <summary>
+    /// Apply is not offered for a display whose modes are still being read (#3320). The previous display's list and
+    /// pick stayed in place during the read, and Apply took the new display with a mode chosen from the old list.
+    /// </summary>
+    [Fact]
+    public async Task SwitchingDisplays_ApplyWaitsForTheNewDisplaysModes()
+    {
+        var entered = new ManualResetEventSlim();
+        var release = new ManualResetEventSlim();
+        var service = Listing([Laptop, Monitor], [Laptop, Monitor]);
+        service.GetSupportedModes(Arg.Any<string>()).Returns(call =>
+        {
+            if (call.ArgAt<string>(0) == Monitor.DeviceName)
+            {
+                entered.Set();
+                release.Wait(Bound);
+            }
+            return (IReadOnlyList<DisplayMode>)[At144, At60];
+        });
+        try
+        {
+            var vm = await Loaded(service);
+            vm.SelectedMode = At144;
+            Assert.True(vm.ApplyCommand.CanExecute(null), "the premise: a mode other than the current one is picked");
+
+            vm.SelectedDisplay = Monitor;
+            Assert.True(entered.Wait(Bound), "the second display's modes were never read");
+
+            Assert.False(vm.ApplyCommand.CanExecute(null), "Apply is offered with the previous display's mode");
+
+            release.Set();
+            await vm.InitializationComplete;
+            service.DidNotReceiveWithAnyArgs().TryApplyMode(default!, default, default, default, out _);
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
     [Fact]
     public async Task AnOlderReadFinishingLast_DoesNotPutBackAScreenThatANewerReadFoundGone()
     {

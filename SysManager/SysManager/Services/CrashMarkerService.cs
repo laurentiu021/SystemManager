@@ -45,11 +45,14 @@ public sealed class CrashMarkerService
 
     private readonly string _path;
 
+    /// <summary>The marker's file name in the profile folder, also put back by the UI suite's fixture.</summary>
+    internal const string FileName = "last-crash.json";
+
     /// <summary>Creates the service. <paramref name="configDir"/> is overridable for tests.</summary>
     public CrashMarkerService(string? configDir = null)
     {
         var dir = configDir ?? AppDataFolders.Local;
-        _path = Path.Combine(dir, "last-crash.json");
+        _path = Path.Combine(dir, FileName);
     }
 
     /// <summary>

@@ -932,8 +932,10 @@ public class UpdateApplierTests
         // A genuine, signed Windows binary carries a real product resource ("Microsoft ... Operating
         // System"), which is NOT ours. Copied out of System32 into a temp dir so the system-root check
         // cannot be what refuses it: the ONLY thing left to reject it is the product mismatch, which is
-        // the branch a plain text file (no resource at all) never exercises.
-        var source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");
+        // the branch a plain text file (no resource at all) never exercises. cmd.exe, which every Windows has:
+        // notepad.exe is an optional feature on Windows 11, and without it this failed as "probe file missing"
+        // (#3324), as FileShredderServiceTests did before #3046.
+        var source = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
         Assert.True(File.Exists(source), "probe file missing — this test needs a real System32 binary");
 
         var dir = Directory.CreateTempSubdirectory("ApplierForeign_");

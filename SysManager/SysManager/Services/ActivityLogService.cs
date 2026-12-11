@@ -48,6 +48,9 @@ public sealed class ActivityLogService : IActivityLog
 
     private static volatile ActivityLogService _instance = new(null);
 
+    /// <summary>The log's file name in the profile folder, also put back by the UI suite's fixture.</summary>
+    internal const string FileName = "activity.json";
+
     /// <summary>
     /// Creates an instance whose store lives under <paramref name="configDir"/>. The production
     /// singleton passes null and resolves the real profile path.
@@ -62,7 +65,7 @@ public sealed class ActivityLogService : IActivityLog
     internal ActivityLogService(string? configDir, TimeSpan? lockWait = null)
     {
         var dir = configDir ?? AppDataFolders.Local;
-        _filePath = Path.Join(dir, "activity.json");
+        _filePath = Path.Join(dir, FileName);
         _lockAttempts = Math.Max(1, (int)((lockWait?.TotalMilliseconds ?? DefaultLockWaitMs) / LockRetryDelayMs));
         Load();
     }

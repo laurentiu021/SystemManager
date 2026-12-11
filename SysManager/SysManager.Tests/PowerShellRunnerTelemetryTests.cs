@@ -47,8 +47,15 @@ public class PowerShellRunnerTelemetryTests
     public void TheOptOut_DoesNotWriteTheUsersStoredEnvironment()
     {
         // Process scope only. Writing the user or machine scope would be a side effect nobody asked for,
-        // and those scopes are what EnvironmentVariableService edits on the user's behalf.
-        Assert.Null(Environment.GetEnvironmentVariable(
-            "POWERSHELL_TELEMETRY_OPTOUT", EnvironmentVariableTarget.User));
+        // and those scopes are what EnvironmentVariableService edits on the user's behalf. Compared with what was
+        // stored before any test touched the runner, not with nothing: a PC whose owner opted out of PowerShell's
+        // telemetry has the value, and the test failed there; and the opt-out is run here, so the write it checks
+        // happens whichever tests ran first (#3376).
+        PowerShellRunner.OptOutOfPowerShellTelemetry();
+
+        Assert.Equal(TestAssemblyInit.UserTelemetryOptOutAtStart,
+            Environment.GetEnvironmentVariable("POWERSHELL_TELEMETRY_OPTOUT", EnvironmentVariableTarget.User));
+        Assert.Equal(TestAssemblyInit.MachineTelemetryOptOutAtStart,
+            Environment.GetEnvironmentVariable("POWERSHELL_TELEMETRY_OPTOUT", EnvironmentVariableTarget.Machine));
     }
 }

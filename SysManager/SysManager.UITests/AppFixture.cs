@@ -27,11 +27,21 @@ public sealed class AppFixture : IDisposable
     public Window MainWindow { get; }
     private AutomationElement CurrentViewHost { get; }
 
-    /// <summary>Where the app records that the Welcome screen was seen, in the profile of whoever runs the tests.</summary>
-    private readonly string _welcomeRecord = Path.Join(Helpers.AppDataFolders.Local, Services.FirstRunService.FileName);
+    /// <summary>
+    /// The files in the profile of whoever runs the tests that the launch changes: the Welcome record, which closing
+    /// the Welcome screen writes (#2740), and the crash marker and the activity log, which the Dashboard takes and
+    /// writes as it opens. A real crash of the installed build lost its notice to a test run, and Recent activity got
+    /// an entry for it (#3324).
+    /// </summary>
+    private static readonly string[] ProfileFiles =
+    [
+        Path.Join(Helpers.AppDataFolders.Local, Services.FirstRunService.FileName),
+        Path.Join(Helpers.AppDataFolders.Local, Services.CrashMarkerService.FileName),
+        Path.Join(Helpers.AppDataFolders.Local, Services.ActivityLogService.FileName),
+    ];
 
-    /// <summary>That record as it was before the launch, or null when there was none.</summary>
-    private readonly byte[]? _welcomeBefore;
+    /// <summary>Each of <see cref="ProfileFiles"/> as it was before the launch, or null when it was not there.</summary>
+    private readonly byte[]?[] _profileBefore;
 
     public AppFixture()
     {
@@ -45,9 +55,10 @@ public sealed class AppFixture : IDisposable
                 + "close. Close it, from the notification area too, and run the UI tests again.");
         }
 
-        // Closing the Welcome screen below records it as seen, and the next run never showed it (#2740). Put back as it
-        // was when the fixture is disposed.
-        _welcomeBefore = File.Exists(_welcomeRecord) ? File.ReadAllBytes(_welcomeRecord) : null;
+        // Closing the Welcome screen below records it as seen, and the next run never showed it (#2740); the Dashboard
+        // takes the crash marker and writes the activity log (#3324). Each is put back as it was when the fixture is
+        // disposed.
+        _profileBefore = [.. ProfileFiles.Select(p => File.Exists(p) ? File.ReadAllBytes(p) : null)];
 
         var exe = FindExecutable();
         App = Application.Launch(new ProcessStartInfo
@@ -440,20 +451,23 @@ public sealed class AppFixture : IDisposable
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"AppFixture: app teardown failed: {ex.Message}"); }
         try { Automation.Dispose(); }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"AppFixture: automation teardown failed: {ex.Message}"); }
-        RestoreTheWelcomeRecord();
+        RestoreTheProfileFiles();
     }
 
-    /// <summary>Puts the Welcome screen's record back as it was before the launch: as it was, or not there.</summary>
-    private void RestoreTheWelcomeRecord()
+    /// <summary>Puts each of <see cref="ProfileFiles"/> back as it was before the launch: as it was, or not there.</summary>
+    private void RestoreTheProfileFiles()
     {
-        try
+        for (var i = 0; i < ProfileFiles.Length; i++)
         {
-            if (_welcomeBefore is null) File.Delete(_welcomeRecord);
-            else File.WriteAllBytes(_welcomeRecord, _welcomeBefore);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            System.Diagnostics.Debug.WriteLine($"AppFixture: the Welcome record could not be put back: {ex.Message}");
+            try
+            {
+                if (_profileBefore[i] is { } before) File.WriteAllBytes(ProfileFiles[i], before);
+                else File.Delete(ProfileFiles[i]);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"AppFixture: {ProfileFiles[i]} could not be put back: {ex.Message}");
+            }
         }
     }
 }

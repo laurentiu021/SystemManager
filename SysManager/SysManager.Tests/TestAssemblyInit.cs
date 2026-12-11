@@ -43,9 +43,24 @@ namespace SysManager.Tests;
 /// </summary>
 internal static class TestAssemblyInit
 {
+    /// <summary>
+    /// The user's and the machine's stored POWERSHELL_TELEMETRY_OPTOUT before any test touched PowerShellRunner, whose
+    /// static constructor sets the opt-out. Whoever runs the suite may have set it themselves, as PowerShell's
+    /// documentation says to (#3376).
+    /// </summary>
+    internal static string? UserTelemetryOptOutAtStart { get; private set; }
+
+    /// <inheritdoc cref="UserTelemetryOptOutAtStart"/>
+    internal static string? MachineTelemetryOptOutAtStart { get; private set; }
+
     [ModuleInitializer]
     internal static void Init()
     {
+        UserTelemetryOptOutAtStart = Environment.GetEnvironmentVariable(
+            "POWERSHELL_TELEMETRY_OPTOUT", EnvironmentVariableTarget.User);
+        MachineTelemetryOptOutAtStart = Environment.GetEnvironmentVariable(
+            "POWERSHELL_TELEMETRY_OPTOUT", EnvironmentVariableTarget.Machine);
+
         // Not CreateTempSubdirectory: this directory outlives every test in the assembly and is
         // deliberately never cleaned up here — the run has no "after all tests" hook, and leaving a
         // few kilobytes in TEMP is strictly better than a test writing to the real profile.

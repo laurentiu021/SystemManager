@@ -22072,6 +22072,15 @@ public partial class ArchitectureTests
         Assert.Contains("POWERSHELL_TELEMETRY_OPTOUT", runner, StringComparison.Ordinal);
         Assert.Contains("EnvironmentVariableTarget.Process", runner, StringComparison.Ordinal);
 
+        // Every write of an environment variable in the runner targets the process: the check above was satisfied by
+        // one such write anywhere in the file, beside one that wrote the user's stored environment (#3376).
+        var writes = Regex.Matches(
+            string.Join('\n', runner.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))),
+            @"SetEnvironmentVariable\((?<args>[^;]*?)\)\s*;", RegexOptions.Singleline);
+        Assert.True(writes.Count >= 1, "no SetEnvironmentVariable call was found in PowerShellRunner.cs");
+        Assert.All(writes, w => Assert.Contains("EnvironmentVariableTarget.Process", w.Groups["args"].Value,
+            StringComparison.Ordinal));
+
         // The assignment must sit inside the static constructor, not merely somewhere in the file.
         // Both callers must remain: the static constructor for earliness, and CreateRunspace for the
         // unconditional guarantee at the one place a runspace is born. Losing either leaves the opt-out

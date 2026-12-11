@@ -223,6 +223,36 @@ public class DnsHostsViewModelGateTests
     }
 
     /// <summary>
+    /// A hosts file that could not be read was called empty, "no redirects in it. Add one below", about a file that may
+    /// hold hundreds of entries, with Add off (#3274). Held open with no sharing, as security software can hold it, the
+    /// file cannot be read.
+    /// </summary>
+    [Fact]
+    public async Task AHostsFileThatCouldNotBeRead_IsNotCalledEmpty()
+    {
+        var dir = Directory.CreateTempSubdirectory("smtest_dnsunread_");
+        try
+        {
+            var hostsPath = Path.Combine(dir.FullName, "hosts");
+            File.WriteAllText(hostsPath, "0.0.0.0 ads.example\n");
+            var vm = new DnsHostsViewModel(new DnsService(Substitute.For<IPowerShellRunner>()),
+                new HostsFileService(hostsPath), autoInit: false);
+
+            using (new FileStream(hostsPath, FileMode.Open, FileAccess.Read, FileShare.None))
+                await vm.RefreshHostsCommand.ExecuteAsync(null);
+
+            Assert.False(vm.HostsRead);
+            Assert.Equal("The hosts file could not be read", vm.HostsEmptyTitle);
+            Assert.Equal(vm.HostsStatus, vm.HostsEmptyMessage);
+            Assert.NotEqual(DnsHostsViewModel.EmptyHostsMessage, vm.HostsEmptyMessage);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
     /// A save refused as administrator says why, rather than to run as administrator, which SysManager already does
     /// (#3315).
     /// </summary>

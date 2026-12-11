@@ -68,6 +68,16 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
     [NotifyCanExecuteChangedFor(nameof(RemoveEntryCommand))]
     private bool _hostsRead;
 
+    /// <summary>The title of the hosts card's empty state.</summary>
+    public string HostsEmptyTitle => "No host entries yet";
+
+    /// <summary>The message of the hosts card's empty state.</summary>
+    public string HostsEmptyMessage => EmptyHostsMessage;
+
+    /// <summary>What the hosts card says when the file was read and holds no redirects.</summary>
+    internal const string EmptyHostsMessage =
+        "Your hosts file has no redirects in it. Add one below to point a name at a different address.";
+
     // The entries the list was read from, as HostsFileService.Fingerprint writes them: Save writes only while the file
     // still holds them, so a mapping another program or the user made since the list was read is not undone (#2797).
     private string _loadedFingerprint = "";

@@ -142,6 +142,11 @@
                 <TextBlock Text="{Binding ExclusionNote}" Style="{StaticResource Caption}"
                            TextWrapping="Wrap" MaxWidth="820" HorizontalAlignment="Left"
                            Margin="0,0,0,2" ToolTip="{Binding ExclusionDetail}"/>
+                <!-- Files stored online only take no space on the drive and are not counted, which this says, so the
+                     gap to the size OneDrive or Explorer shows for the folder is explained (#3288). -->
+                <TextBlock Text="{Binding OnlineOnlyNote}" Style="{StaticResource Caption}"
+                           TextWrapping="Wrap" MaxWidth="820" HorizontalAlignment="Left" Margin="0,0,0,2"
+                           Visibility="{Binding OnlineOnlyNote, Converter={StaticResource FlexVis}}"/>
                 <!-- Drive usage bar (visible only when drive info is available) -->
                 <Grid Visibility="{Binding HasDriveInfo, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
                     <Grid.ColumnDefinitions>

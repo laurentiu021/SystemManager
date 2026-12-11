@@ -557,7 +557,7 @@ public class DuplicateFileServiceTests : IDisposable
     [InlineData(0x00000080, false)]   // normal
     [InlineData(0x00000003, false)]   // read-only, hidden
     public void OnlyTheAttributesOfAFileNotOnThisPC_MarkItOnlineOnly(int attributes, bool expected)
-        => Assert.Equal(expected, DuplicateFileService.IsOnlineOnly((FileAttributes)attributes));
+        => Assert.Equal(expected, SafeFileWalk.IsOnlineOnly((FileAttributes)attributes));
 
     // ── A folder that could not be scanned says why (#2823) ──────────────────
 

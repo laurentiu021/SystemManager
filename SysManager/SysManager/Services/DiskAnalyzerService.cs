@@ -55,6 +55,10 @@ public sealed class DiskAnalyzerService
     /// <summary>One analysis: the folders measured, or why the chosen folder could not be measured.</summary>
     /// <param name="Entries">The folders measured, largest first. Empty for a failure, and for a folder with none.</param>
     /// <param name="Failure"><see cref="AnalysisFailure.None"/> when the folder was measured.</param>
+    /// <param name="OnlineOnlyBytes">
+    /// The length of the files stored online only (<see cref="SafeFileWalk.IsOnlineOnly"/>), which take no space on the
+    /// drive and are left out of <paramref name="Entries"/> (#3288).
+    /// </param>
     public sealed record Analysis(IReadOnlyList<DiskUsageEntry> Entries, AnalysisFailure Failure, long OnlineOnlyBytes = 0);
 
     // Skip system subtrees that are slow or inaccessible, each as a whole folder (#3371), without the closure and
@@ -148,6 +152,7 @@ public sealed class DiskAnalyzerService
         // Also measure loose files in root
         long rootFilesSize = 0;
         int rootFileCount = 0;
+        long onlineOnly = 0;
         try
         {
             // DirectoryInfo.GetFiles: attributes and length arrive with the listing, so the link check is
@@ -163,6 +168,13 @@ public sealed class DiskAnalyzerService
 
                 try
                 {
+                    // Takes no space on the drive: a OneDrive file stored online only reports its full length (#3288).
+                    if (SafeFileWalk.IsOnlineOnly(fi.Attributes))
+                    {
+                        onlineOnly += fi.Length;
+                        continue;
+                    }
+
                     rootFilesSize += fi.Length;
                     rootFileCount++;
                 }
@@ -190,7 +202,8 @@ public sealed class DiskAnalyzerService
             scanned++;
             progress?.Report(new AnalysisProgress(scanned, dir));
 
-            var (size, files, folders, denied) = MeasureFolder(dir, ct);
+            var (size, files, folders, denied, online) = MeasureFolder(dir, ct);
+            onlineOnly += online;
             var name = Path.GetFileName(dir);
             if (string.IsNullOrEmpty(name)) name = dir;
 
@@ -239,12 +252,14 @@ public sealed class DiskAnalyzerService
         // folder that does not exist. Empty gives the consumer nothing fake to display and needs no sentinel
         // to recognise, the same fix as LargeFileScanner (#2273).
         progress?.Report(new AnalysisProgress(scanned, string.Empty));
-        return new Analysis(results, AnalysisFailure.None);
+        return new Analysis(results, AnalysisFailure.None, onlineOnly);
     }
 
-    private static (long size, int files, int folders, bool accessDenied) MeasureFolder(string path, CancellationToken ct)
+    private static (long size, int files, int folders, bool accessDenied, long onlineOnly) MeasureFolder(string path,
+        CancellationToken ct)
     {
         long totalSize = 0;
+        long onlineOnly = 0;
         int fileCount = 0;
         int folderCount = 0;
         bool accessDenied = false;
@@ -277,6 +292,13 @@ public sealed class DiskAnalyzerService
 
                 if (entry.Folder is null)
                 {
+                    // Stored online only, so it takes no space on the drive, whatever length it reports (#3288).
+                    if (SafeFileWalk.IsOnlineOnly(entry.Attributes))
+                    {
+                        onlineOnly += entry.Length;
+                        continue;
+                    }
+
                     totalSize += entry.Length;
                     fileCount++;
                     continue;
@@ -288,7 +310,7 @@ public sealed class DiskAnalyzerService
             }
         }
 
-        return (totalSize, fileCount, folderCount, accessDenied);
+        return (totalSize, fileCount, folderCount, accessDenied, onlineOnly);
     }
 
     // OrdinalIgnoreCase rather than a lowercase copy of the path (#296).

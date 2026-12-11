@@ -47,6 +47,9 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
     private int _displayLoadGeneration;
     // A mode is being applied or reverted (see ChangingMode).
     private bool _changingMode;
+    // The display the listed modes were read for, or null while the selected display's are still being read. Apply
+    // took the new display with a mode picked from the previous display's list until they came in (#3320).
+    private string? _modesFor;
     // Windows reported a display change while a mode was applied, reverted or waited to be kept. The displays are
     // read again once that is over, so a screen connected meanwhile is not missed.
     private bool _displaysChangedMeanwhile;
@@ -189,6 +192,9 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
 
     partial void OnSelectedDisplayChanged(DisplayDevice? value)
     {
+        // The listed modes are the previous display's until the load below lands.
+        _modesFor = null;
+        ApplyCommand.NotifyCanExecuteChanged();
         if (value is null) return;
         // Enumerating modes loops EnumDisplaySettings over every supported mode and
         // reads the current mode — both are blocking P/Invoke, so run them off the UI
@@ -213,6 +219,7 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
             // for a newer load of this display, which reading the displays again starts.
             if (generation != _modeLoadGeneration || SelectedDisplay is null || SelectedDisplay.DeviceName != deviceName) return;
             Modes.ReplaceWith(modes);
+            _modesFor = deviceName;
             CurrentMode = current;
             SelectedMode = modes.FirstOrDefault(m =>
                 CurrentMode is not null && m.Width == CurrentMode.Width &&
@@ -230,6 +237,7 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
     // Not while a revert re-trains the panel either: it ends the countdown first, and an apply started then recorded
     // its own previous mode over the one the revert was putting back (#2761).
     private bool CanApply => IsSupported && !IsAwaitingConfirm && !_changingMode && SelectedDisplay is not null
+        && _modesFor == SelectedDisplay.DeviceName
         && SelectedMode is not null && !SelectedMode.Equals(CurrentMode);
 
     [RelayCommand(CanExecute = nameof(CanApply))]
@@ -237,7 +245,7 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
     {
         var display = SelectedDisplay;
         var mode = SelectedMode;
-        if (display is null || mode is null) return;
+        if (display is null || mode is null || _modesFor != display.DeviceName) return;
 
         // ChangeDisplaySettingsEx can block while the driver re-trains the panel, and
         // GetCurrentMode is a P/Invoke read — run them off the UI thread so the window

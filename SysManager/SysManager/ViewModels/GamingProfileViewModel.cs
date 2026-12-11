@@ -91,8 +91,14 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
     /// <returns>What happened, for a status line, or null when nothing was asked or the answer was no.</returns>
     internal static async Task<string?> OfferToRevertLeftoverAsync(IGamingProfileService service)
     {
-        if (service.ReadPendingRecovery().Kind != PendingRecoveryKind.LeftOn || !service.ClaimRecoveryQuestion())
+        var pending = service.ReadPendingRecovery();
+        if (pending.Kind != PendingRecoveryKind.LeftOn || !service.ClaimRecoveryQuestion())
             return null;
+
+        // A session that paused search indexing needs administrator rights to put back. Without them the revert left
+        // indexing stopped and deleted the record, so not even Undo Changes could put it back; it is kept instead,
+        // and not asked about (#3351).
+        if (NeedsAdministratorToRevert(service, pending)) return LeftoverNeedsAdministrator;
 
         if (!DialogService.Instance.Confirm(
                 "SysManager closed while game mode was still active last time.\n\n" +
@@ -117,6 +123,17 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
                 + "was reverted. It asks again the next time it starts.";
         }
     }
+
+    /// <summary>
+    /// What is said instead of asking, when the session left on needs administrator rights to put back and SysManager
+    /// runs without them (#3351).
+    /// </summary>
+    internal const string LeftoverNeedsAdministrator =
+        "Game mode is still on from the last time SysManager ran, and putting it back needs administrator rights, "
+        + "because it paused search indexing. Use Run as administrator, then revert it here or in Undo Changes.";
+
+    private static bool NeedsAdministratorToRevert(IGamingProfileService service, PendingRecovery pending) =>
+        pending.NeedsAdmin && !service.IsElevated;
 
     [RelayCommand]
     private async Task RefreshProcessesAsync()
@@ -311,6 +328,12 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
     /// </summary>
     private async Task RevertLeftoverBeforeStartAsync()
     {
+        if (NeedsAdministratorToRevert(_service, _service.ReadPendingRecovery()))
+        {
+            StatusMessage = LeftoverNeedsAdministrator;
+            return;
+        }
+
         if (!DialogService.Instance.Confirm(
                 "Game mode is still on from the last time SysManager ran: it closed before game mode ended. What game "
                 + "mode changed then is reverted before it can start again.\n\n"

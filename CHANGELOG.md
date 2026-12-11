@@ -10,6 +10,32 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.26] - 2026-12-11
+
+**Four fixes: Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose
+device names Microsoft, a game mode session left on is no longer reverted half-way without administrator rights,
+Display Profiles no longer applies one display's mode to another, and Restore Points no longer says a restore Windows
+goes on with was cancelled.**
+
+### Fixed
+- Drivers' "Hide built-in Windows drivers" went by the device maker's name, and hid a driver only when it said
+  Microsoft or Windows. Windows' own drivers mostly name their devices "(Standard system devices)", "(Standard disk
+  drives)" or "Generic", and an Intel or AMD chipset device running Windows' driver names its maker, so with the box
+  ticked they stayed listed and were counted as drivers your hardware maker installed. The tab now reads who
+  supplied each driver and the file Windows installed it from, and a driver Microsoft supplied, or one installed
+  from Windows' own driver files rather than a hardware maker's package, counts as built in (#3357).
+- A game mode session left on that had paused search indexing needs administrator rights to put back, and the
+  Dashboard and Gaming Profile offered to revert it in a normal run. The revert could not start Windows Search again,
+  and deleted its record anyway, so indexing stayed stopped and Undo Changes could no longer put it back. Without
+  administrator rights it is now not offered, its record is kept, and the tab says to use Run as administrator
+  (#3351).
+- Display Profiles kept Apply mode offered while it read the modes of a display just picked, with the previous
+  display's list and choice still in place, so pressing it set the new display to a mode chosen for the other one, or
+  failed with the driver refusing it. Apply now waits until the new display's modes are listed (#3320).
+- Restore Points said "Cancelled." when Cancel or Escape was pressed as a System Restore started, while Windows went
+  on with the restore, restarted, and removed the programs and drivers installed since that point. A restore cannot
+  be stopped once Windows has it, so Cancel now says so, and Escape leaves it alone (#3319).
+
 ## [1.137.25] - 2026-12-11
 
 **Three fixes: Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning,

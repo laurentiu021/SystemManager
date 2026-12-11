@@ -348,6 +348,41 @@ public class DriversViewModelTests
     public void IsSystemDriver_DoesNotMatchThirdPartyPublishers(string manufacturer)
         => Assert.False(DriversViewModel.IsSystemDriver(new DriverEntry { Manufacturer = manufacturer }));
 
+    // ---------- built in by who supplied the driver, not who made the device (#3357) ----------
+    // Shapes as Win32_PnPSignedDriver gives them: Windows' own drivers name their devices "(Standard ...)" or the
+    // chipset maker, and only the provider and the INF say the driver is Windows'.
+
+    private const string RealDrivers = """
+    [
+        {"DeviceName":"PCI standard host CPU bridge","Manufacturer":"(Standard system devices)","DriverProviderName":"Microsoft","InfName":"machine.inf","DriverVersion":"10.0.26100.1"},
+        {"DeviceName":"Intel(R) SMBus - 7A23","Manufacturer":"INTEL","DriverProviderName":"Microsoft","InfName":"machine.inf","DriverVersion":"10.0.26100.1"},
+        {"DeviceName":"Generic PnP Monitor","Manufacturer":"(Standard monitor types)","DriverProviderName":"Microsoft","InfName":"monitor.inf","DriverVersion":"10.0.26100.1"},
+        {"DeviceName":"Disk drive","Manufacturer":"(Standard disk drives)","DriverProviderName":"","InfName":"disk.inf","DriverVersion":"10.0.26100.1"},
+        {"DeviceName":"NVIDIA GeForce RTX 4070","Manufacturer":"NVIDIA","DriverProviderName":"NVIDIA","InfName":"oem23.inf","DriverVersion":"32.0.15.6094"},
+        {"DeviceName":"Realtek High Definition Audio","Manufacturer":"Realtek","DriverProviderName":"Realtek Semiconductor Corp.","InfName":"OEM7.INF","DriverVersion":"6.0.9600.1"}
+    ]
+    """;
+
+    [Fact]
+    public async Task HideSystemDrivers_HidesWhatWindowsSupplied_WhateverTheDeviceMakerIsCalled()
+    {
+        var vm = await ScannedVm(RealDrivers);
+
+        vm.HideSystemDrivers = true;
+
+        Assert.Equal(["NVIDIA GeForce RTX 4070", "Realtek High Definition Audio"], vm.Drivers.Select(d => d.DeviceName));
+    }
+
+    [Fact]
+    public void ParseDrivers_ReadsTheProviderAndTheInf()
+    {
+        var driver = Assert.Single(DriversViewModel.ParseDrivers(
+            """{"DeviceName":"Disk drive","Manufacturer":"(Standard disk drives)","DriverProviderName":"Microsoft","InfName":"disk.inf","DriverVersion":"10.0.1"}""")!);
+
+        Assert.Equal("Microsoft", driver.DriverProvider);
+        Assert.Equal("disk.inf", driver.InfName);
+    }
+
     // ---------- empty states: not-scanned vs filtered-to-nothing ----------
 
     [Fact]

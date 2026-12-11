@@ -1035,10 +1035,33 @@ public partial class ArchitectureTests
                 if (!prop.Name.EndsWith("Command", StringComparison.Ordinal)) continue;
                 if (!typeof(System.Windows.Input.ICommand).IsAssignableFrom(prop.PropertyType)) continue;
 
-                if (markup.Any(m => m.Contains(prop.Name, StringComparison.Ordinal))) continue;
+                // Its own view, when it has one: a name bound in another view is that view's command. Edge/OneDrive
+                // Remover's Refresh was bound nowhere, and 22 other views bind a RefreshCommand (#3326). The Run as
+                // administrator button binds RelaunchAsAdminCommand inside the AdminBanner its own view places.
+                var ownView = Path.Combine(appDir, "Views", type.Name[..^"Model".Length] + ".xaml");
+                if (File.Exists(ownView))
+                {
+                    var own = File.ReadAllText(ownView);
+                    if (own.Contains(prop.Name, StringComparison.Ordinal)) continue;
+                    if (prop.Name == "RelaunchAsAdminCommand" && own.Contains("<v:AdminBanner", StringComparison.Ordinal))
+                        continue;
+                }
+                else if (markup.Any(m => m.Contains(prop.Name, StringComparison.Ordinal))) continue;
 
-                // Invoked through the command object from code.
-                if (callLines.Any(l => l.Contains($"{prop.Name}.Execute", StringComparison.Ordinal))) continue;
+                // Its own files, for the calls below that name only the command or its method: searched in every
+                // view model, another one's RefreshCommand.ExecuteAsync or RefreshAsync() vouched for a command
+                // nothing called (#3326). A command another view model runs is named through that view model.
+                var ownLines = Directory
+                    .GetFiles(Path.Combine(appDir, "ViewModels"), type.Name + "*.cs", SearchOption.AllDirectories)
+                    .SelectMany(File.ReadAllLines)
+                    .Select(l => l.Trim())
+                    .Where(l => !DeclarationLine().IsMatch(l))
+                    .ToList();
+
+                // Invoked through the command object from code: its own, or another view model's through a
+                // property or field, as in "Shared.ScanCommand.Execute".
+                if (ownLines.Any(l => l.Contains($"{prop.Name}.Execute", StringComparison.Ordinal))) continue;
+                if (callLines.Any(l => l.Contains($".{prop.Name}.Execute", StringComparison.Ordinal))) continue;
 
                 // …or the underlying METHOD is called directly, which is the common shape here: a poll
                 // loop awaits RefreshTemperaturesAsync() and a dismiss path calls DismissQuickAction(),
@@ -1046,8 +1069,8 @@ public partial class ArchitectureTests
                 // only ".Execute" reported three such commands as unreachable — a false positive that
                 // would have pushed pointless buttons into the UI just to satisfy this test.
                 var method = prop.Name[..^"Command".Length];
-                if (callLines.Any(l => l.Contains($"{method}(", StringComparison.Ordinal)
-                                    || l.Contains($"{method}Async(", StringComparison.Ordinal))) continue;
+                if (ownLines.Any(l => l.Contains($"{method}(", StringComparison.Ordinal)
+                                   || l.Contains($"{method}Async(", StringComparison.Ordinal))) continue;
 
                 // …or F5 on its own tab runs it.
                 if (f5Targets.Contains($"{type.Name}.{prop.Name}")) continue;

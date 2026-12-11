@@ -225,6 +225,76 @@ public sealed class EdgeOneDriveViewModelTests : IDisposable
         finally { Directory.Delete(dir, recursive: true); }
     }
 
+    // ── Reading the state again (#3326) ─────────────────────────────────────
+
+    /// <summary>F5 reads the cards again; no button or key reached Refresh, so a failed or stale read stayed.</summary>
+    [Fact]
+    public async Task F5_ReadsTheStateAgain()
+    {
+        var ps = Substitute.For<IPowerShellRunner>();
+        ps.RunAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+          .Returns(new Collection<PSObject>());
+        var vm = new EdgeOneDriveViewModel(ServiceWithNoOneDrive(ps), NoRestorePoint());
+        await vm.InitializationComplete;
+
+        Assert.Same(vm.RefreshCommand, vm.RefreshOnF5);
+    }
+
+    /// <summary>
+    /// After a change, every button stays off until the cards are read again (#3326). The busy flag cleared before
+    /// that read, so for its length the buttons were on over cards that still showed the old state.
+    /// </summary>
+    [Fact]
+    public async Task AfterAChange_TheButtonsStayOff_UntilTheCardsAreReadAgain()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SysManagerTests", "EdgeOneDriveVm_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var reread = new TaskCompletionSource<Collection<PSObject>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var setup = Path.Combine(dir, "OneDriveSetup.exe");
+            var client = Path.Combine(dir, "OneDrive.exe");
+            File.WriteAllBytes(setup, []);
+            File.WriteAllBytes(client, []);
+            var hold = false;
+            var ps = Substitute.For<IPowerShellRunner>();
+            ps.RunAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+              .Returns(new Collection<PSObject>());
+            ps.RunAsync(Arg.Is<string>(s => s != null && s.Contains("Get-ScheduledTask", StringComparison.Ordinal)),
+                    Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+              .Returns(_ =>
+              {
+                  if (!hold) return Task.FromResult(new Collection<PSObject>());
+                  entered.TrySetResult();
+                  return reread.Task;
+              });
+            ps.RunProcessAsync(setup, "/uninstall", Arg.Any<CancellationToken>(), Arg.Any<System.Text.Encoding?>())
+              .Returns(1);
+            var service = new EdgeOneDriveService(ps, hkcuRoot: _root, hklmRoot: _root, oneDriveSetupPath: setup,
+                oneDriveClientPath: client, isOneDriveRunning: () => false);
+            var vm = new EdgeOneDriveViewModel(service, NoRestorePoint());
+            await vm.InitializationComplete;
+            hold = true;
+            using var dialog = new DialogAnswer(confirm: true);
+
+            var change = vm.RemoveOneDriveCommand.ExecuteAsync(null);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.True(vm.IsBusy, "the buttons came back before the cards were read again");
+            Assert.False(vm.RestoreOneDriveCommand.CanExecute(null));
+
+            reread.SetResult(new Collection<PSObject>());
+            await change;
+            Assert.False(vm.IsBusy);
+        }
+        finally
+        {
+            reread.TrySetResult(new Collection<PSObject>());
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     // ── Confirm gate: a declined dialog performs no work ────────────────────
 
     [Fact]

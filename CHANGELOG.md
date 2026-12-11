@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.31] - 2026-12-11
+
+**The diagnostics bundle's errors.txt keeps the newest errors of every log, and says what it left out.**
+
+### Fixed
+- The diagnostics bundle's errors.txt stopped at its 256 KB limit part-way through the newest log, when a failure
+  repeated often enough to fill it: the errors just before the bundle was saved were the ones left out, no older log
+  was read, and nothing in the file said so. Each log now has its own share, the newest the largest, and keeps its
+  most recent errors, every kept log is read, and a line says when older errors of a log were left out (#3287).
+
 ## [1.137.30] - 2026-12-11
 
 **Two fixes: Run as administrator with another account's password now follows your own account over Remote Desktop

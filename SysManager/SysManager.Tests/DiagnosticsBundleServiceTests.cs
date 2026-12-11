@@ -185,6 +185,27 @@ public sealed class DiagnosticsBundleServiceTests : IDisposable
 
     // ── errors.txt: every [ERR]/[FTL], across every retained log, not just the newest three (#2861) ──
 
+    /// <summary>
+    /// A log over its share keeps its newest errors, every other log is still read, and the file says what it left
+    /// out (#3287). One 256 KB budget for all the logs stopped part-way through the newest one, so its latest errors
+    /// and every older log were missing, silently.
+    /// </summary>
+    [Fact]
+    public void BuildErrorsText_KeepsTheNewestErrorsOfEveryLog_AndSaysWhatItLeftOut()
+    {
+        NewLog("20261209", "2026-12-09 09:00:00.000 [ERR] The older log's own failure\n");
+        var repeated = Enumerable.Range(0, 600).Select(i =>
+            $"2026-12-11 10:{i / 60:D2}:{i % 60:D2}.000 [ERR] Repeating failure {i}\n" + new string('x', 600) + "\n");
+        NewLog("20261211", string.Concat(repeated) + "2026-12-11 11:00:00.000 [ERR] The failure just before the bundle\n");
+
+        var text = DiagnosticsBundleService.BuildErrorsText(_logDir);
+
+        Assert.Contains("The failure just before the bundle", text, StringComparison.Ordinal);
+        Assert.Contains("The older log's own failure", text, StringComparison.Ordinal);
+        Assert.Contains("were left out", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Repeating failure 0" + Environment.NewLine, text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void BuildErrorsText_CollectsErrAndFtlLinesWithContinuations_NewestFileFirst()
     {

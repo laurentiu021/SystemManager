@@ -57,7 +57,9 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
 
     [ObservableProperty] private string _newIp = "";
     [ObservableProperty] private string _newHostname = "";
-    [ObservableProperty] private string _hostsStatus = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HostsEmptyMessage))]
+    private string _hostsStatus = "";
 
     // True once the hosts file has been read into HostEntries, and false again when a read fails. Save rewrites
     // the whole file from HostEntries, so a list that did not come from the file would write over every mapping
@@ -68,11 +70,22 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
     [NotifyCanExecuteChangedFor(nameof(RemoveEntryCommand))]
     private bool _hostsRead;
 
-    /// <summary>The title of the hosts card's empty state.</summary>
-    public string HostsEmptyTitle => "No host entries yet";
+    // True when the last read of the hosts file failed, so the card says so rather than that the file is empty (#3274).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HostsEmptyTitle))]
+    [NotifyPropertyChangedFor(nameof(HostsEmptyMessage))]
+    private bool _hostsUnreadable;
 
-    /// <summary>The message of the hosts card's empty state.</summary>
-    public string HostsEmptyMessage => EmptyHostsMessage;
+    /// <summary>The title of the hosts card's empty state.</summary>
+    /// <remarks>
+    /// It said the file had no redirects whatever happened, so a file that could not be read, which may hold hundreds of
+    /// entries, was called empty, beside an Add button that stays off until the file is read (#3274). App Blocker and
+    /// Drivers tell the two apart the same way (#2503).
+    /// </remarks>
+    public string HostsEmptyTitle => HostsUnreadable ? "The hosts file could not be read" : "No host entries yet";
+
+    /// <summary>The message of the hosts card's empty state: why the file could not be read, or that it is empty.</summary>
+    public string HostsEmptyMessage => HostsUnreadable ? HostsStatus : EmptyHostsMessage;
 
     /// <summary>What the hosts card says when the file was read and holds no redirects.</summary>
     internal const string EmptyHostsMessage =
@@ -165,17 +178,20 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
             _loadedFingerprint = HostsFileService.Fingerprint(entries);
             HostEntries.ReplaceWith(entries);
             HostsRead = true;
+            HostsUnreadable = false;
             HostsStatus = $"Loaded {entries.Count} entries.";
         }
         catch (OperationCanceledException) { /* expected on view teardown — nothing to report */ }
         catch (UnauthorizedAccessException)
         {
             HostsRead = false;
+            HostsUnreadable = true;
             HostsStatus = HostsFileService.RefusedRead(IsElevated);
         }
         catch (IOException ex)
         {
             HostsRead = false;
+            HostsUnreadable = true;
             HostsStatus = $"Error reading hosts file: {ex.Message}";
             Log.Warning(ex, "Failed to read hosts file");
         }

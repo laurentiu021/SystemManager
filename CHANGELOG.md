@@ -12,9 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.33] - 2026-12-11
 
-**Three fixes: with the mouse wheel set to scroll one screen at a time, pages scroll the right way, Undo no longer
-offers to put back the processor values Windows writes at every start, and a healthy drive's gauges and the
-Dashboard's disk alert agree with System Health's verdict.**
+**Four fixes: with the mouse wheel set to scroll one screen at a time, pages scroll the right way, Undo no longer
+offers to put back the processor values Windows writes at every start, a healthy drive's gauges and the Dashboard's
+disk alert agree with System Health's verdict, and Bandwidth Monitor's precise mode keeps each program apart.**
 
 ### Fixed
 - With the Windows mouse setting "Roll the mouse wheel to scroll: One screen at a time", turning the wheel down moved
@@ -31,6 +31,9 @@ Dashboard's disk alert agree with System Health's verdict.**
   limits, as the temperature gauge does. And one drive whose health Windows could not report made the Dashboard say
   "Disk health degrading" beside a healthy one; the alert now judges the drives that were read and says how many
   could not be (#3312).
+- Bandwidth Monitor's precise mode counted traffic by process ID alone, for ten minutes after a program last used
+  the network, so a program Windows gave the ID of one that had closed was listed under the old program's name, with
+  the old program's totals added to its own. A process that starts now begins a row of its own, from zero (#3344).
 
 ## [1.137.32] - 2026-12-11
 

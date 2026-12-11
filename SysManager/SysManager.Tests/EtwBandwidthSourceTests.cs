@@ -62,6 +62,28 @@ public class EtwBandwidthSourceTests
     }
 
     /// <summary>
+    /// Windows gives the ID of a process that closed to a new one, and the counters were kept by ID for ten idle
+    /// minutes, so the new program was listed under the old one's name with its totals added in (#3344).
+    /// </summary>
+    [Fact]
+    public async Task AProcessThatTakesTheIdOfOneThatClosed_StartsARowOfItsOwn_FromZero()
+    {
+        var clock = new TestClock();
+        using var src = new EtwBandwidthSource(clock);
+        src.Add(4321, down: 9_000, up: 1_000, "OldApp");
+        await src.SampleAsync();
+
+        src.ProcessStarted(4321);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        src.Add(4321, down: 200, up: 0, "NewApp");
+        var row = Assert.Single((await src.SampleAsync()).Processes);
+
+        Assert.Equal("NewApp", row.ProcessName);
+        Assert.Equal(200, row.TotalDownBytes);
+        Assert.Equal(0, row.TotalUpBytes);
+    }
+
+    /// <summary>
     /// A PID silent past the eviction window is dropped, so the per-tick cost tracks what is CURRENTLY
     /// active rather than everything the session has ever seen.
     /// </summary>

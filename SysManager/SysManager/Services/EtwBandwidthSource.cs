@@ -238,6 +238,11 @@ public sealed class EtwBandwidthSource : IBandwidthMonitorService
     /// this and <see cref="SampleAsync"/> directly with a fake clock. Same seam idea as
     /// <c>EtaCalculator</c>'s injected <see cref="TimeProvider"/>.
     /// </summary>
+    /// <summary>A process started with <paramref name="pid"/>.</summary>
+    internal void ProcessStarted(int pid)
+    {
+    }
+
     internal void Add(int pid, int down, int up, string name)
     {
         if (pid <= 0) return;

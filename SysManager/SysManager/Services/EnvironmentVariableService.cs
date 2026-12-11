@@ -2,6 +2,7 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.Collections.Frozen;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -47,6 +48,20 @@ public sealed partial class EnvironmentVariableService
     internal const string MachineBackupValueName = "Snapshot";
     private const string MachineBackupLabel = "Machine backup";
     internal const int MaxBackupFileBytes = 1024 * 1024;
+
+    /// <summary>
+    /// The machine-wide values Windows writes from the hardware at every start. Left out of the safety copy and of its
+    /// comparison, on both sides: after a processor or virtual machine change the copy offered to put the old ones
+    /// back, the restore told programs the old core count until the next restart, and the row came back then (#3314).
+    /// </summary>
+    internal static readonly FrozenSet<string> MaintainedByWindows = new[]
+    {
+        "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION",
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether <paramref name="name"/> in <paramref name="scope"/> is one of <see cref="MaintainedByWindows"/>.</summary>
+    private static bool IsMaintainedByWindows(EnvVarScope scope, string name) =>
+        scope == EnvVarScope.Machine && MaintainedByWindows.Contains(name);
     internal const int MaxVariableCount = 4096;
     internal const int MaxVariableNameLength = 16383;
     internal const int MaxVariableValueLength = 32767;
@@ -550,6 +565,7 @@ public sealed partial class EnvironmentVariableService
         Dictionary<string, RegistryValueKind> kinds = new(StringComparer.OrdinalIgnoreCase);
         foreach (var variable in variables)
         {
+            if (IsMaintainedByWindows(scope, variable.Name)) continue;
             if (!TryValidateBackupName(variable.Name, out var name))
                 throw new BackupRefusedException($"one of {Whose(scope)} has a name the copy cannot keep");
             if (variable.Value.Length > MaxVariableValueLength)
@@ -1028,14 +1044,15 @@ public sealed partial class EnvironmentVariableService
     {
         var live = new Dictionary<string, EnvVariable>(StringComparer.OrdinalIgnoreCase);
         foreach (var variable in Read(scope))
-            live.TryAdd(variable.Name, variable);
+            if (!IsMaintainedByWindows(scope, variable.Name))
+                live.TryAdd(variable.Name, variable);
 
         // A name SetVariable refuses — Windows allows a space in one, and some installers use it — is one the restore
         // can neither write nor remove, so it is not a change restoring the copy makes, on either side.
         List<Difference> found = [];
         foreach (var (name, value) in saved)
         {
-            if (!TryValidateName(name, out _)) continue;
+            if (!TryValidateName(name, out _) || IsMaintainedByWindows(scope, name)) continue;
             if (!live.TryGetValue(name, out var current))
             {
                 found.Add(new Difference(name, scope, DifferenceKind.AddedBack));

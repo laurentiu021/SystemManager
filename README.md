@@ -2630,9 +2630,9 @@ offers, "rate us" prompts:
 - **Export or copy a full system report**, and a separate "Copy environment info" for
   pasting into a bug report
 - **Save diagnostics bundle** writes one `.zip` with everything a bug report needs: the
-  system report, your environment info, the three most recent daily log files, every
-  `[ERR]`/`[FTL]` line (with its continuation lines) from every log still kept, not only
-  those three, and Windows' own record of a crash SysManager could not log itself — a native
+  system report, your environment info, the three most recent daily log files, the
+  `[ERR]`/`[FTL]` lines (with their continuation lines) of every log still kept, not only
+  those three, the most recent of each when they would not all fit, which the file then says, and Windows' own record of a crash SysManager could not log itself — a native
   fault or a hang — from the last 14 days, or as far back as its search of the newest 5,000
   Application-log events reached, which the file then says. It replaces four manual steps, the last two of
   which were finding a hidden `AppData` folder and working out which day's log covered the
@@ -3363,7 +3363,7 @@ SysManager version, Windows version, architecture, .NET version, elevation state
 language, plus a hardware summary — CPU, RAM, graphics card and driver, each drive's size and
 free space, and display resolution — in a format ready to paste into a bug report. **Save
 diagnostics bundle**, beside it, puts that, the system report, the newest three log files,
-every `[ERR]`/`[FTL]` line from every log still kept, and Windows' own record of a crash
+the `[ERR]`/`[FTL]` lines of every log still kept, and Windows' own record of a crash
 SysManager could not log itself into one zip you can attach; nothing is sent.
 
 ## Tech stack

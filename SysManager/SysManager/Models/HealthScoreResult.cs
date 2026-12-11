@@ -65,6 +65,12 @@ public sealed record HealthScoreResult
     /// </remarks>
     public IReadOnlyList<string> UnavailableComponents { get; init; } = [];
 
+    /// <summary>
+    /// How many drives Windows could not report the health of, beside ones it did: left out of
+    /// <see cref="DiskScore"/>, and said apart (#3312).
+    /// </summary>
+    public int UnreadDisks { get; init; }
+
     /// <summary>True when <paramref name="component"/> reported nothing. See <see cref="UnavailableComponents"/>.</summary>
     public bool IsUnavailable(string component) => UnavailableComponents.Contains(component);
 }

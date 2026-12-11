@@ -922,7 +922,9 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
     /// unknown instead would put it in the "degrading" branch, which is a different wrong answer: nothing is
     /// degrading, nothing was measured.
     /// </remarks>
-    internal static (string Title, AlertSeverity Severity) ClassifySmartHealth(int diskScore, bool unavailable)
+    /// <param name="unreadDisks">How many drives could not be read beside the ones that were.</param>
+    internal static (string Title, AlertSeverity Severity) ClassifySmartHealth(int diskScore, bool unavailable,
+        int unreadDisks = 0)
     {
         if (unavailable)
             return ("Disk health could not be read", AlertSeverity.Yellow);

@@ -137,6 +137,43 @@ public class RestorePointsViewModelTests
     }
 
     /// <summary>
+    /// Cancel and Escape while a restore starts do not claim it was cancelled (#3319). Stopping the PowerShell pipeline
+    /// cannot take back a restore Windows has accepted, and the runner reports a cancelled token as cancelled even when
+    /// the script ran to its end, so the tab said "Cancelled." while Windows went on with the restore.
+    /// </summary>
+    [Fact]
+    public async Task CancelWhileARestoreStarts_SaysItCannotBeStopped_AndNeverCancelled()
+    {
+        var vm = NewVm(out var runner);
+        await vm.InitializationComplete;
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        runner.RunAsync(Arg.Is<string>(s => s.Contains("Restore-Computer", StringComparison.Ordinal)),
+                Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.Run(() =>
+            {
+                entered.Set();
+                Assert.True(release.Wait(TimeSpan.FromSeconds(30)), "the test never released the restore");
+                // As the runner does for a script that ran to its end on a cancelled token.
+                if (call.ArgAt<CancellationToken>(2).IsCancellationRequested) throw new OperationCanceledException();
+                return new System.Collections.ObjectModel.Collection<System.Management.Automation.PSObject>();
+            }));
+        vm.SelectedPoint = new SysManager.Models.RestorePoint(7, "Before the driver update", DateTime.Now, "12", "100");
+        using var dialog = new DialogAnswer(confirm: true);
+
+        var restore = vm.RestoreCommand.ExecuteAsync(null);
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(30)), "the restore never started");
+        vm.CancelCommand.Execute(null);
+
+        Assert.Contains("cannot be stopped", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.Null(vm.EscapeCancel);
+
+        release.Set();
+        await restore;
+        Assert.DoesNotContain("Cancelled", vm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The restore restarts Windows, so its question names any work SysManager is still doing, as every other way of
     /// closing SysManager does (#2754). It takes only the system-change lock, so a clean-up or an install is not
     /// stopped by it, and the restart cut such work off unannounced.

@@ -184,13 +184,13 @@ public class AdminHelperTests
         public ForcedAccountState(bool elevated, string? interactiveSid)
         {
             _elevation = AdminHelper.ForceElevation(elevated);
-            _previousSid = AdminHelper.InteractiveSessionSidProbe;
-            AdminHelper.InteractiveSessionSidProbe = () => interactiveSid;
+            _previousSid = AdminHelper.OwnSessionSidProbe;
+            AdminHelper.OwnSessionSidProbe = () => interactiveSid;
         }
 
         public void Dispose()
         {
-            AdminHelper.InteractiveSessionSidProbe = _previousSid;
+            AdminHelper.OwnSessionSidProbe = _previousSid;
             _elevation.Dispose();
         }
     }

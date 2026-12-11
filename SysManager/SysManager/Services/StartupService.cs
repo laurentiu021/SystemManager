@@ -124,6 +124,9 @@ public sealed class StartupService : IDisposable
     /// elevated test run can always read the task cache, so the real read alone could never show the answer
     /// being dropped.
     /// </summary>
+    internal static StartupScan Scan(Func<List<StartupEntry>, bool> readScheduledTasks, RegistryKey currentUser,
+        string userStartupFolder) => Scan(readScheduledTasks);
+
     internal static StartupScan Scan(Func<List<StartupEntry>, bool> readScheduledTasks)
     {
         List<StartupEntry> results = [];

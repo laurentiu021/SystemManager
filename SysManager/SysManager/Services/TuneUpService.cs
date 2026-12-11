@@ -188,7 +188,8 @@ public sealed class TuneUpService : ITuneUpService
                 // card contradicting itself, on the one tab a non-technical user opens to find out
                 // whether their PC is fine (#1785).
                 Verdict = r.Verdict,
-                ColorHex = r.VerdictColorHex
+                ColorHex = r.VerdictColorHex,
+                Condition = r.Condition,
             })];
         }
         catch (Exception ex) when (ex is System.Management.ManagementException or InvalidOperationException

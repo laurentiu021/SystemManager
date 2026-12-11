@@ -184,4 +184,7 @@ public sealed record DiskHealthSummary
     public required string Name { get; init; }
     public required string Verdict { get; init; }
     public required string ColorHex { get; init; }
+
+    /// <summary>How the drive is doing, by System Health's verdict.</summary>
+    public required DiskCondition Condition { get; init; }
 }

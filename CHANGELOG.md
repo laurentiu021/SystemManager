@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.34] - 2026-12-11
 
-**Performance Mode no longer takes a plan you named "Ultimate ..." for Ultimate Performance.**
+**Two fixes: Performance Mode no longer takes a plan you named "Ultimate ..." for Ultimate Performance, and Quick
+Tune-Up no longer counts a drive it could not read as a recommendation.**
 
 ### Fixed
 - Performance Mode called any power plan with "Ultimate" in its name Ultimate Performance, so a plan made from
@@ -20,6 +21,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   the Ultimate option was ticked, and Apply on it said the plan was set already, so the real Ultimate Performance
   plan could not be reached from the tab. A plan Windows did not ship now counts as Ultimate Performance only when
   it is the copy SysManager made or a copy of that plan that keeps its name (#3263).
+- Quick Tune-Up counted a drive whose health Windows could not report, as some USB enclosures and RAID controllers
+  give none, as "1 recommendation" in amber, with nothing to do about it, and hid the line saying the run passed.
+  Such a drive is now listed under what was not checked, and only a drive to watch or a failing one is a
+  recommendation (#3264).
 
 ## [1.137.33] - 2026-12-11
 

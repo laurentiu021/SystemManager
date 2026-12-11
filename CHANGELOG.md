@@ -10,7 +10,7 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.24] - 2026-12-10
+## [1.137.24] - 2026-12-11
 
 **Four fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer
 reads, System Logs no longer shows four 0 counts before it has read anything or calls every Windows problem report a
@@ -36,7 +36,7 @@ program crash, and the diagnostics bundle says how far back it searched for cras
   was found in the last 14 days. It now says how far back it read, and that older events were not searched, and a
   file cut at its 128 KB limit says so (#3343).
 
-## [1.137.23] - 2026-12-10
+## [1.137.23] - 2026-12-11
 
 **Five fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is
 something to stop, Process Manager's empty list says why it is empty, Task Scheduler no longer types Windows'

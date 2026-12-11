@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.32] - 2026-12-11
 
-**Disk Analyzer no longer counts OneDrive files that are stored online only.**
+**Two fixes: Disk Analyzer no longer counts OneDrive files that are stored online only, and the notification area
+warns about high memory and a failing disk in the first hours after Windows starts.**
 
 ### Fixed
 - Disk Analyzer added up the full size of OneDrive files that are stored online only and take no space on the drive,
@@ -20,6 +21,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   uses, and after OneDrive's "Free up space" the trend said nothing had changed. Those files are now left out of the
   sizes, and the summary says how much is stored online only. The check Duplicate Finder makes for them is shared by
   both tabs, and reads nothing more from the drive (#3288).
+- The notification area's "High Memory Usage" and "Disk Health Warning", the one that asks you to back up, could not
+  appear until Windows had been running for four hours, since 1.131.15: a warning that had never been shown was
+  timed from when Windows started, as if it had been shown then. A first warning now appears at once (#3296).
 
 ## [1.137.31] - 2026-12-11
 

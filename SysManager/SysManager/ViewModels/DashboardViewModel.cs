@@ -904,7 +904,7 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
         // compute only if that load produced nothing (e.g. it failed).
         var result = HealthResult ?? await _healthScore.ComputeAsync();
         var (title, severity) = ClassifySmartHealth(
-            result.DiskScore, result.IsUnavailable(HealthScoreService.DiskComponent));
+            result.DiskScore, result.IsUnavailable(HealthScoreService.DiskComponent), result.UnreadDisks);
 
         UiThread.Post(() =>
         {
@@ -929,8 +929,12 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
         if (unavailable)
             return ("Disk health could not be read", AlertSeverity.Yellow);
 
+        // The drives that could not be read beside healthy ones are said, not scored (#3312).
         return diskScore switch
         {
+            >= 90 when unreadDisks > 0 =>
+                ($"All SMART indicators healthy; {FormatHelper.Counted(unreadDisks, "drive", "drives")} could not be read",
+                 AlertSeverity.Green),
             >= 90 => ("All SMART indicators healthy", AlertSeverity.Green),
             >= 60 => ("Disk health degrading", AlertSeverity.Yellow),
             _ => ("Disk health critical — immediate attention needed", AlertSeverity.Red)

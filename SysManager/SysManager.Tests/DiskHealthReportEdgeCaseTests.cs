@@ -270,9 +270,17 @@ public class DiskHealthReportEdgeCaseTests
     }
 
     [Fact]
-    public void WearColorHex_HighWear_Red()
+    public void WearColorHex_PastTheReplaceLine_IsAmber_AsTheVerdictSays()
     {
+        // Red was the gauge's own band past 80%; the verdict says "plan a replacement" from 90%, in amber (#3312).
         var report = new DiskHealthReport { WearPercent = 95 };
+        Assert.Equal(StatusColors.Warning, report.WearColorHex);
+    }
+
+    [Fact]
+    public void WearColorHex_OfAFailingDrive_IsRed()
+    {
+        var report = new DiskHealthReport { WearPercent = 30, HealthStatus = "Unhealthy" };
         Assert.Equal(StatusColors.Bad, report.WearColorHex);
     }
 

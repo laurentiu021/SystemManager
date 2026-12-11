@@ -131,9 +131,10 @@ public class DiskHealthReportTests
 
     [Theory]
     [InlineData(0, StatusColors.Good)]   // 100% health (no wear) -> green
-    [InlineData(40, StatusColors.Warning)]  // 60% health -> amber
-    [InlineData(75, StatusColors.Elevated)]  // 25% health (>=20) -> amber, the Elevated band
-    [InlineData(85, StatusColors.Bad)]  // 15% health (<20) -> red
+    [InlineData(40, StatusColors.Good)]  // 60% health, a drive in good condition -> green
+    [InlineData(75, StatusColors.Info)]  // 25% health, still in good condition -> blue, not amber (#3312)
+    [InlineData(85, StatusColors.Info)]  // 15% health, still in good condition -> blue, not red (#3312)
+    [InlineData(90, StatusColors.Warning)]  // at the replace line, a drive to watch -> amber
     public void HealthPercentColorHex_ReturnsCorrectColor(int wear, string expected)
     {
         var r = new DiskHealthReport { WearPercent = wear, TemperatureC = 35, ReadErrors = 0, WriteErrors = 0 };

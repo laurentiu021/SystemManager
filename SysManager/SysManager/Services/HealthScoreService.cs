@@ -121,6 +121,7 @@ public sealed class HealthScoreService
         {
             Score = overall,
             DiskScore = diskScore,
+            UnreadDisks = disks?.Count(d => d.Condition == DiskCondition.Unknown) ?? 0,
             FreeSpaceScore = freeSpaceScore,
             RamScore = ramScore,
             UptimeScore = uptimeScore,
@@ -300,7 +301,12 @@ public sealed class HealthScoreService
         // The empty-list case above is a STRONGER absence of evidence and used to be scored more
         // generously — this comment previously claimed a single unknown drive was "the only case that
         // reaches it", which was how the contradiction survived.
-        return disks.Select(DiskScore).Min();
+        //
+        // Over the drives that were read: one Windows could not report scored the stand-in 80, the lowest beside a
+        // healthy drive, and the Dashboard said "Disk health degrading" for it (#3312). Those are counted apart
+        // (UnreadDisks). When none was read, the stand-in stands, and the component is unavailable.
+        var measured = disks.Where(d => d.Condition != DiskCondition.Unknown).ToList();
+        return measured.Count == 0 ? UnknownComponentScore : measured.Select(DiskScore).Min();
     }
 
     /// <summary>

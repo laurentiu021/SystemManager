@@ -12,9 +12,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.26] - 2026-12-10
 
-**Three fixes: Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose
-device names Microsoft, a game mode session left on is no longer reverted half-way without administrator rights, and
-Display Profiles no longer applies one display's mode to another.**
+**Four fixes: Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose
+device names Microsoft, a game mode session left on is no longer reverted half-way without administrator rights,
+Display Profiles no longer applies one display's mode to another, and Restore Points no longer says a restore Windows
+goes on with was cancelled.**
 
 ### Fixed
 - Drivers' "Hide built-in Windows drivers" went by the device maker's name, and hid a driver only when it said
@@ -31,6 +32,9 @@ Display Profiles no longer applies one display's mode to another.**
 - Display Profiles kept Apply mode offered while it read the modes of a display just picked, with the previous
   display's list and choice still in place, so pressing it set the new display to a mode chosen for the other one, or
   failed with the driver refusing it. Apply now waits until the new display's modes are listed (#3320).
+- Restore Points said "Cancelled." when Cancel or Escape was pressed as a System Restore started, while Windows went
+  on with the restore, restarted, and removed the programs and drivers installed since that point. A restore cannot
+  be stopped once Windows has it, so Cancel now says so, and Escape leaves it alone (#3319).
 
 ## [1.137.25] - 2026-12-10
 

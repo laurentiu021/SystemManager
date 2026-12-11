@@ -25,11 +25,17 @@ public sealed partial class RestorePointsViewModel : ElevatedViewModelBase
 
     /// <inheritdoc/>
     protected internal override IRelayCommand? EscapeCancel =>
-        IsBusy ? CancelCommand : null;
+        IsBusy && !_restoring ? CancelCommand : null;
 
     private readonly RestorePointService _service;
     private readonly TimeProvider _clock;
     private CancellationTokenSource? _cts;
+
+    // A restore Windows has been asked for. It runs on a token of its own, which only closing the tab cancels: stopping
+    // the PowerShell pipeline cannot take back a restore System Restore has accepted, and Cancel and Escape said
+    // "Cancelled." while Windows went on with it (#3319).
+    private bool _restoring;
+    private readonly CancellationTokenSource _closing = new();
 
     public BulkObservableCollection<RestorePoint> RestorePoints { get; } = new();
 
@@ -297,11 +303,10 @@ public sealed partial class RestorePointsViewModel : ElevatedViewModelBase
         IsBusy = true;
         IsProgressIndeterminate = true;
         StatusMessage = "Starting system restore — Windows will restart…";
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
+        _restoring = true;
         try
         {
-            var ok = await _service.RestoreAsync(point.SequenceNumber, _cts.Token).ConfigureAwait(true);
+            var ok = await _service.RestoreAsync(point.SequenceNumber, _closing.Token).ConfigureAwait(true);
             // On success the machine reboots, so this line is usually never reached.
             StatusMessage = ok
                 ? "Restore initiated — the system will restart."
@@ -316,13 +321,23 @@ public sealed partial class RestorePointsViewModel : ElevatedViewModelBase
         catch (System.ComponentModel.Win32Exception ex) { StatusMessage = $"Could not start the restore: {ex.Message}"; }
         finally
         {
+            _restoring = false;
             IsBusy = false;
             IsProgressIndeterminate = false;
         }
     }
 
     [RelayCommand]
-    private void Cancel() => _cts?.Cancel();
+    private void Cancel()
+    {
+        if (_restoring)
+        {
+            StatusMessage = "A restore cannot be stopped once Windows has it: Windows restarts the PC to apply it when "
+                + "it is ready.";
+            return;
+        }
+        _cts?.Cancel();
+    }
 
 
     protected override void Dispose(bool disposing)
@@ -332,6 +347,8 @@ public sealed partial class RestorePointsViewModel : ElevatedViewModelBase
             PropertyChanged -= OnVmPropertyChanged;
             _cts?.Cancel();
             _cts?.Dispose();
+            _closing.Cancel();
+            _closing.Dispose();
         }
         base.Dispose(disposing);
     }

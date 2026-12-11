@@ -10,7 +10,7 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.26] - 2026-12-10
+## [1.137.26] - 2026-12-11
 
 **Four fixes: Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose
 device names Microsoft, a game mode session left on is no longer reverted half-way without administrator rights,
@@ -36,7 +36,7 @@ goes on with was cancelled.**
   on with the restore, restarted, and removed the programs and drivers installed since that point. A restore cannot
   be stopped once Windows has it, so Cancel now says so, and Escape leaves it alone (#3319).
 
-## [1.137.25] - 2026-12-10
+## [1.137.25] - 2026-12-11
 
 **Three fixes: Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning,
 File Lock Detector no longer ends a Windows service host or installer after its mildest question, and the Bulk

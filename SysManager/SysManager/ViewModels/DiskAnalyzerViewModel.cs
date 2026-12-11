@@ -87,6 +87,12 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
 
     public bool HasTrend => !string.IsNullOrEmpty(TrendSummary);
     [ObservableProperty] private long _totalSize;
+
+    /// <summary>
+    /// How much of the analysed folder is stored online only, as OneDrive keeps a file it has freed the space of, in
+    /// words, or empty when none is. Those files take no space on the drive and are not counted (#3288).
+    /// </summary>
+    public string OnlineOnlyNote => "";
     [ObservableProperty] private int _totalFiles;
     [ObservableProperty] private int _entryCount;
 

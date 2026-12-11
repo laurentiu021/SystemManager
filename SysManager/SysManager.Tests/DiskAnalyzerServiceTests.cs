@@ -48,6 +48,31 @@ public class DiskAnalyzerServiceTests : IDisposable
         return path;
     }
 
+    // ── Files stored online only take no space on the drive (#3288) ──
+
+    /// <summary>
+    /// A OneDrive file stored online only reports its full length and takes no space on the drive. Counted, it made
+    /// the OneDrive folder the biggest block, and freeing space changed nothing. Marked here with the Offline
+    /// attribute, the one of the three a test can set on an ordinary file.
+    /// </summary>
+    [Fact]
+    public async Task Analyze_LeavesFilesStoredOnlineOnlyOutOfTheSizes_AndSaysHowMuch()
+    {
+        CreateFile(@"Cloud\local.bin", 100);
+        var online = CreateFile(@"Cloud\online.bin", 4096);
+        File.SetAttributes(online, File.GetAttributes(online) | FileAttributes.Offline);
+        var looseOnline = CreateFile("loose-online.bin", 2048);
+        File.SetAttributes(looseOnline, File.GetAttributes(looseOnline) | FileAttributes.Offline);
+
+        var analysis = await _service.AnalyzeAsync(_root);
+
+        var cloud = Assert.Single(analysis.Entries);
+        Assert.Equal("Cloud", cloud.Name);
+        Assert.Equal(100, cloud.SizeBytes);
+        Assert.Equal(1, cloud.FileCount);
+        Assert.Equal(4096 + 2048, analysis.OnlineOnlyBytes);
+    }
+
     // ── Empty / basic ──
 
     [Fact]

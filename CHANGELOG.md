@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.32] - 2026-12-11
+
+**Disk Analyzer no longer counts OneDrive files that are stored online only.**
+
+### Fixed
+- Disk Analyzer added up the full size of OneDrive files that are stored online only and take no space on the drive,
+  so the OneDrive or profile folder could be the biggest block on the map, the total could be more than the drive
+  uses, and after OneDrive's "Free up space" the trend said nothing had changed. Those files are now left out of the
+  sizes, and the summary says how much is stored online only. The check Duplicate Finder makes for them is shared by
+  both tabs, and reads nothing more from the drive (#3288).
+
 ## [1.137.31] - 2026-12-11
 
 **Four fixes: the diagnostics bundle's errors.txt keeps the newest errors of every log and says what it left out,

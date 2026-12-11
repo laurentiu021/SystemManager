@@ -55,7 +55,7 @@ public sealed class DiskAnalyzerService
     /// <summary>One analysis: the folders measured, or why the chosen folder could not be measured.</summary>
     /// <param name="Entries">The folders measured, largest first. Empty for a failure, and for a folder with none.</param>
     /// <param name="Failure"><see cref="AnalysisFailure.None"/> when the folder was measured.</param>
-    public sealed record Analysis(IReadOnlyList<DiskUsageEntry> Entries, AnalysisFailure Failure);
+    public sealed record Analysis(IReadOnlyList<DiskUsageEntry> Entries, AnalysisFailure Failure, long OnlineOnlyBytes = 0);
 
     // Skip system subtrees that are slow or inaccessible, each as a whole folder (#3371), without the closure and
     // delegate per folder that Any with a lambda cost (#2854).

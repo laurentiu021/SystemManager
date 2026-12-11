@@ -596,8 +596,22 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
         LatencyXAxes[0].MaxLimit = null;
     }
 
+    /// <summary>The range "Ping every" keeps to, in seconds (#3282).</summary>
+    internal const int MinIntervalSeconds = 1, MaxIntervalSeconds = 3600;
+
     partial void OnIntervalSecondsChanged(int value)
-        => Pinger.Interval = TimeSpan.FromSeconds(Math.Max(1, value));
+    {
+        // The box writes on every keystroke and had only a lower bound, applied to the pinger alone: 9999999 stopped
+        // the pings silently and 0 went on showing while 1 was used. The value is kept in range, so the box shows the
+        // one used (#3282).
+        var used = Math.Clamp(value, MinIntervalSeconds, MaxIntervalSeconds);
+        if (used != value)
+        {
+            IntervalSeconds = used;
+            return;
+        }
+        Pinger.Interval = TimeSpan.FromSeconds(used);
+    }
 
     partial void OnWindowSecondsChanged(int value) => TrimAllBuffers();
 

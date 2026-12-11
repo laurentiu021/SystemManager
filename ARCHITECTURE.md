@@ -2115,6 +2115,8 @@ Key services:
   `ClassifyTask` safety heuristic (telemetry/system/third-party) is a pure, unit-tested method. It takes the
   task's folder and name apart, as Task Scheduler reports them, and matches the single telemetry tasks on
   `ScheduledTaskInfo.FullPathOf` of the two: compared with the folder alone, Autochk Proxy was System (#2781).
+  Folders that also hold tasks Windows needs, DiskDiagnostic and Application Experience, are matched task by task,
+  so the Resolver that warns of a failing drive is System (#3349).
   System is `\Microsoft\Windows\` only; the author is text whoever registered the task wrote, so it decides
   nothing (#3442).
   `ListTasksAsync` returns null for a read that failed, so the tab never reports one as no tasks.

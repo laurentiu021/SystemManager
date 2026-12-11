@@ -109,11 +109,19 @@ public sealed class PingMonitorService : IDisposable
     internal static readonly TimeSpan MinimumInterval = TimeSpan.FromMilliseconds(50);
 
     /// <summary>
-    /// The delay the pump will wait after the current tick, i.e. <see cref="Interval"/> floored at
-    /// <see cref="MinimumInterval"/>. Read fresh on every iteration, never captured, so a caller
-    /// changing <see cref="Interval"/> mid-run takes effect on the next tick.
+    /// Longest delay the pump will wait between ticks. Task.Delay refuses one over about 49.7 days, and the refusal
+    /// faulted the loop silently, so pinging stopped while the tab still showed it running (#3282).
     /// </summary>
-    internal TimeSpan NextDelay => Interval < MinimumInterval ? MinimumInterval : Interval;
+    internal static readonly TimeSpan MaximumInterval = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// The delay the pump will wait after the current tick, i.e. <see cref="Interval"/> kept between
+    /// <see cref="MinimumInterval"/> and <see cref="MaximumInterval"/>. Read fresh on every iteration, never
+    /// captured, so a caller changing <see cref="Interval"/> mid-run takes effect on the next tick.
+    /// </summary>
+    internal TimeSpan NextDelay => Interval < MinimumInterval
+        ? MinimumInterval
+        : Interval > MaximumInterval ? MaximumInterval : Interval;
 
     private async Task PumpAsync(CancellationToken ct)
     {

@@ -290,7 +290,8 @@
                                         IsEnabled="{Binding IsChkdskRunning, Converter={StaticResource BoolInvert}}"/>
                                 <Button Content="Cancel" Command="{Binding CancelScanCommand}"
                                         AutomationProperties.Name="Cancel disk scan"
-                                        Style="{StaticResource GhostButton}" Margin="6,0,0,0"/>
+                                        Style="{StaticResource GhostButton}" Margin="6,0,0,0"
+                                        Visibility="{Binding IsChkdskRunning, Converter={StaticResource FlexVis}}"/>
                             </StackPanel>
                         </DockPanel>
                         <TextBlock Text="Read-only scan of internal fixed drives (NTFS/ReFS). Non-destructive — reports problems without fixing them. Runs sequentially so disks don't fight for I/O."

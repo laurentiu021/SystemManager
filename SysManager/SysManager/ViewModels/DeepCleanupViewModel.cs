@@ -22,7 +22,7 @@ public sealed partial class DeepCleanupViewModel : ElevatedViewModelBase
 
     /// <inheritdoc/>
     protected internal override IRelayCommand? EscapeCancel =>
-        (IsScanning || IsCleaning) ? CancelCommand : null;
+        IsBusy ? CancelCommand : null;
 
     private readonly DeepCleanupService _cleanup;
     private CancellationTokenSource? _scanCts;

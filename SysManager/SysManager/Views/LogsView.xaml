@@ -197,7 +197,8 @@
 
                     <StackPanel Orientation="Horizontal">
                         <Button Content="Refresh" AutomationProperties.AutomationId="btn-logs-refresh" AutomationProperties.Name="Refresh logs" Command="{Binding RefreshCommand}" Style="{StaticResource PrimaryButton}"/>
-                        <Button Content="Cancel" AutomationProperties.Name="Cancel log loading" Command="{Binding CancelCommand}" Style="{StaticResource GhostButton}" Margin="6,0,0,0"/>
+                        <Button Content="Cancel" AutomationProperties.Name="Cancel log loading" Command="{Binding CancelCommand}" Style="{StaticResource GhostButton}" Margin="6,0,0,0"
+                                Visibility="{Binding IsBusy, Converter={StaticResource FlexVis}}"/>
                         <!-- Only shown once something is marked: with no marks there is nothing to clear,
                              and a permanently visible no-op button is the defect this fix removes. The
                              count makes it clear the marks include rows the current filter may be hiding. -->

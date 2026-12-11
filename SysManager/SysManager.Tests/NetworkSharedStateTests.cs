@@ -666,4 +666,26 @@ public class NetworkSharedStateTests
         Assert.Equal("192.0.2.1", GatewayCard(state).Host);
         Assert.True(Assert.Single(state.Targets, t => t.Host == "198.51.100.1").IsCustom);
     }
+
+    /// <summary>
+    /// "Ping every" keeps to 1 to 3600 seconds, and the box shows the value used (#3282). It had only a lower bound
+    /// in the pinger, so 9999999 typed into the 48 px box stopped the pings silently, and 0 showed 0 while 1 was used.
+    /// </summary>
+    [Theory]
+    [InlineData(9999999, 3600)]
+    [InlineData(3601, 3600)]
+    [InlineData(0, 1)]
+    [InlineData(-5, 1)]
+    [InlineData(30, 30)]
+    public void PingEvery_KeepsToOneSecondToAnHour_AndShowsTheValueUsed(int typed, int used)
+    {
+        using var state = new NetworkSharedState(new Services.PingMonitorService(), new Services.TracerouteService(),
+            new Services.TracerouteMonitorService(), new Services.SpeedTestService(new Services.PowerShellRunner()),
+            new Services.NetworkRepairService(new Services.PowerShellRunner()));
+
+        state.IntervalSeconds = typed;
+
+        Assert.Equal(used, state.IntervalSeconds);
+        Assert.Equal(TimeSpan.FromSeconds(used), state.Pinger.Interval);
+    }
 }

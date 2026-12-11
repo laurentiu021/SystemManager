@@ -10,6 +10,34 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.23] - 2026-12-11
+
+**Five fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is
+something to stop, Process Manager's empty list says why it is empty, Task Scheduler no longer types Windows'
+failing-drive warning task as telemetry, and Startup Manager's Enable All says what it will turn back on.**
+
+### Fixed
+- Ping's "Ping every" box took any number, and one of 4,294,968 seconds or more, such as 9999999 typed into the
+  narrow box, stopped the pings without a word while the tab still showed them running, with Stop offered and the
+  chart frozen. The box now keeps to 1 second to 1 hour and shows the value used, and the pinger never waits longer
+  than an hour (#3282).
+- Seven Cancel buttons were on screen and could be pressed while nothing ran, and did nothing: System Logs' beside
+  Refresh, Traceroute's, System Health's disk check, Windows Update's, App Updates', Deep Cleanup's and Drivers'. Each
+  now shows only while its work runs, as on the other tabs (#3283).
+- Process Manager's empty list said "Nothing matches the current search" also with nothing typed: while the list
+  was first read, after a read that failed, and when Show only apps alone hid every process. It now says the
+  processes are being read, or could not be read, and the "nothing matches" message, which also names Show only
+  apps, appears only when processes are listed and the search or that switch hides them all (#3284).
+- Task Scheduler typed every task in two Windows folders as Telemetry, among them the DiskDiagnostic Resolver, which
+  is how Windows warns that a drive reports a fault and to back up your files, and compatibility tasks such as
+  PcaPatchDbTask. Switching off telemetry tasks switched off that warning, "Hide system tasks" left them in view, and
+  disabling one asked no more than for any task. In those folders only the telemetry tasks are now Telemetry, and the
+  others are System, with the system-task warning (#3349).
+- Startup Manager's Enable All said every item would run again at the next boot, also for scheduled tasks, which go
+  back to their own schedule, hourly or daily for most updaters. It also said nothing when Edge's update tasks,
+  which Edge/OneDrive Remover turns off, were among them, so Edge started updating itself again unannounced. The
+  question now counts start-up items and scheduled tasks apart and names Edge's update tasks (#3366).
+
 ## [1.137.22] - 2026-12-10
 
 **Three fixes: DNS & Hosts says why Windows refused a change to the hosts file, rather than to run as

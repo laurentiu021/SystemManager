@@ -137,6 +137,17 @@ public class PingMonitorServiceLifecycleTests
         Assert.Equal(TimeSpan.FromMilliseconds(requestedMs), svc.NextDelay);
     }
 
+    /// <summary>
+    /// The pump never asks for a wait longer than an hour (#3282). Task.Delay refuses one over about 49.7 days, and
+    /// the refusal faulted the loop silently: pinging stopped while the tab still showed it running.
+    /// </summary>
+    [Fact]
+    public void NextDelay_CapsAnythingOverAnHour()
+    {
+        using var svc = new PingMonitorService { Interval = TimeSpan.FromSeconds(9_999_999) };
+        Assert.Equal(TimeSpan.FromHours(1), svc.NextDelay);
+    }
+
     [Fact]
     public async Task RunningPump_AsksForTheNewInterval_OnTheTickAfterItChanges()
     {

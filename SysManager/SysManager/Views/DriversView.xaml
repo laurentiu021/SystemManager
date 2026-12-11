@@ -35,7 +35,9 @@
                             AutomationProperties.Name="List drivers"
                             Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
                     <Button Content="Cancel" Command="{Binding CancelCommand}"
-                            Style="{StaticResource GhostButton}" Margin="0,0,8,0"/>
+                            AutomationProperties.Name="Cancel driver listing"
+                            Style="{StaticResource GhostButton}" Margin="0,0,8,0"
+                            Visibility="{Binding IsBusy, Converter={StaticResource FlexVis}}"/>
                     <CheckBox Content="Hide built-in Windows drivers" IsChecked="{Binding HideSystemDrivers}"
                               VerticalAlignment="Center" Margin="8,0,0,0"
                               AutomationProperties.Name="Hide built-in Windows drivers"

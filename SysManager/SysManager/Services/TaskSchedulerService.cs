@@ -156,19 +156,27 @@ public sealed class TaskSchedulerService
     }
 
     // Well-known telemetry/CEIP folders targeted by reputable debloat tools — small and
-    // conservative, prefix-matched on TaskPath.
+    // conservative, prefix-matched on TaskPath. Only folders that hold nothing but telemetry.
     private static readonly FrozenSet<string> TelemetryFolders = new[]
     {
-        @"\Microsoft\Windows\Application Experience\",
         @"\Microsoft\Windows\Customer Experience Improvement Program\",
-        @"\Microsoft\Windows\DiskDiagnostic\",
         @"\Microsoft\Windows\Feedback\",
         @"\Microsoft\Windows\Windows Error Reporting\",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
+    // Single telemetry tasks, in folders that also hold tasks Windows needs. DiskDiagnostic and Application Experience
+    // were whole telemetry folders, so the DiskDiagnostic Resolver, which warns that a drive reports a S.M.A.R.T. fault,
+    // and the compatibility tasks such as PcaPatchDbTask were typed Telemetry and could be disabled without the
+    // system-task warning (#3349).
     private static readonly FrozenSet<string> TelemetryFullPaths = new[]
     {
         @"\Microsoft\Windows\Autochk\Proxy",
+        @"\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector",
+        @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser",
+        @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp",
+        @"\Microsoft\Windows\Application Experience\ProgramDataUpdater",
+        @"\Microsoft\Windows\Application Experience\AitAgent",
+        @"\Microsoft\Windows\Application Experience\MareBackup",
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

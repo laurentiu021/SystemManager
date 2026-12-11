@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.28] - 2026-12-11
+
+**The Bulk Installer no longer shows GitHub's logo as PowerToys' icon.**
+
+### Fixed
+- With "Load app icons from the web" ticked, the Bulk Installer showed GitHub's logo as PowerToys' icon, and
+  Google's as Chrome's: the icon is looked up by the website's address, and those two were mapped to a page on
+  another product's site. They now show their category's symbol, and a saved icon is kept only for the address it
+  was fetched from, so the wrong logo already saved goes too (#3346).
+
 ## [1.137.27] - 2026-12-11
 
 **Two fixes: Bandwidth Monitor no longer shows the average over the time it was hidden as the current speed, and

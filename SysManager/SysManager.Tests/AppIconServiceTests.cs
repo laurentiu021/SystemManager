@@ -72,6 +72,37 @@ public sealed class AppIconServiceTests : IDisposable
         Assert.Equal(0, handler.Calls);
     }
 
+    /// <summary>
+    /// Every mapped address is a bare host, whose own favicon is the app's (#3346). The favicon service goes by the
+    /// host, so "github.com/microsoft/PowerToys" fetched GitHub's logo, and "google.com/chrome" Google's.
+    /// </summary>
+    [Fact]
+    public void EveryMappedAddress_IsABareHost()
+    {
+        var domains = (IReadOnlyDictionary<string, string>)typeof(AppIconService)
+            .GetField("AppDomains", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .GetValue(null)!;
+
+        Assert.True(domains.Count > 30, $"only {domains.Count} mapped apps were read");
+        Assert.Empty(domains.Where(d => d.Value.Contains('/')).Select(d => d.Key));
+    }
+
+    /// <summary>
+    /// An icon saved for an address the app is no longer mapped to is not shown (#3346). The saved file was returned
+    /// before the mapping was looked at, so GitHub's logo stayed next to PowerToys after the mapping was fixed.
+    /// </summary>
+    [Fact]
+    public async Task AnIconSavedBeforeTheMappingChanged_IsNotShown()
+    {
+        var cache = Path.Combine(_dir, "IconCache");
+        Directory.CreateDirectory(cache);
+        File.WriteAllBytes(Path.Combine(cache, "Microsoft.PowerToys.png"), Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="));
+        var svc = NewService(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.NotFound)));
+
+        Assert.Null(await svc.GetIconAsync("Microsoft.PowerToys"));
+    }
+
     [Fact]
     public async Task GetIconAsync_NetworkError_ReturnsNull_DoesNotThrow()
     {

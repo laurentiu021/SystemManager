@@ -10,7 +10,7 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.25] - 2026-12-10
+## [1.137.25] - 2026-12-11
 
 **Three fixes: Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning,
 File Lock Detector no longer ends a Windows service host or installer after its mildest question, and the Bulk
@@ -31,7 +31,7 @@ Installer says what to do when an app will not install as administrator.**
   that needed administrator rights showed a bare code too. Both are now said in plain words, as App Updates already
   did: open SysManager without administrator rights to install that app, or restart it as administrator (#3369).
 
-## [1.137.24] - 2026-12-10
+## [1.137.24] - 2026-12-11
 
 **Four fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer
 reads, System Logs no longer shows four 0 counts before it has read anything or calls every Windows problem report a

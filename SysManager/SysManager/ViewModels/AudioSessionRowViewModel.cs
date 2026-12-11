@@ -156,7 +156,7 @@ public sealed partial class AudioSessionRowViewModel : ObservableObject, IAdjust
         _peakLevel = info.PeakLevel;
         IsActive = info.State == AudioSessionState.Active;
         _iconSourcePath = info.ExePath;
-        Icon = _resolveIcon(info);
+        LoadIcon(info);
 
         OutputDevices = outputDevices ?? [];
         // System-sounds can't be rerouted; only real apps get the picker.
@@ -167,6 +167,36 @@ public sealed partial class AudioSessionRowViewModel : ObservableObject, IAdjust
 
     /// <summary>The search for the row's icon last started. Internal so a test can await it.</summary>
     internal Task IconLoaded { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Shows the generic app icon, and the app's own once it is found off the window's thread. System sounds' is
+    /// Windows' and needs no search.
+    /// </summary>
+    /// <remarks>
+    /// A row is made, and gets a new identity, on the window's thread, and finding an app's icon extracts it from the
+    /// file, or searches PATH and every folder under Program Files for the app by name when its file cannot be read,
+    /// as for a program running as administrator: the window paused whenever an app started playing sound (#3303).
+    /// An icon is frozen, so it crosses threads. One found for an identity the row has since left is not shown.
+    /// </remarks>
+    private void LoadIcon(AudioSessionInfo info)
+    {
+        if (info.IsSystemSounds)
+        {
+            Icon = IconExtractorService.WindowsIcon;
+            IconLoaded = Task.CompletedTask;
+            return;
+        }
+
+        Icon = IconExtractorService.FallbackIcon;
+        IconLoaded = AttachIconAsync(info);
+    }
+
+    private async Task AttachIconAsync(AudioSessionInfo info)
+    {
+        var icon = await Task.Run(() => _resolveIcon(info)).ConfigureAwait(true);
+        if (info.ProcessId == ProcessId && string.Equals(info.ExePath, _iconSourcePath, StringComparison.OrdinalIgnoreCase))
+            Icon = icon;
+    }
 
     private static ImageSource? ResolveIcon(AudioSessionInfo info) =>
         info.IsSystemSounds
@@ -196,7 +226,7 @@ public sealed partial class AudioSessionRowViewModel : ObservableObject, IAdjust
             {
                 ProcessId = info.ProcessId;
                 _iconSourcePath = info.ExePath;
-                Icon = ResolveIcon(info);
+                LoadIcon(info);
             }
         }
         finally

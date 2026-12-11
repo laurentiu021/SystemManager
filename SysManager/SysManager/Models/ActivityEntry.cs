@@ -9,16 +9,16 @@ public sealed record ActivityEntry(
     string Detail,
     DateTime Timestamp)
 {
-    public string TimeAgo
+    public string TimeAgo => TimeAgoAt(Timestamp, DateTime.Now);
+
+    /// <summary>How long before <paramref name="now"/> <paramref name="timestamp"/> was, in words.</summary>
+    internal static string TimeAgoAt(DateTime timestamp, DateTime now)
     {
-        get
-        {
-            var elapsed = DateTime.Now - Timestamp;
-            if (elapsed.TotalMinutes < 1) return "Just now";
-            if (elapsed.TotalMinutes < 60) return $"{(int)elapsed.TotalMinutes}m ago";
-            if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
-            if (elapsed.TotalDays < 2) return "Yesterday";
-            return $"{(int)elapsed.TotalDays} days ago";
-        }
+        var elapsed = now - timestamp;
+        if (elapsed.TotalMinutes < 1) return "Just now";
+        if (elapsed.TotalMinutes < 60) return $"{(int)elapsed.TotalMinutes}m ago";
+        if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
+        if (elapsed.TotalDays < 2) return "Yesterday";
+        return $"{(int)elapsed.TotalDays} days ago";
     }
 }

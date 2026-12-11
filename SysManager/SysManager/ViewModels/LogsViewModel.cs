@@ -38,6 +38,11 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
     private CancellationTokenSource? _cts;
 
     public BulkObservableCollection<FriendlyEventEntry> Entries { get; } = new();
+
+    private readonly TimeProvider _clock;
+
+    /// <summary>Whether the tab is shown (#3313).</summary>
+    [ObservableProperty] private bool _isActive;
     public ICollectionView EntriesView { get; }
 
     public string[] AvailableLogs { get; } = ["System", "Application", "Security", "Setup"];
@@ -203,8 +208,10 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
     internal LogsViewModel(
         EventLogService eventLogs,
         Func<EventLogQueryOptions, CancellationToken, IAsyncEnumerable<FriendlyEventEntry>> readEvents,
-        IDialogService? dialog = null)
+        IDialogService? dialog = null,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _eventLogs = eventLogs;
         _readEvents = readEvents;
         _dialog = dialog ?? DialogService.Instance;

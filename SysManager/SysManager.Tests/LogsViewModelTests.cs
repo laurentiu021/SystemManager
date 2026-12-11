@@ -431,6 +431,31 @@ public class LogsViewModelTests
         Assert.Equal("{Binding NothingListedMessage}", (string?)nothingListed.Attribute("Message"));
     }
 
+    /// <summary>
+    /// While the tab is shown, every row's age is read again each minute (#3313). A row read its age once, when it
+    /// was bound, so events left on screen went on saying "just now", and recycled rows mixed ages taken at
+    /// different moments.
+    /// </summary>
+    [Fact]
+    public void WhileShown_TheAgesAreReadAgainEachMinute_AndNotWhileHidden()
+    {
+        var clock = new HeldTimers();
+        var vm = new LogsViewModel(new EventLogService(), (_, ct) => EventsAsync(0, ct), clock: clock);
+        var row = Make(EventSeverity.Error, "an event", id: 1);
+        vm.Entries.Add(row);
+        var raised = 0;
+        row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FriendlyEventEntry.RelativeTime)) raised++; };
+
+        vm.IsActive = true;
+        Assert.Equal(TimeSpan.FromMinutes(1), clock.OnlyDue);
+        clock.FireAll();
+        Assert.Equal(1, raised);
+
+        vm.IsActive = false;
+        clock.FireAll();
+        Assert.Equal(1, raised);
+    }
+
     /// <summary>Events that arrive one continuation at a time, as the real reader's do.</summary>
     private static async IAsyncEnumerable<FriendlyEventEntry> EventsAsync(
         int count, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)

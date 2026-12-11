@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.26] - 2026-12-10
 
-**Two fixes: Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose device
-names Microsoft, and a game mode session left on is no longer reverted half-way without administrator rights.**
+**Three fixes: Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose
+device names Microsoft, a game mode session left on is no longer reverted half-way without administrator rights, and
+Display Profiles no longer applies one display's mode to another.**
 
 ### Fixed
 - Drivers' "Hide built-in Windows drivers" went by the device maker's name, and hid a driver only when it said
@@ -27,6 +28,9 @@ names Microsoft, and a game mode session left on is no longer reverted half-way 
   and deleted its record anyway, so indexing stayed stopped and Undo Changes could no longer put it back. Without
   administrator rights it is now not offered, its record is kept, and the tab says to use Run as administrator
   (#3351).
+- Display Profiles kept Apply mode offered while it read the modes of a display just picked, with the previous
+  display's list and choice still in place, so pressing it set the new display to a mode chosen for the other one, or
+  failed with the driver refusing it. Apply now waits until the new display's modes are listed (#3320).
 
 ## [1.137.25] - 2026-12-10
 

@@ -10,7 +10,7 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.23] - 2026-12-10
+## [1.137.23] - 2026-12-11
 
 **Five fixes: Ping keeps pinging whatever is typed into "Ping every", seven Cancel buttons show only while there is
 something to stop, Process Manager's empty list says why it is empty, Task Scheduler no longer types Windows'

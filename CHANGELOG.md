@@ -14,7 +14,7 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 **Four fixes: Disk Analyzer no longer counts OneDrive files that are stored online only, the notification area
 warns about high memory and a failing disk in the first hours after Windows starts, typing in a PATH value keeps
-what you type, and Volume Control no longer pauses the window to find an app's icon.**
+what you type, and Volume Control and Bandwidth Monitor no longer pause the window.**
 
 ### Fixed
 - Disk Analyzer added up the full size of OneDrive files that are stored online only and take no space on the drive,
@@ -32,7 +32,10 @@ what you type, and Volume Control no longer pauses the window to find an app's i
 - Volume Control found the icon of an app that started playing sound on the window's thread, so the window paused
   while it was read, and for longer when the app's file could not be read, as for a program running as
   administrator, while every folder under Program Files was searched for it. A new row now shows the generic app
-  icon and gets its own from a background thread, as Bandwidth Monitor and Process Manager do (#3303).
+  icon and gets its own from a background thread, as Bandwidth Monitor and Process Manager do. And Bandwidth
+  Monitor's precise mode started and stopped its kernel trace on the window's thread, so ticking or unticking it, or
+  coming back to the tab soon after leaving it, froze the window for up to two seconds; the trace is now started and
+  stopped in the background, one change after another (#3303).
 
 ## [1.137.31] - 2026-12-11
 

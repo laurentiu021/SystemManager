@@ -852,6 +852,9 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
     // True while precise mode's trace is stopped because the tab is hidden, so showing it starts the trace again.
     private bool _restartPrecise;
 
+    /// <summary>The last change of the source started. Internal so a test can await it.</summary>
+    internal Task SourceSwitch { get; private set; } = Task.CompletedTask;
+
     /// <summary>The stop of precise mode's trace as the tab was last hidden. Internal so a test can await it.</summary>
     internal Task PreciseStopping { get; private set; } = Task.CompletedTask;
 

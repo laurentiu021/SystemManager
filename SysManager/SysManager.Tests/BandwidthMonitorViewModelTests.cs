@@ -425,6 +425,55 @@ public class BandwidthMonitorViewModelTests : IDisposable
         Assert.True(vm.PreciseRequested);
     }
 
+    // A precise source whose start and stop wait until the test says the switch was asked for, and report whether it had.
+    private sealed class AskedFirstSource(ManualResetEventSlim asked, Action<bool> started, Action<bool> stopped)
+        : IBandwidthMonitorService
+    {
+        public BandwidthMode Mode => BandwidthMode.PreciseEtw;
+        public bool IsAvailable { get; private set; }
+
+        public bool Start()
+        {
+            started(asked.Wait(TimeSpan.FromSeconds(5)));
+            IsAvailable = true;
+            return true;
+        }
+
+        public Task<BandwidthSnapshot> SampleAsync(CancellationToken ct = default) =>
+            Task.FromResult(new BandwidthSnapshot(Mode, 0, 0, []));
+
+        public void Dispose() => stopped(asked.Wait(TimeSpan.FromSeconds(5)));
+    }
+
+    /// <summary>
+    /// Starting and stopping the kernel trace takes a tenth of a second or more, and the stop waits up to two for its
+    /// processing to end. Both ran on the window's thread as the box was ticked or unticked, and froze it (#3303). The
+    /// trace waits here until the switch was asked for: started or stopped while it is asked, it times out.
+    /// </summary>
+    [Fact]
+    public async Task TickingAndUntickingPreciseMode_StartsAndStopsTheTrace_AfterTheSwitchIsAsked()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var asked = new ManualResetEventSlim();
+        bool startedAfter = false, stoppedAfter = false;
+        using var vm = NewVm(etwFactory: () => new AskedFirstSource(asked, s => startedAfter = s, s => stoppedAfter = s));
+
+        vm.PreciseRequested = true;
+        asked.Set();
+        await vm.SourceSwitch;
+
+        Assert.True(startedAfter, "the trace was started while the box was ticked, on the thread that ticked it");
+        Assert.True(vm.PreciseMode);
+
+        asked.Reset();
+        vm.PreciseRequested = false;
+        asked.Set();
+        await vm.SourceSwitch;
+
+        Assert.True(stoppedAfter, "the trace was stopped while the box was unticked, on the thread that unticked it");
+        Assert.False(vm.PreciseMode);
+    }
+
     // A precise source whose stop holds until the test lets it finish.
     private sealed class HeldStopSource(System.Collections.Concurrent.ConcurrentQueue<string> order,
         ManualResetEventSlim release) : IBandwidthMonitorService

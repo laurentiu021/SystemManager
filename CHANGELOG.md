@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.31] - 2026-12-11
 
-**Two fixes: the diagnostics bundle's errors.txt keeps the newest errors of every log and says what it left out, and
-Right-Click Menu no longer calls a 32-bit program's add-on a leftover.**
+**Three fixes: the diagnostics bundle's errors.txt keeps the newest errors of every log and says what it left out,
+Right-Click Menu no longer calls a 32-bit program's add-on a leftover, and About says so before an update when
+SysManager.exe is marked Read-only.**
 
 ### Fixed
 - The diagnostics bundle's errors.txt stopped at its 256 KB limit part-way through the newest log, when a failure
@@ -25,6 +26,10 @@ Right-Click Menu no longer calls a 32-bit program's add-on a leftover.**
   It now looks where 32-bit programs register theirs too and says it is a 32-bit add-on. An add-on registered by a
   file name alone is looked up in Windows' own folders, where Windows loads it from, and no longer in the folder
   SysManager was started from, so its source names the right program (#3292).
+- About's Install and Go back closed SysManager, failed, and opened the old build again with "Windows did not let
+  SysManager replace its own file" when SysManager.exe was marked Read-only, as a copy from a CD or an ISO is, and
+  every later try went the same way. About now says before it closes anything that the file is marked Read-only and
+  how to clear it (#3297).
 
 ## [1.137.30] - 2026-12-11
 

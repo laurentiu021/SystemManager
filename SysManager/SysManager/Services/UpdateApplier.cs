@@ -271,6 +271,10 @@ internal static class UpdateApplier
     /// <summary>The refusal <see cref="IsValidApplyTarget"/> gives for a target under Windows or Program Files.</summary>
     internal const string ProtectedFolderReason = "the target is inside a protected system directory";
 
+    /// <summary>What <see cref="WhyItCannotReplace"/> says of a target marked Read-only.</summary>
+    internal const string ReadOnlyReason =
+        "its file is marked Read-only (untick Read-only in the file's Properties to let it)";
+
     /// <summary>
     /// Why the applier would not replace <paramref name="targetExe"/>, as words for the person, or null when it would.
     /// </summary>

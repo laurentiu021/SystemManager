@@ -717,6 +717,9 @@ public sealed class PrivacyViewModelTests : IDisposable
         using var dialog = new DialogAnswer(confirm: true);
         var vm = await StagingVmAsync(privacy, handoff, restorePoint);
         vm.IsActive = true;
+        // Shown with nothing pending, the tab reads the switches again (#3408). That read ending after the import was
+        // staged put tips' baseline back to the PC's off, so it no longer counted as pending: 1 instead of 2, once on CI.
+        await vm.ShownReread;
         Switch(vm, "tips").IsEnabled = true;
 
         var apply = vm.ApplyChangesCommand.ExecuteAsync(null);

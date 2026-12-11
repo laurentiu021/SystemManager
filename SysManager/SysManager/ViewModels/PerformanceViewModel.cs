@@ -1148,9 +1148,8 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
         if (MatchesPlan(PowerPlans.HighPerformance)) return "high";
         if (MatchesPlan(PowerPlans.Balanced)) return "balanced";
         if (Profile.IsUltimateCopy) return "ultimate";
-        return Profile.ActivePlanName.Contains("Ultimate", StringComparison.OrdinalIgnoreCase)
-            ? "ultimate"
-            : OtherPlan;
+        // A duplicated Ultimate scheme, by its name: not any plan with "Ultimate" in it (#3263).
+        return PowerPlans.IsNamedUltimatePerformance(Profile.ActivePlanName) ? "ultimate" : OtherPlan;
     }
 
     /// <summary>The plan key of a plan that is none of the three options: none of them is selected.</summary>

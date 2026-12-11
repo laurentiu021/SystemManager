@@ -10,6 +10,27 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.34] - 2026-12-11
+
+**Three fixes: Performance Mode no longer takes a plan you named "Ultimate ..." for Ultimate Performance, Quick
+Tune-Up no longer counts a drive it could not read as a recommendation, and DNS & Hosts no longer calls a hosts file
+it could not read empty.**
+
+### Fixed
+- Performance Mode called any power plan with "Ultimate" in its name Ultimate Performance, so a plan made from
+  Balanced in Control Panel and named "Ultimate Battery Saver" was shown as the active Ultimate Performance plan,
+  the Ultimate option was ticked, and Apply on it said the plan was set already, so the real Ultimate Performance
+  plan could not be reached from the tab. A plan Windows did not ship now counts as Ultimate Performance only when
+  it is the copy SysManager made or a copy of that plan that keeps its name (#3263).
+- Quick Tune-Up counted a drive whose health Windows could not report, as some USB enclosures and RAID controllers
+  give none, as "1 recommendation" in amber, with nothing to do about it, and hid the line saying the run passed.
+  Such a drive is now listed under what was not checked, and only a drive to watch or a failing one is a
+  recommendation (#3264).
+- DNS & Hosts said "Your hosts file has no redirects in it. Add one below" when it could not read the file, as when
+  security software holds it or has tightened its permissions, about a file that may hold hundreds of entries, and
+  pointed at an Add button that stays off until the file is read. The card now says the file could not be read, and
+  why (#3274).
+
 ## [1.137.33] - 2026-12-11
 
 **Four fixes: with the mouse wheel set to scroll one screen at a time, pages scroll the right way, Undo no longer

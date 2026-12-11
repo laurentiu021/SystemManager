@@ -154,10 +154,10 @@
                     </DataGrid.Columns>
                 </DataGrid>
 
-                <!-- Empty state -->
+                <!-- Empty state: an empty file, or one that could not be read and says why (#3274) -->
                 <v:EmptyState Glyph="&#xE946;"
-                              Title="No host entries yet"
-                              Message="Your hosts file has no redirects in it. Add one below to point a name at a different address."
+                              Title="{Binding HostsEmptyTitle}"
+                              Message="{Binding HostsEmptyMessage}"
                               Visibility="{Binding HostEntries.Count, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"/>
                 </Grid>
 

@@ -62,17 +62,23 @@ public class PerformanceProfileTests
     // through to its localized name. Both are wrong on the one line the tab uses to tell the user
     // which plan is on.
 
-    [Fact]
-    public void ProfileSummary_APlanMerelyNamedUltimate_IsNotReportedAsUltimate()
+    /// <summary>
+    /// A plan made in Control Panel or with <c>powercfg -duplicatescheme</c> always gets a GUID of its own, so a copy
+    /// of Balanced named "Ultimate Battery Saver" reached the name check, which took any "Ultimate" for Ultimate
+    /// Performance (#3263). This test used to give it Balanced's GUID, which Windows never does.
+    /// </summary>
+    [Theory]
+    [InlineData("Ultimate Battery Saver")]
+    [InlineData("Ultimate Power Plan")]
+    public void ProfileSummary_APlanMerelyNamedUltimate_IsNotReportedAsUltimate(string name)
     {
-        // Duplicating Balanced and naming it "Ultimate Battery Saver" keeps Balanced's GUID.
         var p = new PerformanceProfile
         {
-            ActivePlanGuid = "381b4222-f694-41f0-9685-ff5bb260df2e",
-            ActivePlanName = "Ultimate Battery Saver",
+            ActivePlanGuid = "5d1c0a3e-6b7f-4c2d-9e8a-0f1b2c3d4e5f",
+            ActivePlanName = name,
         };
 
-        Assert.Equal("Balanced", p.ProfileSummary);
+        Assert.Equal(name, p.ProfileSummary);
     }
 
     [Fact]

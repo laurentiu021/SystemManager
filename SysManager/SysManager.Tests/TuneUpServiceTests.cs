@@ -101,7 +101,7 @@ public class TuneUpServiceTests
             RamUsedPercent = 50,
             DiskResults = new List<DiskHealthSummary>
             {
-                new() { Name = "Disk0", Verdict = "Healthy", ColorHex = StatusColors.Good }
+                new() { Name = "Disk0", Verdict = "Healthy", ColorHex = StatusColors.Good, Condition = DiskCondition.Fine }
             }
         };
         Assert.Equal(0, result.WarningCount);
@@ -129,7 +129,7 @@ public class TuneUpServiceTests
             RamUsedPercent = 50,
             DiskResults = new List<DiskHealthSummary>
             {
-                new() { Name = "Disk0", Verdict = verdict, ColorHex = StatusColors.Good }
+                new() { Name = "Disk0", Verdict = verdict, ColorHex = StatusColors.Good, Condition = DiskCondition.Fine }
             }
         };
 
@@ -151,8 +151,8 @@ public class TuneUpServiceTests
             RamUsedPercent = 50,
             DiskResults = new List<DiskHealthSummary>
             {
-                new() { Name = "Disk0", Verdict = "Healthy — 38 °C · wear 2% · 4210 h on", ColorHex = StatusColors.Good },
-                new() { Name = "Disk1", Verdict = "Healthy.", ColorHex = StatusColors.Good },
+                new() { Name = "Disk0", Verdict = "Healthy — 38 °C · wear 2% · 4210 h on", ColorHex = StatusColors.Good, Condition = DiskCondition.Fine },
+                new() { Name = "Disk1", Verdict = "Healthy.", ColorHex = StatusColors.Good, Condition = DiskCondition.Fine },
             }
         };
 
@@ -195,7 +195,7 @@ public class TuneUpServiceTests
             RamUsedPercent = 50,
             DiskResults = new List<DiskHealthSummary>
             {
-                new() { Name = "Disk0", Verdict = verdict, ColorHex = colour }
+                new() { Name = "Disk0", Verdict = verdict, ColorHex = colour, Condition = colour == StatusColors.Bad ? DiskCondition.Failing : DiskCondition.Watch }
             }
         };
 
@@ -252,7 +252,7 @@ public class TuneUpServiceTests
             RamUsedPercent = 50,
             DiskResults = new List<DiskHealthSummary>
             {
-                new() { Name = "Disk0", Verdict = "Warning", ColorHex = StatusColors.Warning }
+                new() { Name = "Disk0", Verdict = "Warning", ColorHex = StatusColors.Warning, Condition = DiskCondition.Watch }
             }
         };
         Assert.Equal(1, result.WarningCount);
@@ -268,8 +268,8 @@ public class TuneUpServiceTests
             RamUsedPercent = 92,
             DiskResults = new List<DiskHealthSummary>
             {
-                new() { Name = "Disk0", Verdict = "Warning", ColorHex = StatusColors.Warning },
-                new() { Name = "Disk1", Verdict = "Healthy", ColorHex = StatusColors.Good }
+                new() { Name = "Disk0", Verdict = "Warning", ColorHex = StatusColors.Warning, Condition = DiskCondition.Watch },
+                new() { Name = "Disk1", Verdict = "Healthy", ColorHex = StatusColors.Good, Condition = DiskCondition.Fine }
             }
         };
         // shortcuts(1) + uptime(1) + ram(1) + disk0(1) = 4
@@ -375,7 +375,8 @@ public class TuneUpServiceTests
         {
             Name = "Samsung 980 Pro",
             Verdict = "Healthy",
-            ColorHex = StatusColors.Good
+            ColorHex = StatusColors.Good,
+            Condition = DiskCondition.Fine,
         };
         Assert.Equal("Samsung 980 Pro", summary.Name);
         Assert.Equal("Healthy", summary.Verdict);
@@ -502,6 +503,26 @@ public class TuneUpServiceTests
         };
 
         Assert.Null(await TuneUpService.CaptureVitalsAsync(capture));
+    }
+
+    /// <summary>
+    /// A drive Windows gives no health for gets the neutral grey verdict, and every colour that was not green counted:
+    /// "1 recommendation" in amber, with nothing to do, and the line saying the run passed hidden (#3264). It is not
+    /// checked, not a recommendation.
+    /// </summary>
+    [Fact]
+    public void ADriveWhoseHealthCouldNotBeRead_IsNotChecked_NotARecommendation()
+    {
+        List<DiskHealthSummary> disks =
+        [
+            new() { Name = "USB enclosure", Verdict = "Windows could not report this drive's health.",
+                    ColorHex = StatusColors.Neutral, Condition = DiskCondition.Unknown },
+            new() { Name = "NVMe SSD", Verdict = "Healthy.", ColorHex = StatusColors.Good, Condition = DiskCondition.Fine },
+        ];
+        var result = new TuneUpResult { Uptime = TimeSpan.FromDays(1), RamUsedPercent = 50, DiskResults = disks };
+
+        Assert.Equal(0, result.WarningCount);
+        Assert.Contains("the health of 1 drive", TuneUpService.NotChecked(0, disks, null));
     }
 
     [Fact]

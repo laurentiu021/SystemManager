@@ -29,7 +29,9 @@ public interface IFileLockService
     /// </summary>
     /// <param name="processId">The locker's process ID.</param>
     /// <param name="startTime">
-    /// When the locker started, as Restart Manager reported it, or null when it did not say, which skips the check.
+    /// When the locker started, as Restart Manager reported it, or null when it did not say; the process is then
+    /// ended only while Windows still gives no start time for the process that holds the ID, and one whose start time
+    /// it gives now is treated as another process (<see cref="ProcessManagerService.StartedAsListed(System.Diagnostics.Process, DateTime)"/>, #2719).
     /// Windows gives a closed process's ID to the next one started, so an ID from a list can name a different
     /// program (#2514).
     /// </param>

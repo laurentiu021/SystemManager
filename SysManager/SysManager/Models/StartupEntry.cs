@@ -8,9 +8,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace SysManager.Models;
 
 /// <summary>
-/// A single program that runs at Windows startup. Toggling IsEnabled
-/// renames the registry value (adds/removes a "Disabled_" prefix) —
-/// completely non-destructive and reversible.
+/// A single program that runs at Windows startup. Turning it off or on writes its StartupApproved state, in the key
+/// that matches its source (Run, Run32 or StartupFolder), as Task Manager does; RunOnce and policy entries are refused.
+/// The Run value itself is never renamed or deleted, so the change is non-destructive and reversible (#3266).
 /// </summary>
 public sealed partial class StartupEntry : ObservableObject
 {
@@ -110,7 +110,7 @@ public sealed partial class StartupEntry : ObservableObject
     /// <summary>Registry key path (for registry-based entries).</summary>
     public string RegistryKey { get; init; } = "";
 
-    /// <summary>Registry value name (original, without Disabled_ prefix).</summary>
+    /// <summary>Registry value name, as the Run key holds it.</summary>
     public string ValueName { get; init; } = "";
 
     /// <summary>Task Scheduler path (for scheduled task entries).</summary>

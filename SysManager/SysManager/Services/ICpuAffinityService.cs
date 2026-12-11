@@ -38,8 +38,11 @@ public interface ICpuAffinityService
     /// </summary>
     /// <param name="processId">The process ID.</param>
     /// <param name="startTime">
-    /// When the process started, as listed, or null when Windows would not say, which skips the check. Windows gives a
-    /// closed process's ID to the next one started, so an ID from a list can name a different program (#2514).
+    /// When the process started, as listed, or null when Windows would not say; the action then goes ahead only while
+    /// Windows still gives no start time for the process that holds the ID, and one whose start time it gives now is
+    /// treated as another process (<see cref="ProcessManagerService.StartedAsListed(System.Diagnostics.Process, DateTime)"/>, #2719).
+    /// Windows gives a closed process's ID to the next one started, so an ID from a list can name a different program
+    /// (#2514).
     /// </param>
     long? GetAffinity(int processId, DateTime? startTime);
 
@@ -50,7 +53,8 @@ public interface ICpuAffinityService
     /// <paramref name="startTime"/> is left alone and reported as no longer running.
     /// </summary>
     /// <param name="processId">The process ID.</param>
-    /// <param name="startTime">When the process started, as listed, or null when Windows would not say.</param>
+    /// <param name="startTime">When the process started, as listed, or null when Windows would not say; see
+    /// <see cref="GetAffinity"/>.</param>
     /// <param name="mask">The logical CPUs to allow, one bit each.</param>
     /// <param name="error">Why nothing was changed, in words for the status line.</param>
     bool TrySetAffinity(int processId, DateTime? startTime, long mask, out string error);
@@ -69,7 +73,8 @@ public interface ICpuAffinityService
     /// not start at <paramref name="startTime"/>.
     /// </summary>
     /// <param name="processId">The process ID.</param>
-    /// <param name="startTime">When the process started, as listed, or null when Windows would not say.</param>
+    /// <param name="startTime">When the process started, as listed, or null when Windows would not say; see
+    /// <see cref="GetAffinity"/>.</param>
     ProcessPriorityClass? GetPriority(int processId, DateTime? startTime);
 
     /// <summary>
@@ -80,7 +85,8 @@ public interface ICpuAffinityService
     /// left alone and reported as no longer running.
     /// </summary>
     /// <param name="processId">The process ID.</param>
-    /// <param name="startTime">When the process started, as listed, or null when Windows would not say.</param>
+    /// <param name="startTime">When the process started, as listed, or null when Windows would not say; see
+    /// <see cref="GetAffinity"/>.</param>
     /// <param name="priority">The priority class to set.</param>
     /// <param name="error">Why nothing was changed, in words for the status line.</param>
     bool TrySetPriority(int processId, DateTime? startTime, ProcessPriorityClass priority, out string error);

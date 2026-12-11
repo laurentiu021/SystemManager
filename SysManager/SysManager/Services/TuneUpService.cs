@@ -188,7 +188,8 @@ public sealed class TuneUpService : ITuneUpService
                 // card contradicting itself, on the one tab a non-technical user opens to find out
                 // whether their PC is fine (#1785).
                 Verdict = r.Verdict,
-                ColorHex = r.VerdictColorHex
+                ColorHex = r.VerdictColorHex,
+                Condition = r.Condition,
             })];
         }
         catch (Exception ex) when (ex is System.Management.ManagementException or InvalidOperationException
@@ -225,6 +226,9 @@ public sealed class TuneUpService : ITuneUpService
         List<string> notChecked = [];
         if (brokenShortcuts is null) notChecked.Add("shortcuts");
         if (disks is null) notChecked.Add("the disks");
+        // A drive Windows could not report is not checked, not a recommendation (#3264).
+        else if (disks.Count(d => d.Condition == DiskCondition.Unknown) is > 0 and var unread)
+            notChecked.Add($"the health of {FormatHelper.Counted(unread, "drive", "drives")}");
         if (snapshot is null)
         {
             notChecked.Add("memory");

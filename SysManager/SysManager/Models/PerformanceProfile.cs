@@ -113,10 +113,8 @@ public sealed partial class PerformanceProfile : ObservableObject
         if (MatchesPlan(PowerPlans.HighPerformance)) return "High Performance";
         if (MatchesPlan(PowerPlans.Balanced)) return "Balanced";
         if (IsUltimateCopy) return "Ultimate Performance";
-        // Only reached when the GUID is none of the stock three: a duplicated Ultimate scheme.
-        return ActivePlanName.Contains("Ultimate", StringComparison.OrdinalIgnoreCase)
-            ? "Ultimate Performance"
-            : null;
+        // Only reached when the GUID is none of the stock three: a duplicated Ultimate scheme, by its name (#3263).
+        return PowerPlans.IsNamedUltimatePerformance(ActivePlanName) ? "Ultimate Performance" : null;
     }
 
     private bool MatchesPlan(string planGuid) =>

@@ -113,10 +113,11 @@ public sealed record TuneUpResult
     /// drives reported "2 recommendations" in amber while listing two disks whose own text said
     /// "Healthy". The comparison was written against <c>MapHealth</c>, which does return a bare
     /// "Healthy", but that value feeds <c>HealthStatus</c> — a different property.</para>
-    /// <para>Keyed on the colour because the service sets it on every one of its six verdict
-    /// branches, exactly one of which is Good. A prefix test on the text would work today and break
-    /// the moment someone rewords a message; the colour is the field whose whole purpose is to say
-    /// "is this a problem".</para>
+    /// <para>Keyed on the drive's <see cref="DiskHealthSummary.Condition"/>, the judgement System Health's verdict
+    /// gives: a drive to watch or a failing one. A prefix test on the text would break the moment someone rewords a
+    /// message. It was the colour, and every colour that was not green counted, so a drive Windows could not report,
+    /// in the neutral grey, was "1 recommendation" with nothing to do about it; such a drive is listed in
+    /// <see cref="NotChecked"/> instead (#3264).</para>
     /// </remarks>
     public int WarningCount
     {
@@ -126,8 +127,7 @@ public sealed record TuneUpResult
             if (BrokenShortcutsFound > 0) count++;
             if (UptimeWarning) count++;
             if (RamWarning) count++;
-            count += DiskResults.Count(d =>
-                !string.Equals(d.ColorHex, StatusColors.Good, StringComparison.Ordinal));
+            count += DiskResults.Count(d => d.Condition is DiskCondition.Watch or DiskCondition.Failing);
             return count;
         }
     }
@@ -184,4 +184,7 @@ public sealed record DiskHealthSummary
     public required string Name { get; init; }
     public required string Verdict { get; init; }
     public required string ColorHex { get; init; }
+
+    /// <summary>How the drive is doing, by System Health's verdict.</summary>
+    public required DiskCondition Condition { get; init; }
 }

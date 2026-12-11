@@ -2374,10 +2374,11 @@ Key utility classes that don't fit neatly into Services or ViewModels (not an ex
   both test projects sets it to null, so a construction no seam scan can see never reads or writes the PC's real
   records. `ServiceStartupLedgerService`'s public constructor reads it.
 - `AdminHelper` — elevation check (`IsElevated()`) and UAC relaunch. `IsElevatedAsAnotherUser()` compares
-  the running process's SID against the account signed in to the active console session (via
-  `WTSQuerySessionInformationW`) — true on a standard account elevated with a DIFFERENT administrator's
-  password, the family-PC case. `OwnSessionSid()` reads the account of SysManager's own session instead of
-  the console's, which is right over Remote Desktop too, and `TokenSid()` the account it runs as. `PerUserRegistryRoot()` is the per-user registry root every per-user
+  the running process's SID against the account signed in to SysManager's own session (`OwnSessionSid()`, via
+  `WTSQuerySessionInformationW` on `WTS_CURRENT_SESSION`) — true on a standard account elevated with a DIFFERENT
+  administrator's password, the family-PC case. It read the physical console's session before, which over Remote
+  Desktop has no user, so every different-account check turned off (#3317). `TokenSid()` is the account it runs
+  as. `PerUserRegistryRoot()` is the per-user registry root every per-user
   service should use instead of `Registry.CurrentUser` directly: the signed-in account's own hive under
   `HKEY_USERS\<their SID>` when the two differ, falling back (logged) to the running account's own hive
   when that SID or hive cannot be resolved. `PrivacyService`, `PrivacyMonitorService`,

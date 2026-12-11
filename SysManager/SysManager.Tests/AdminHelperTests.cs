@@ -154,6 +154,27 @@ public class AdminHelperTests
 
     // ── elevated as a different account (#2826) ──────────────────────────────
 
+    /// <summary>
+    /// The signed-in account the different-account checks compare with is the one of SysManager's own session (#3317).
+    /// It was the physical console's, which over Remote Desktop is the sign-in screen with no user, so every check
+    /// turned off, and with someone else at the console it named them.
+    /// </summary>
+    [Fact]
+    public void TheSignedInAccount_IsTheOneOfSysManagersOwnSession()
+    {
+        const string sessionsAccount = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+        var previous = AdminHelper.OwnSessionSidProbe;
+        AdminHelper.OwnSessionSidProbe = () => sessionsAccount;
+        try
+        {
+            Assert.Equal(sessionsAccount, AdminHelper.InteractiveSessionSid());
+        }
+        finally
+        {
+            AdminHelper.OwnSessionSidProbe = previous;
+        }
+    }
+
     /// <summary>Sets both probes, and restores both on dispose — the two-probe equivalent of ForceElevation.</summary>
     private sealed class ForcedAccountState : IDisposable
     {
@@ -163,13 +184,13 @@ public class AdminHelperTests
         public ForcedAccountState(bool elevated, string? interactiveSid)
         {
             _elevation = AdminHelper.ForceElevation(elevated);
-            _previousSid = AdminHelper.InteractiveSessionSidProbe;
-            AdminHelper.InteractiveSessionSidProbe = () => interactiveSid;
+            _previousSid = AdminHelper.OwnSessionSidProbe;
+            AdminHelper.OwnSessionSidProbe = () => interactiveSid;
         }
 
         public void Dispose()
         {
-            AdminHelper.InteractiveSessionSidProbe = _previousSid;
+            AdminHelper.OwnSessionSidProbe = _previousSid;
             _elevation.Dispose();
         }
     }
@@ -272,6 +293,7 @@ public class AdminHelperTests
     [InlineData("Services", "MaintenanceSchedulerService.cs", "AdminHelper.IsElevatedAsAnotherUser()")]
     [InlineData("Services", "PerformanceService.cs", "AdminHelper.PerUserRegistryRoot()")]
     [InlineData("Services", "DefenderService.cs", "AdminHelper.OwnSessionSid()")]
+    [InlineData("Services", "StartupService.cs", "AdminHelper.PerUserRegistryRoot()")]
     public void EachPerUserService_ActuallyConsultsTheSignedInAccount(string folder, string file, string mustContain)
     {
         // Asserted against the source, not behaviourally: the real redirect needs a second real signed-in

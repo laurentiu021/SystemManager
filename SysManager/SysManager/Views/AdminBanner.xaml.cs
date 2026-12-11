@@ -50,7 +50,7 @@ public partial class AdminBanner : UserControl
 
     /// <summary>
     /// True when SysManager is running elevated as an account DIFFERENT from the one signed in to the
-    /// active console session — the family-PC case where "Run as administrator" used a parent's
+    /// session SysManager runs in — the family-PC case where "Run as administrator" used a parent's
     /// password, and a per-user switch changed here would otherwise land in the administrator's own
     /// profile instead of the signed-in person's (#2826).
     /// </summary>

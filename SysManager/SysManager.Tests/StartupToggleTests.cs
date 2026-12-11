@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.ComponentModel;
+using System.IO;
 using System.Text;
 using Microsoft.Win32;
 using NSubstitute;
@@ -34,6 +35,31 @@ public sealed class StartupToggleTests : IDisposable
         _currentUser = Registry.CurrentUser.CreateSubKey(_rootName + @"\HKCU", writable: true);
         _localMachine = Registry.CurrentUser.CreateSubKey(_rootName + @"\HKLM", writable: true);
         _service = new StartupService(_runner, _clock);
+    }
+
+    /// <summary>
+    /// The scan reads the per-user startup items of the account it is given, and labels them HKCU (#3367). Elevated
+    /// with another account's password it read the administrator's Run keys and Startup folder, so the signed-in
+    /// person's own startup programs were missing and the administrator's showed in their place.
+    /// </summary>
+    [Fact]
+    public void TheScan_ReadsThePerUserItemsOfTheAccountItIsGiven()
+    {
+        using (var run = _currentUser.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", writable: true))
+            run.SetValue("SignedInApp", @"C:\Apps\signed-in.exe --tray");
+        var folder = Path.Combine(Path.GetTempPath(), "SysManagerTests", "Startup_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "SignedInTool.cmd"), "@echo off");
+
+            var entries = StartupService.Scan(_ => true, _currentUser, folder).Entries;
+
+            var run = Assert.Single(entries, e => e.Name == "SignedInApp");
+            Assert.StartsWith(@"HKCU\", run.Location, StringComparison.Ordinal);
+            Assert.Contains(entries, e => e.Name == "SignedInTool" && e.Source == StartupSource.StartupFolder);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
     }
 
     public void Dispose()

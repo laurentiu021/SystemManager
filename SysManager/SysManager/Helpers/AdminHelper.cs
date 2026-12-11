@@ -67,21 +67,21 @@ public static partial class AdminHelper
     }
 
     /// <summary>
-    /// How the signed-in account is found. Same seam shape as <see cref="ElevationProbe"/>, for the same
-    /// reason: a test needs to assert both the matching-account and the different-account branch without
-    /// depending on who is actually signed in to the host running the suite.
+    /// The SID of the account signed in to the Windows session SysManager runs in, which every different-account
+    /// check compares with, or null when it cannot be determined.
     /// </summary>
-    internal static Func<string?> InteractiveSessionSidProbe { get; set; } = QueryInteractiveSessionSid;
+    /// <remarks>
+    /// <see cref="OwnSessionSid"/>, under the name its callers know. It was the active console session's account,
+    /// which is SysManager's only when nobody is connected remotely: over Remote Desktop the console is the sign-in
+    /// screen with no user, so every check turned off and per-user switches went to the elevating administrator's
+    /// hive, and with another person at the console it named them (#3317).
+    /// </remarks>
+    public static string? InteractiveSessionSid() => OwnSessionSid();
 
     /// <summary>
-    /// The SID of the account signed in to the active console session, or null when it cannot be
-    /// determined (no interactive session, or the lookup failed).
-    /// </summary>
-    public static string? InteractiveSessionSid() => InteractiveSessionSidProbe();
-
-    /// <summary>
-    /// How the account of SysManager's own Windows session is found, a seam for the same reason as
-    /// <see cref="InteractiveSessionSidProbe"/>.
+    /// How the account of SysManager's own Windows session is found. Same seam shape as <see cref="ElevationProbe"/>,
+    /// for the same reason: a test needs to assert both the matching-account and the different-account branch
+    /// without depending on who is actually signed in to the host running the suite.
     /// </summary>
     internal static Func<string?> OwnSessionSidProbe { get; set; } = QueryOwnSessionSid;
 
@@ -90,8 +90,8 @@ public static partial class AdminHelper
     /// </summary>
     /// <remarks>
     /// The session's account, not the process's: elevated with another account's password, SysManager runs as that
-    /// account inside the signed-in person's session. Unlike <see cref="InteractiveSessionSid"/>, which reads the
-    /// console's session, it is right over Remote Desktop too, and it cannot change for the life of the process.
+    /// account inside the signed-in person's session. It is right over Remote Desktop too, and it cannot change for
+    /// the life of the process.
     /// </remarks>
     public static string? OwnSessionSid() => OwnSessionSidProbe();
 
@@ -104,7 +104,7 @@ public static partial class AdminHelper
 
     /// <summary>
     /// True when SysManager is running elevated as an account DIFFERENT from the one signed in to the
-    /// active console session.
+    /// session SysManager runs in.
     /// </summary>
     /// <remarks>
     /// The family-PC case this exists for: a standard account elevates "Run as administrator" with a
@@ -193,18 +193,10 @@ public static partial class AdminHelper
     }
 
     /// <summary>
-    /// Resolves the active console session's user name via <c>WTSQuerySessionInformationW</c> and
-    /// translates it to a SID. Fails to null rather than throwing: a session with no interactive user (a
-    /// service session, or nobody signed in at the lock screen's own session) is not an error, and nor is a
-    /// name <see cref="NTAccount"/> cannot translate.
+    /// Resolves the user name of SysManager's own session via <c>WTSQuerySessionInformationW</c> and translates it to
+    /// a SID. Fails to null rather than throwing: a session with no interactive user (a service session) is not an
+    /// error, and nor is a name <see cref="NTAccount"/> cannot translate.
     /// </summary>
-    private static string? QueryInteractiveSessionSid()
-    {
-        var sessionId = NativeMethods.WTSGetActiveConsoleSessionId();
-        if (sessionId == 0xFFFFFFFF) return null; // no active console session
-        return SessionSid(sessionId);
-    }
-
     private static string? QueryOwnSessionSid() => SessionSid(NativeMethods.WtsCurrentSession);
 
     /// <summary>The SID of a session's user, or null when it has none or the name cannot be translated.</summary>
@@ -241,9 +233,6 @@ public static partial class AdminHelper
 
         // WTS_CURRENT_SESSION: the session of the calling process.
         internal const uint WtsCurrentSession = 0xFFFFFFFF;
-
-        [LibraryImport("kernel32.dll")]
-        internal static partial uint WTSGetActiveConsoleSessionId();
 
         [LibraryImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

@@ -14857,7 +14857,7 @@ public partial class ArchitectureTests
         // Read path: ApplyApprovedState must map the 32-bit source to the Run32 dictionary, and must NOT
         // fall back between the two views — "hklmApproved ?? hklm32Approved" reads the wrong key whenever
         // both exist.
-        var readAt = source.IndexOf("private static void ApplyApprovedState", StringComparison.Ordinal);
+        var readAt = source.IndexOf("internal static void ApplyApprovedState(", StringComparison.Ordinal);
         Assert.True(readAt > 0, "ApplyApprovedState was not found — fix this guard, do not delete it.");
         var writeAt = source.IndexOf("internal async Task<bool> SetEnabledAsync", StringComparison.Ordinal);
         Assert.True(writeAt > readAt,
@@ -14915,8 +14915,9 @@ public partial class ArchitectureTests
             @"@""SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run""",
             source, StringComparison.Ordinal);
 
-        // Both hives: the key exists under HKCU and HKLM, and bundleware writes whichever it can.
-        foreach (var hive in new[] { "Registry.CurrentUser", "Registry.LocalMachine" })
+        // Both hives: the key exists under HKCU and HKLM, and bundleware writes whichever it can. The per-user one is
+        // the signed-in account's hive, which the scan is handed (#3367).
+        foreach (var hive in new[] { "currentUser, \"HKCU\"", "Registry.LocalMachine, \"HKLM\"" })
         {
             Assert.Contains(
                 $"ReadRunKey({hive}, PolicyRunKey, StartupSource.PolicyRun, results)",
@@ -14928,7 +14929,7 @@ public partial class ArchitectureTests
 
         // The read path must not map the policy source to an approved dictionary either. Matched as the
         // switch-ARM shape so the comments that name the source cannot satisfy it.
-        var readAt = source.IndexOf("private static void ApplyApprovedState", StringComparison.Ordinal);
+        var readAt = source.IndexOf("internal static void ApplyApprovedState(", StringComparison.Ordinal);
         Assert.True(readAt > 0 && readAt < writeAt,
             "ApplyApprovedState was not found before SetEnabledAsync; the slice below assumes that order.");
         Assert.DoesNotContain("StartupSource.PolicyRun =>", source[readAt..writeAt], StringComparison.Ordinal);
@@ -17619,8 +17620,14 @@ public partial class ArchitectureTests
         // And that the pipeline actually runs the post-pass. Every VerifySignatures test calls it directly,
         // so deleting the call from Scan() would leave all of them green while the column rendered nothing
         // on a real machine — the same shape of gap as an unbound property, one level up.
-        var scan = SliceMethod(service, "internal static StartupScan Scan(Func<List<StartupEntry>, bool> readScheduledTasks)");
-        foreach (var pass in new[] { "EnrichWithDescriptions(results)", "ApplyApprovedState(results)", "VerifySignatures(results)" })
+        // The overload that is handed the signed-in account's hive and Startup folder does the work (#3367).
+        var scan = SliceMethod(service,
+            "internal static StartupScan Scan(Func<List<StartupEntry>, bool> readScheduledTasks, RegistryKey currentUser,");
+        foreach (var pass in new[]
+                 {
+                     "EnrichWithDescriptions(results)", "ApplyApprovedState(results, currentUser, Registry.LocalMachine)",
+                     "VerifySignatures(results)",
+                 })
         {
             Assert.Contains(pass, scan, StringComparison.Ordinal);
         }

@@ -126,27 +126,38 @@ public sealed class StartupService : IDisposable
     /// </summary>
     internal static StartupScan Scan(Func<List<StartupEntry>, bool> readScheduledTasks)
     {
+        using var signedIn = PerUserScope.Open();
+        return Scan(readScheduledTasks, signedIn.Hive, signedIn.StartupFolder);
+    }
+
+    /// <summary>
+    /// The scan, with the per-user Run keys, StartupApproved state and Startup folder read under
+    /// <paramref name="currentUser"/> and <paramref name="userStartupFolder"/>: the signed-in account's. Elevated with
+    /// another account's password, <c>Registry.CurrentUser</c> and the Startup folder are the administrator's, and the
+    /// signed-in person's own startup programs were missing, with the administrator's in their place (#3367).
+    /// </summary>
+    internal static StartupScan Scan(Func<List<StartupEntry>, bool> readScheduledTasks, RegistryKey currentUser,
+        string userStartupFolder)
+    {
         List<StartupEntry> results = [];
 
         // HKCU Run keys
         foreach (var (keyPath, source) in RunKeys)
-            ReadRunKey(Registry.CurrentUser, keyPath, source, results);
+            ReadRunKey(currentUser, "HKCU", keyPath, source, results);
 
         // HKLM Run keys
         foreach (var (keyPath, source) in MachineRunKeys)
-            ReadRunKey(Registry.LocalMachine, keyPath, source, results);
+            ReadRunKey(Registry.LocalMachine, "HKLM", keyPath, source, results);
 
         // The policy Run key in both hives. Read last so a program registered in both a normal Run key
         // and the policy key keeps its disableable entry first in the list.
-        ReadRunKey(Registry.CurrentUser, PolicyRunKey, StartupSource.PolicyRun, results);
-        ReadRunKey(Registry.LocalMachine, PolicyRunKey, StartupSource.PolicyRun, results);
+        ReadRunKey(currentUser, "HKCU", PolicyRunKey, StartupSource.PolicyRun, results);
+        ReadRunKey(Registry.LocalMachine, "HKLM", PolicyRunKey, StartupSource.PolicyRun, results);
 
         // Shell startup folders (user + common). The common (all-users) folder's enabled/disabled
         // state lives under HKLM, not HKCU — flag it so ApplyApprovedState/SetEnabledAsync target
         // the right hive (see #1430).
-        ReadStartupFolder(
-            Environment.GetFolderPath(Environment.SpecialFolder.Startup),
-            "User Startup Folder", isCommon: false, results);
+        ReadStartupFolder(userStartupFolder, "User Startup Folder", isCommon: false, results);
         ReadStartupFolder(
             Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),
             "Common Startup Folder", isCommon: true, results);
@@ -155,7 +166,7 @@ public sealed class StartupService : IDisposable
         var scheduledTasksListed = readScheduledTasks(results);
 
         // Check StartupApproved to determine enabled/disabled state
-        ApplyApprovedState(results);
+        ApplyApprovedState(results, currentUser, Registry.LocalMachine);
 
         // Attach the plain-language description + provenance the app already ships in
         // ProcessDescriptions.json. Done once, over the finished list, rather than at each of the three
@@ -715,14 +726,13 @@ public sealed class StartupService : IDisposable
         : startsWithWindows ? "Enabled (at start-up)"
         : "Enabled (scheduled)";
 
-    private static void ReadRunKey(RegistryKey root, string keyPath, StartupSource source, List<StartupEntry> results)
+    private static void ReadRunKey(RegistryKey root, string rootName, string keyPath, StartupSource source,
+        List<StartupEntry> results)
     {
         try
         {
             using var key = root.OpenSubKey(keyPath, writable: false);
             if (key is null) return;
-
-            var rootName = root == Registry.CurrentUser ? "HKCU" : "HKLM";
 
             foreach (var valueName in key.GetValueNames().Where(v => !string.IsNullOrWhiteSpace(v)))
             {
@@ -762,13 +772,7 @@ public sealed class StartupService : IDisposable
     /// <summary>
     /// Windows stores a 12-byte blob per entry in StartupApproved\Run.
     /// Byte[0]: 02 = enabled, 03 = disabled. If the key/value doesn't
-    /// exist, the item is considered enabled.
-    /// </summary>
-    private static void ApplyApprovedState(List<StartupEntry> entries) =>
-        ApplyApprovedState(entries, Registry.CurrentUser, Registry.LocalMachine);
-
-    /// <summary>
-    /// <see cref="ApplyApprovedState(List{StartupEntry})"/> with the StartupApproved lists read under
+    /// exist, the item is considered enabled. The StartupApproved lists are read under
     /// <paramref name="currentUser"/> and <paramref name="localMachine"/>, so a test reads blobs it wrote to a
     /// throwaway key, as <see cref="SetEnabledAsync(StartupEntry, bool, RegistryKey, RegistryKey)"/> writes them.
     /// Reachable only over the live registry before, its one test checked that a bool could be read (#2741).
@@ -836,8 +840,61 @@ public sealed class StartupService : IDisposable
     /// registry key. This is the same mechanism Task Manager uses.
     /// Non-destructive — the Run key value is never deleted.
     /// </summary>
-    public Task<bool> SetEnabledAsync(StartupEntry entry, bool enabled)
-        => SetEnabledAsync(entry, enabled, Registry.CurrentUser, Registry.LocalMachine);
+    public async Task<bool> SetEnabledAsync(StartupEntry entry, bool enabled)
+    {
+        // The signed-in account's StartupApproved lists, as the scan reads them (#3367).
+        using var signedIn = PerUserScope.Open();
+        return await SetEnabledAsync(entry, enabled, signedIn.Hive, Registry.LocalMachine).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The registry hive and the Startup folder of the account signed in to SysManager's session, which is not the
+    /// account SysManager runs as when it was elevated with another account's password (#3367). The hive is disposed
+    /// with this unless it is <c>Registry.CurrentUser</c>.
+    /// </summary>
+    private sealed class PerUserScope : IDisposable
+    {
+        public RegistryKey Hive { get; }
+        public string StartupFolder { get; }
+
+        private PerUserScope(RegistryKey hive, string startupFolder)
+        {
+            Hive = hive;
+            StartupFolder = startupFolder;
+        }
+
+        public static PerUserScope Open()
+        {
+            var hive = AdminHelper.PerUserRegistryRoot();
+            var folder = hive == Registry.CurrentUser
+                ? Environment.GetFolderPath(Environment.SpecialFolder.Startup)
+                : StartupFolderOf(hive);
+            return new PerUserScope(hive, folder);
+        }
+
+        /// <summary>
+        /// The Startup folder another account's hive names, from Explorer's "Shell Folders" list, which holds the
+        /// expanded path; "" when it names none.
+        /// </summary>
+        private static string StartupFolderOf(RegistryKey hive)
+        {
+            try
+            {
+                using var folders = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders");
+                return folders?.GetValue("Startup") as string ?? "";
+            }
+            catch (System.Security.SecurityException ex)
+            {
+                Log.Debug("Startup: the signed-in account's Startup folder could not be read: {Error}", ex.Message);
+                return "";
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Hive != Registry.CurrentUser) Hive.Dispose();
+        }
+    }
 
     /// <summary>
     /// <see cref="SetEnabledAsync(StartupEntry, bool)"/> with the StartupApproved keys opened under

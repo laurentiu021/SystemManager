@@ -12,13 +12,18 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.27] - 2026-12-11
 
-**Bandwidth Monitor no longer shows the average over the time it was hidden as the current speed.**
+**Two fixes: Bandwidth Monitor no longer shows the average over the time it was hidden as the current speed, and
+Edge/OneDrive Remover can read its state again.**
 
 ### Fixed
 - Bandwidth Monitor could show, on its return, the average speed over the whole time it was hidden as the current
   one, drawn on the live chart, checked against the alert and saved to the history. The first reading after a return
   only sets the starting point, but a reading still being taken as the tab was hidden used that up on itself. Such a
   reading is now dropped, as Volume Control does (#3355).
+- Edge/OneDrive Remover read its state once, at start, and nothing read it again short of a change: a read that
+  failed left both cards saying it could not be read, and OneDrive installed later was answered with "OneDrive is not
+  installed". After a change the buttons came back while the cards were still being read again. The tab now has a
+  Refresh button and F5, and keeps its buttons off until the cards are read again after a change (#3326).
 
 ## [1.137.26] - 2026-12-11
 

@@ -259,7 +259,7 @@ store cleanup, which only its Cancel button stops. It only acts
 while something is running, and only after the control you are on has had its own chance to use the key,
 so it still closes a drop-down or undoes a text edit first.
 
-**`F5` re-reads the tab you are on**, across all 46 tabs that have something to look at again — the
+**`F5` re-reads the tab you are on**, across all 47 tabs that have something to look at again — the
 process list, the startup entries, the event log, the installed apps. Each tab names its own refresh, so
 F5 runs exactly what its own toolbar button runs and nothing else: nothing that cleans, deletes, applies
 or uninstalls is reachable from a bare keypress. On Drivers, Windows Update and Disk Analyzer that is List
@@ -2038,6 +2038,8 @@ Get Microsoft Edge and OneDrive out of your way — reversibly:
   Disable: when its update tasks cannot be turned back on, the policies are put back as
   they were. The Edge card says when Edge's automatic-update tasks are off, and that
   Restore Edge turns them back on
+- **Refresh (or F5)** reads both cards again, for an app installed or removed while SysManager
+  kept running; after a change the buttons stay off until the cards have been read again
 - **Honest about the default browser** — Windows hash-protects the default-browser
   choice, so no app can switch it for you; the tab opens Windows' default-apps settings
   and guides you instead of pretending to change it

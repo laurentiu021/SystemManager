@@ -97,6 +97,9 @@ public sealed partial class EdgeOneDriveViewModel : ElevatedViewModelBase
     /// action can't start while the first is still running.</summary>
     public bool NotBusy => !IsBusy;
 
+    /// <inheritdoc/>
+    protected internal override IRelayCommand? RefreshOnF5 => RefreshCommand;
+
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(IsBusy)) return;
@@ -298,10 +301,12 @@ public sealed partial class EdgeOneDriveViewModel : ElevatedViewModelBase
         catch (System.ComponentModel.Win32Exception ex) { StatusMessage = $"{component} operation failed: {ex.Message}"; }
         finally
         {
+            // Re-read so the status panel matches the new reality, regardless of outcome, and only then let the
+            // buttons back: cleared first, they were on over cards that still showed the old state, and Refresh then
+            // replaced the outcome line, while the change still held its lock (#3326).
+            await RefreshAfterOperationAsync().ConfigureAwait(true);
             IsBusy = false;
             IsProgressIndeterminate = false;
-            // Re-read so the status panel matches the new reality, regardless of outcome.
-            await RefreshAfterOperationAsync().ConfigureAwait(true);
         }
         return result;
     }

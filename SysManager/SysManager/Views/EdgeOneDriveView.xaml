@@ -15,6 +15,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -33,7 +34,16 @@
                        ElevatedMessage="Running as administrator — you can disable Edge. OneDrive changes only your own account, so remove or restore it with SysManager opened normally."/>
 
         <!-- Content cards -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+        <!-- Toolbar: reads both cards again. Nothing did, short of a change, so a failed or stale read stayed (#3326). -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="12">
+            <WrapPanel>
+                <Button Content="Refresh" Command="{Binding RefreshCommand}"
+                        AutomationProperties.Name="Refresh Edge and OneDrive state"
+                        Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
+            </WrapPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
             <StackPanel>
 
                 <!-- OneDrive -->
@@ -96,6 +106,6 @@
         </ScrollViewer>
 
         <!-- Status bar -->
-        <v:StatusFooter Grid.Row="3" Margin="0,8,0,0" ProgressName="Edge and OneDrive operation progress"/>
+        <v:StatusFooter Grid.Row="4" Margin="0,8,0,0" ProgressName="Edge and OneDrive operation progress"/>
     </helpers:PageGrid>
 </UserControl>

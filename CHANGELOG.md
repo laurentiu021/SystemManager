@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.34] - 2026-12-11
+
+**Performance Mode no longer takes a plan you named "Ultimate ..." for Ultimate Performance.**
+
+### Fixed
+- Performance Mode called any power plan with "Ultimate" in its name Ultimate Performance, so a plan made from
+  Balanced in Control Panel and named "Ultimate Battery Saver" was shown as the active Ultimate Performance plan,
+  the Ultimate option was ticked, and Apply on it said the plan was set already, so the real Ultimate Performance
+  plan could not be reached from the tab. A plan Windows did not ship now counts as Ultimate Performance only when
+  it is the copy SysManager made or a copy of that plan that keeps its name (#3263).
+
 ## [1.137.33] - 2026-12-11
 
 **Four fixes: with the mouse wheel set to scroll one screen at a time, pages scroll the right way, Undo no longer

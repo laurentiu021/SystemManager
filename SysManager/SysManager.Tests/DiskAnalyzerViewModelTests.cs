@@ -209,6 +209,39 @@ public class DiskAnalyzerViewModelTests
         }
     }
 
+    /// <summary>
+    /// The size left out because it is stored online only is said beside the total, so the gap to what OneDrive shows
+    /// is explained (#3288).
+    /// </summary>
+    [Fact]
+    public async Task AfterAScan_TheSummarySaysHowMuchIsStoredOnlineOnly()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"));
+        var cloud = Path.Combine(dir, "Cloud");
+        Directory.CreateDirectory(cloud);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(cloud, "local.bin"), new byte[100]);
+            var online = Path.Combine(cloud, "online.bin");
+            File.WriteAllBytes(online, new byte[4096]);
+            File.SetAttributes(online, File.GetAttributes(online) | FileAttributes.Offline);
+            var vm = NewVm();
+            vm.SelectedPath = dir;
+
+            await vm.AnalyzeCommand.ExecuteAsync(null);
+
+            Assert.Equal(100, vm.TotalSize);
+            Assert.Contains(SysManager.Helpers.FormatHelper.FormatSize(4096), vm.OnlineOnlyNote, StringComparison.Ordinal);
+            Assert.Contains("online only", vm.OnlineOnlyNote, StringComparison.Ordinal);
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     // ---------- an analysis that does not finish leaves the one before it (#2729) ----------
     //
     // The folders were cleared before the analysis, so a cancelled one left an empty list under "Nothing to show".

@@ -104,6 +104,25 @@ internal sealed record SafeWalkOptions
 /// </remarks>
 internal static class SafeFileWalk
 {
+    // FILE_ATTRIBUTE_RECALL_ON_OPEN and FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS, which FileAttributes does not name.
+    private const FileAttributes RecallOnOpen = (FileAttributes)0x00040000;
+    private const FileAttributes RecallOnDataAccess = (FileAttributes)0x00400000;
+
+    /// <summary>
+    /// True for a file that is not stored on this PC, only online: reading it makes OneDrive, or another sync
+    /// client, download it and keep it.
+    /// </summary>
+    /// <remarks>
+    /// Duplicate Finder's scan reads the first 4 KB of every same-size candidate and then the whole file when those
+    /// match, so a folder backed up by OneDrive, which Windows 11 sets up for Desktop, Documents and Pictures, was
+    /// downloaded file by file: gigabytes on a small drive or a metered connection, filling the disk the user was
+    /// trying to tidy. These attributes are the ones Windows sets on such a file, and reading them downloads nothing.
+    /// <para>Disk Analyzer leaves such a file out of the sizes, since it takes no space on the drive: counted at its
+    /// full length, the OneDrive folder was the biggest block on the map (#3288).</para>
+    /// </remarks>
+    internal static bool IsOnlineOnly(FileAttributes attributes) =>
+        (attributes & (FileAttributes.Offline | RecallOnOpen | RecallOnDataAccess)) != 0;
+
     /// <summary>
     /// Every file under <paramref name="root"/>, depth-first, skipping reparse points — the root, any
     /// directory, and any file — and the excluded subtrees. A per-directory error skips that directory

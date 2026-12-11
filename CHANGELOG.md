@@ -10,6 +10,33 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.32] - 2026-12-11
+
+**Four fixes: Disk Analyzer no longer counts OneDrive files that are stored online only, the notification area
+warns about high memory and a failing disk in the first hours after Windows starts, typing in a PATH value keeps
+what you type, and Volume Control and Bandwidth Monitor no longer pause the window.**
+
+### Fixed
+- Disk Analyzer added up the full size of OneDrive files that are stored online only and take no space on the drive,
+  so the OneDrive or profile folder could be the biggest block on the map, the total could be more than the drive
+  uses, and after OneDrive's "Free up space" the trend said nothing had changed. Those files are now left out of the
+  sizes, and the summary says how much is stored online only. The check Duplicate Finder makes for them is shared by
+  both tabs, and reads nothing more from the drive (#3288).
+- The notification area's "High Memory Usage" and "Disk Health Warning", the one that asks you to back up, could not
+  appear until Windows had been running for four hours, since 1.131.15: a warning that had never been shown was
+  timed from when Windows started, as if it had been shown then. A first warning now appears at once (#3296).
+- Environment Variables rewrote the value of the selected PATH, PATHEXT or other *PATH variable on every keystroke
+  typed in its Value cell, since the tab shipped: a `;` or a space typed at the end vanished as it was typed, and the
+  next characters were joined to the last folder, so typing `;C:\Tools` gave `...\WindowsAppsC:\Tools`, which Apply
+  then wrote. What you type is now kept as typed, and only the PATH editor's own buttons rewrite the value (#3304).
+- Volume Control found the icon of an app that started playing sound on the window's thread, so the window paused
+  while it was read, and for longer when the app's file could not be read, as for a program running as
+  administrator, while every folder under Program Files was searched for it. A new row now shows the generic app
+  icon and gets its own from a background thread, as Bandwidth Monitor and Process Manager do. And Bandwidth
+  Monitor's precise mode started and stopped its kernel trace on the window's thread, so ticking or unticking it, or
+  coming back to the tab soon after leaving it, froze the window for up to two seconds; the trace is now started and
+  stopped in the background, one change after another (#3303).
+
 ## [1.137.31] - 2026-12-11
 
 **Four fixes: the diagnostics bundle's errors.txt keeps the newest errors of every log and says what it left out,

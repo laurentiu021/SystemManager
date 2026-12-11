@@ -43,6 +43,11 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
     // PropertyChanged does not rebuild (and discard) the entries currently being edited.
     private bool _committingPath;
 
+    // True while the PATH editor's list is rebuilt from the value, so the rebuild is not taken for an edit of the list
+    // and written back: trimmed and without empty entries, that rewrote a value being typed on every keystroke, and a
+    // ; or a trailing space vanished as it was typed (#3304).
+    private bool _rebuildingPath;
+
     // Whether each PATH folder exists: one check for each folder since the variable was selected, run off the UI
     // thread. Directory.Exists ran on every entry, on the UI thread, at each selection, keystroke and edit, and one
     // folder on a share that could not be reached held the window for the whole connection attempt (#2873).
@@ -247,7 +252,9 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
         }
 
         var dirs = EnvironmentVariableService.SplitPath(SelectedVariable.Value);
-        PathEntries.ReplaceWith(dirs.Select(d => new PathEntry(d)));
+        _rebuildingPath = true;
+        try { PathEntries.ReplaceWith(dirs.Select(d => new PathEntry(d))); }
+        finally { _rebuildingPath = false; }
         AnnotatePathEntries();
     }
 
@@ -298,7 +305,11 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
         catch (ArgumentException) { return false; }
     }
 
-    private void OnPathEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e) => CommitPathEntries();
+    /// <summary>Writes an edit of the list back to the value; a rebuild of the list from the value is not one.</summary>
+    private void OnPathEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!_rebuildingPath) CommitPathEntries();
+    }
 
     /// <summary>Writes the current PATH-entry order back into the selected variable's value.</summary>
     private void CommitPathEntries()

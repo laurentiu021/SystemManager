@@ -145,6 +145,23 @@ public class TrayIconServiceTests
         svc.Dispose();
     }
 
+    /// <summary>
+    /// The real clock counts from when Windows started, so a warning never shown was timed from then, as if it had
+    /// been shown then, and none could appear in the first four hours (#3296).
+    /// </summary>
+    [Fact]
+    public void CheckAndNotify_AnHourAfterWindowsStarted_RaisesTheFirstWarningsAtOnce()
+    {
+        var raised = new List<string>();
+        var svc = new TrayIconService(new SystemInfoService(), new TestClock(TimeSpan.FromHours(1)),
+            (title, _) => raised.Add(title));
+
+        svc.CheckAndNotify(Snapshot(ramUsedPct: 95, TimeSpan.FromHours(1), diskStatus: "Warning"));
+
+        Assert.Equal(["High Memory Usage", "Disk Health Warning"], raised);
+        svc.Dispose();
+    }
+
     [Fact]
     public void CheckAndNotify_EachLimitPassed_RaisesItsOwn_OncePerCooldown()
     {
@@ -169,10 +186,12 @@ public class TrayIconServiceTests
 
     private sealed class TestClock : TimeProvider
     {
-        // Starts a day past the 4-hour cooldown: the stamp fields default to 0 ("never notified"), and
-        // GetElapsedTime(0) must read as comfortably expired on the very first check, the same role
-        // DateTime.MinValue played for the DateTime subtraction this replaces.
-        private long _ticks = TimeSpan.FromHours(24).Ticks;
+        // Starts a day after Windows did unless a test says otherwise: the real clock counts from Windows' start, so
+        // a test that starts within the cooldown is the one that shows a first warning is not held back (#3296).
+        private long _ticks;
+
+        public TestClock(TimeSpan? sinceWindowsStarted = null) =>
+            _ticks = (sinceWindowsStarted ?? TimeSpan.FromHours(24)).Ticks;
 
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => _ticks;
@@ -188,7 +207,7 @@ public class TrayIconServiceTests
 
         svc.CheckAndNotify(MakeSnapshot(ramUsedPct: 95, uptimeDays: 1));
 
-        Assert.NotEqual(0, svc.LastRamNotificationStamp);
+        Assert.NotNull(svc.LastRamNotificationStamp);
         svc.Dispose();
     }
 

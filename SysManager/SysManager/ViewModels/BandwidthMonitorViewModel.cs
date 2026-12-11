@@ -260,54 +260,100 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
         var ct = _pollCts.Token;
 
         await _history.PruneAsync(ct).ConfigureAwait(true);
-        StartSource();
+        SwitchSource();
+        await SourceSwitch.ConfigureAwait(true);
 
         if (_pollCts is null || ct.IsCancellationRequested) return; // disposed during init
         _ = PollLoopAsync(ct);
     }
 
     /// <summary>
-    /// (Re)creates the active source based on the current elevation + opt-in. Precise mode is used
-    /// only when elevated, requested, and a factory exists AND the ETW session actually starts;
+    /// (Re)creates the active source based on the current elevation + opt-in, after the change started before it.
+    /// Precise mode is used only when elevated, requested, and a factory exists AND the ETW session actually starts;
     /// otherwise the safe connection source is used. Disposes any previous source first.
     /// </summary>
+    /// <param name="saying">What the status line says once the source is built; the monitor's own line when null.</param>
     /// <remarks>
     /// A precise source that does not start unticks the box and says so, rather than leave it ticked over the default
-    /// view (#2707). Unticking builds the default source through the change handler of <see cref="PreciseRequested"/>.
+    /// view (#2707).
+    /// <para>The old source is disposed and the new one started off the window's thread: the kernel trace takes a
+    /// tenth of a second or more to start or stop, and its stop waits up to two seconds for its processing to end, all
+    /// of which froze the window as the box was ticked or unticked (#3303). One change waits for the one before it, so
+    /// two never build a source at once, and a precise source stopped as the tab was hidden has finished stopping: its
+    /// stop finds the session by the name a new one takes, so a stop still running could end the new trace.</para>
     /// </remarks>
-    private void StartSource()
+    private void SwitchSource(string? saying = null) => SourceSwitch = SwitchSourceAsync(SourceSwitch, saying);
+
+    private async Task SwitchSourceAsync(Task previous, string? saying)
     {
-        // A precise source stopped as the tab was hidden finishes first: its stop finds the session by the name a new
-        // one takes, so a stop still running could end the new trace.
-        PreciseStopping.Wait();
-        _source?.Dispose();
+        await previous.ConfigureAwait(true);
+
+        var old = _source;
         _source = null;
         PreciseMode = false;
+        var precise = PreciseRequested && IsElevated ? _etwSourceFactory : null;
+        var connection = _connectionSourceFactory;
 
-        if (PreciseRequested && IsElevated && _etwSourceFactory is not null)
+        var (source, isPrecise) = await Task.Run(() =>
         {
-            var etw = _etwSourceFactory();
-            if (etw.Start() && etw.IsAvailable)
+            old?.Dispose();
+            if (precise is not null)
             {
-                _source = etw;
-                PreciseMode = true;
-                StatusMessage = "Precise per-app monitoring active.";
-                LetRefreshReplaceStatus();
-                return;
+                var etw = precise();
+                if (etw.Start() && etw.IsAvailable) return (etw, true);
+                etw.Dispose();
+                Log.Debug("Bandwidth: precise mode requested but ETW unavailable; using connection mode");
             }
-            etw.Dispose();
-            Log.Debug("Bandwidth: precise mode requested but ETW unavailable; using connection mode");
-            PreciseRequested = false;
-            StatusMessage = PreciseCouldNotStart;
+
+            var safe = connection();
+            safe.Start();
+            return (safe, false);
+        }).ConfigureAwait(true);
+
+        if (_disposed)
+        {
+            source.Dispose();
             return;
         }
 
-        var safe = _connectionSourceFactory();
-        safe.Start();
-        _source = safe;
+        _source = source;
+        if (isPrecise)
+        {
+            PreciseMode = true;
+            StatusMessage = "Precise per-app monitoring active.";
+            LetRefreshReplaceStatus();
+            return;
+        }
+
+        if (precise is not null)
+        {
+            Untick();
+            saying = PreciseCouldNotStart;
+        }
+
+        if (saying is not null)
+        {
+            StatusMessage = saying;
+            return;
+        }
+
         StatusMessage = "Monitoring network activity.";
         LetRefreshReplaceStatus();
     }
+
+    /// <summary>Unticks precise mode without starting a change of source: the caller has made the one it needs.</summary>
+    private void Untick()
+    {
+        _unticking = true;
+        try { PreciseRequested = false; }
+        finally { _unticking = false; }
+    }
+
+    // True while Untick sets PreciseRequested, so its change handler starts no change of source.
+    private bool _unticking;
+
+    // Set by Dispose, so a change of source that ends afterwards disposes what it built rather than keep it.
+    private bool _disposed;
 
     private async Task PollLoopAsync(CancellationToken ct)
     {
@@ -336,8 +382,9 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
         if (PreciseMode && !source.IsAvailable)
         {
             Log.Information("Bandwidth: the precise trace ended; using connection mode");
-            PreciseRequested = false;
+            Untick();
             StatusMessage = PreciseEnded;
+            SwitchSource(PreciseEnded);
             return;
         }
 
@@ -659,9 +706,10 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
             StatusMessage = "Precise per-app rates need administrator. Use \"Run as administrator\" first.";
             return;
         }
+        if (_unticking) return;
         // Rebuild the source to switch modes; safe to call off the poll loop (the loop reads _source
         // atomically and simply picks up the new instance next tick).
-        StartSource();
+        SwitchSource();
     }
 
     partial void OnAlertThresholdMbpsChanged(double value) => EvaluateAlert();
@@ -836,7 +884,7 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
         if (_restartPrecise)
         {
             _restartPrecise = false;
-            StartSource();
+            SwitchSource();
         }
     }
 
@@ -852,6 +900,9 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
     // True while precise mode's trace is stopped because the tab is hidden, so showing it starts the trace again.
     private bool _restartPrecise;
 
+    /// <summary>The last change of the source started. Internal so a test can await it.</summary>
+    internal Task SourceSwitch { get; private set; } = Task.CompletedTask;
+
     /// <summary>The stop of precise mode's trace as the tab was last hidden. Internal so a test can await it.</summary>
     internal Task PreciseStopping { get; private set; } = Task.CompletedTask;
 
@@ -860,14 +911,18 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
     /// Nothing samples it while the tab is hidden, and it went on receiving every send and receive on the PC, while its
     /// table gained every process that touched the network meanwhile, which only a sample evicts (#2707). It starts
     /// again when the tab is shown, so its totals count from then. Stopped off the UI thread: the stop takes a tenth
-    /// of a second or more.
+    /// of a second or more. After the change of source started before it, so a trace that change starts is the one
+    /// stopped (#3303).
     /// </remarks>
-    private void StopPreciseWhileHidden()
+    private void StopPreciseWhileHidden() => PreciseStopping = SourceSwitch = StopWhileHiddenAsync(SourceSwitch);
+
+    private async Task StopWhileHiddenAsync(Task previous)
     {
-        if (!PreciseMode || _source is not { } precise) return;
+        await previous.ConfigureAwait(true);
+        if (IsActive || !PreciseMode || _source is not { } precise) return;
         _source = null;
         _restartPrecise = true;
-        PreciseStopping = Task.Run(precise.Dispose);
+        await Task.Run(precise.Dispose).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -916,6 +971,7 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
     {
         if (disposing)
         {
+            _disposed = true;
             _pollCts?.Cancel();
             _pollCts?.Dispose();
             _pollCts = null;

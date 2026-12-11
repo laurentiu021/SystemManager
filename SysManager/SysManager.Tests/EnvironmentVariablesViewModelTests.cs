@@ -263,6 +263,27 @@ public class EnvironmentVariablesViewModelTests : IDisposable
     private static EnvVariable UserPath(EnvironmentVariablesViewModel vm) =>
         vm.Variables.Single(v => v.Scope == EnvVarScope.User && v.Name.Equals("PATH", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// The Value cell sets the value on every keystroke. The editor's list was rebuilt from it, and the rebuild wrote
+    /// the list back, trimmed and without empty entries, so a <c>;</c> or a trailing space vanished as it was typed
+    /// (#3304).
+    /// </summary>
+    [Fact]
+    public async Task TypingInTheSelectedPathsValue_KeepsWhatWasTyped()
+    {
+        using var env = new RedirectedEnvironment();
+        var vm = await WithUserPath(env, @"C:\A", _ => true);
+        var path = UserPath(vm);
+        vm.SelectedVariable = path;
+
+        path.Value = @"C:\A;";
+        Assert.Equal(@"C:\A;", path.Value);
+
+        path.Value = @"C:\A;C:\Program ";
+        Assert.Equal(@"C:\A;C:\Program ", path.Value);
+        Assert.Equal([@"C:\A", @"C:\Program"], vm.PathEntries.Select(p => p.Directory));
+    }
+
     [Fact]
     public async Task SelectingPath_DoesNotWaitForTheFolderCheck()
     {

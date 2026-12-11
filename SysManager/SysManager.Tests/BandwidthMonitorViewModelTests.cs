@@ -358,13 +358,14 @@ public class BandwidthMonitorViewModelTests : IDisposable
     /// reason and the fallback path is covered nowhere.
     /// </remarks>
     [Fact]
-    public void PreciseRequested_FallsBackToConnections_WhenEtwCannotStart()
+    public async Task PreciseRequested_FallsBackToConnections_WhenEtwCannotStart()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var vm = NewVm(etwFactory: () => new FakeSource(BandwidthMode.PreciseEtw, available: false));
         Assert.True(vm.IsElevated, "the scope must reach the view-model's constructor");
 
         vm.PreciseRequested = true;
+        await vm.SourceSwitch;
 
         Assert.False(vm.PreciseMode);
         Assert.Contains("needs administrator", vm.ModeDescription, StringComparison.Ordinal);
@@ -385,10 +386,12 @@ public class BandwidthMonitorViewModelTests : IDisposable
         var precise = new FakeSource(BandwidthMode.PreciseEtw, available: true);
         using var vm = NewVm(etwFactory: () => precise);
         vm.PreciseRequested = true;
+        await vm.SourceSwitch;
         Assert.True(vm.PreciseMode, "precondition: precise mode is on");
 
         precise.End();
         await PollOnceAsync(vm);
+        await vm.SourceSwitch;
 
         Assert.False(vm.PreciseMode);
         Assert.False(vm.PreciseRequested);
@@ -410,6 +413,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
         });
         vm.IsActive = true;
         vm.PreciseRequested = true;
+        await vm.SourceSwitch;
         var first = Assert.Single(made);
 
         vm.IsActive = false;
@@ -417,12 +421,62 @@ public class BandwidthMonitorViewModelTests : IDisposable
         Assert.True(first.Disposed);
 
         vm.IsActive = true;
+        await vm.SourceSwitch;
 
         Assert.Equal(2, made.Count);
         Assert.True(made[1].Started);
         Assert.False(made[1].Disposed);
         Assert.True(vm.PreciseMode);
         Assert.True(vm.PreciseRequested);
+    }
+
+    // A precise source whose start and stop wait until the test says the switch was asked for, and report whether it had.
+    private sealed class AskedFirstSource(ManualResetEventSlim asked, Action<bool> started, Action<bool> stopped)
+        : IBandwidthMonitorService
+    {
+        public BandwidthMode Mode => BandwidthMode.PreciseEtw;
+        public bool IsAvailable { get; private set; }
+
+        public bool Start()
+        {
+            started(asked.Wait(TimeSpan.FromSeconds(5)));
+            IsAvailable = true;
+            return true;
+        }
+
+        public Task<BandwidthSnapshot> SampleAsync(CancellationToken ct = default) =>
+            Task.FromResult(new BandwidthSnapshot(Mode, 0, 0, []));
+
+        public void Dispose() => stopped(asked.Wait(TimeSpan.FromSeconds(5)));
+    }
+
+    /// <summary>
+    /// Starting and stopping the kernel trace takes a tenth of a second or more, and the stop waits up to two for its
+    /// processing to end. Both ran on the window's thread as the box was ticked or unticked, and froze it (#3303). The
+    /// trace waits here until the switch was asked for: started or stopped while it is asked, it times out.
+    /// </summary>
+    [Fact]
+    public async Task TickingAndUntickingPreciseMode_StartsAndStopsTheTrace_AfterTheSwitchIsAsked()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var asked = new ManualResetEventSlim();
+        bool startedAfter = false, stoppedAfter = false;
+        using var vm = NewVm(etwFactory: () => new AskedFirstSource(asked, s => startedAfter = s, s => stoppedAfter = s));
+
+        vm.PreciseRequested = true;
+        asked.Set();
+        await vm.SourceSwitch;
+
+        Assert.True(startedAfter, "the trace was started while the box was ticked, on the thread that ticked it");
+        Assert.True(vm.PreciseMode);
+
+        asked.Reset();
+        vm.PreciseRequested = false;
+        asked.Set();
+        await vm.SourceSwitch;
+
+        Assert.True(stoppedAfter, "the trace was stopped while the box was unticked, on the thread that unticked it");
+        Assert.False(vm.PreciseMode);
     }
 
     // A precise source whose stop holds until the test lets it finish.
@@ -461,6 +515,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
             : new FakeSource(BandwidthMode.PreciseEtw, available: true, onStart: () => order.Enqueue("second started")));
         vm.IsActive = true;
         vm.PreciseRequested = true;
+        await vm.SourceSwitch;
         vm.IsActive = false;
 
         var show = Task.Run(() => vm.IsActive = true);
@@ -468,6 +523,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
             "the next trace started while the hidden tab's trace was still stopping");
         release.Set();
         await show;
+        await vm.SourceSwitch;
 
         Assert.Equal(["first stopped", "second started"], order);
         Assert.True(vm.PreciseMode);
@@ -500,12 +556,13 @@ public class BandwidthMonitorViewModelTests : IDisposable
     /// view-model that never entered precise mode at all would have satisfied the pair.
     /// </remarks>
     [Fact]
-    public void PreciseRequested_WhenElevatedAndEtwStarts_EntersPreciseMode()
+    public async Task PreciseRequested_WhenElevatedAndEtwStarts_EntersPreciseMode()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var vm = NewVm(etwFactory: () => new FakeSource(BandwidthMode.PreciseEtw, available: true));
 
         vm.PreciseRequested = true;
+        await vm.SourceSwitch;
 
         Assert.True(vm.PreciseMode);
         Assert.Contains("live kernel trace", vm.ModeDescription, StringComparison.Ordinal);

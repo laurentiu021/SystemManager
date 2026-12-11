@@ -87,6 +87,20 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
 
     public bool HasTrend => !string.IsNullOrEmpty(TrendSummary);
     [ObservableProperty] private long _totalSize;
+
+    /// <summary>
+    /// How much of the analysed folder is stored online only, as OneDrive keeps a file it has freed the space of, in
+    /// words, or empty when none is. Those files take no space on the drive and are not counted (#3288).
+    /// </summary>
+    public string OnlineOnlyNote => OnlineOnlySize > 0
+        ? $"{FormatSize(OnlineOnlySize)} of files here are stored online only, as OneDrive keeps files it has freed "
+          + "space from. They are not on this drive, so they are not counted."
+        : "";
+
+    /// <summary>The length of the files stored online only that the last analysis left out.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OnlineOnlyNote))]
+    private long _onlineOnlySize;
     [ObservableProperty] private int _totalFiles;
     [ObservableProperty] private int _entryCount;
 
@@ -327,6 +341,7 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
             EntryCount = Entries.Count;
             TotalSize = Entries.Sum(e => e.SizeBytes);
             TotalFiles = Entries.Sum(e => e.FileCount);
+            OnlineOnlySize = analysis.OnlineOnlyBytes;
             // The rows, less the one holding the files that lie in the folder itself, which is no folder (#3513).
             var folders = Entries.Count(e => !e.IsLooseFiles);
 
@@ -463,6 +478,7 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
         Map.Update([]);
         TotalSize = 0;
         TotalFiles = 0;
+        OnlineOnlySize = 0;
         EntryCount = 0;
     }
 

@@ -1194,7 +1194,8 @@ System → System Fixes, where the tab name matches what they do.
   slow or unreadable, and junctions are never followed, since following one would
   double-count or lead outside the folder you asked about. `WinSxS` alone is often several
   GB, so the tab states on screen that its total can be smaller than the space Windows
-  reports as used, and names the exact folders on hover
+  reports as used, and names the exact folders on hover. OneDrive files stored online only take
+  no space on the drive, so they are not counted either, and the summary says how much they are
 - Folders Windows wouldn't let it fully read are marked, so a partial figure never looks
   like a complete one
 - A folder it cannot measure at all — one that no longer exists, a link to somewhere else, or

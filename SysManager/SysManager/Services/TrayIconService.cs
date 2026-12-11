@@ -68,12 +68,16 @@ public sealed class TrayIconService : INotificationArea, IDisposable
 
     // Notification cooldowns — don't spam the user. internal (not private) so a test can observe which
     // branch of CheckAndNotify actually fired without a real Windows toast, which ShowNotification needs
-    // a live _trayIcon to raise. 0 (TimeProvider's own "never") behaves as an already-expired cooldown,
-    // the same role DateTime.MinValue played.
-    internal long LastRamNotificationStamp;
-    internal long LastUptimeNotificationStamp;
-    internal long LastDiskNotificationStamp;
+    // a live _trayIcon to raise. Null is "never shown", which lets the first one through at once. They were 0,
+    // which the real clock does not read as long ago: its timestamps count from when Windows started, so no
+    // warning could appear in the first four hours after it did (#3296).
+    internal long? LastRamNotificationStamp;
+    internal long? LastUptimeNotificationStamp;
+    internal long? LastDiskNotificationStamp;
     private static readonly TimeSpan NotificationCooldown = TimeSpan.FromHours(4);
+
+    /// <summary>Whether a notification last shown at <paramref name="stamp"/>, or never, may be shown again.</summary>
+    private bool CooledDown(long? stamp) => stamp is not { } shown || _time.GetElapsedTime(shown) > NotificationCooldown;
 
     // What a notification goes to: the tray icon's balloon, unless a test hands its own, since there is no tray icon
     // without Initialize and a notification raised then went nowhere a test could see (#2742).
@@ -408,7 +412,7 @@ public sealed class TrayIconService : INotificationArea, IDisposable
     {
         // High RAM, at the notification area's own limit (see HealthLimits).
         if (snapshot.Memory.UsedPercent > HealthLimits.HighMemoryNotifiedAbovePercent
-            && _time.GetElapsedTime(LastRamNotificationStamp) > NotificationCooldown)
+            && CooledDown(LastRamNotificationStamp))
         {
             LastRamNotificationStamp = _time.GetTimestamp();
             ShowNotification("High Memory Usage",
@@ -417,7 +421,7 @@ public sealed class TrayIconService : INotificationArea, IDisposable
 
         // High uptime, at the notification area's own limit (see HealthLimits).
         if (snapshot.Os.Uptime.TotalDays > HealthLimits.RestartNotifiedAfterDays
-            && _time.GetElapsedTime(LastUptimeNotificationStamp) > NotificationCooldown)
+            && CooledDown(LastUptimeNotificationStamp))
         {
             LastUptimeNotificationStamp = _time.GetTimestamp();
             ShowNotification("Restart Recommended",
@@ -435,7 +439,7 @@ public sealed class TrayIconService : INotificationArea, IDisposable
         // a non-technical user to back up over nothing. "Unknown" is excluded deliberately: not
         // knowing is not a failure, and it is what both arms emit when the value is unreadable.
         var unhealthyDisk = snapshot.Disks.FirstOrDefault(d => IsDiskProblem(d.HealthStatus));
-        if (unhealthyDisk is not null && _time.GetElapsedTime(LastDiskNotificationStamp) > NotificationCooldown)
+        if (unhealthyDisk is not null && CooledDown(LastDiskNotificationStamp))
         {
             LastDiskNotificationStamp = _time.GetTimestamp();
             ShowNotification("Disk Health Warning",

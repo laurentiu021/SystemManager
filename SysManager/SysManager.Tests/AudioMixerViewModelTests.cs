@@ -984,6 +984,31 @@ public class AudioMixerViewModelTests
 
     // ── Contract at the seam: system-sounds flagged, expired never surfaces ─
 
+    /// <summary>
+    /// A row is made on the window's thread, and finding an app's icon can search every folder under Program Files
+    /// when its file cannot be read, so the window paused whenever an app started playing sound (#3303). The search
+    /// waits here until the row is made: run while it is made, it times out.
+    /// </summary>
+    [Fact]
+    public async Task ANewRow_FindsItsIcon_AfterItIsMade_AndShowsIt()
+    {
+        using var made = new ManualResetEventSlim();
+        var foundAfterTheRowWasMade = false;
+        var icon = new System.Windows.Media.DrawingImage();
+        icon.Freeze();
+
+        var row = new AudioSessionRowViewModel(ServiceWith(), SessionWithExe(), resolveIcon: _ =>
+        {
+            foundAfterTheRowWasMade = made.Wait(TimeSpan.FromSeconds(5));
+            return icon;
+        });
+        made.Set();
+        await row.IconLoaded;
+
+        Assert.True(foundAfterTheRowWasMade, "the icon was found while the row was made, on the thread that made it");
+        Assert.Same(icon, row.Icon);
+    }
+
     [Fact]
     public void SystemSoundsRow_UsesWindowsIcon_AndIsFlagged()
     {

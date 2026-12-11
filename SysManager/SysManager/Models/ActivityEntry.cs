@@ -9,16 +9,20 @@ public sealed record ActivityEntry(
     string Detail,
     DateTime Timestamp)
 {
-    public string TimeAgo
+    public string TimeAgo => TimeAgoAt(Timestamp, DateTime.Now);
+
+    /// <summary>How long before <paramref name="now"/> <paramref name="timestamp"/> was, in words.</summary>
+    /// <remarks>
+    /// Under a day, in minutes or hours; from a day, in calendar days, so "Yesterday" is the date before today's. It
+    /// came from 24 to 48 hours elapsed, and an action on Monday morning read "Yesterday" on Wednesday morning (#3313).
+    /// </remarks>
+    internal static string TimeAgoAt(DateTime timestamp, DateTime now)
     {
-        get
-        {
-            var elapsed = DateTime.Now - Timestamp;
-            if (elapsed.TotalMinutes < 1) return "Just now";
-            if (elapsed.TotalMinutes < 60) return $"{(int)elapsed.TotalMinutes}m ago";
-            if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
-            if (elapsed.TotalDays < 2) return "Yesterday";
-            return $"{(int)elapsed.TotalDays} days ago";
-        }
+        var elapsed = now - timestamp;
+        if (elapsed.TotalMinutes < 1) return "Just now";
+        if (elapsed.TotalMinutes < 60) return $"{(int)elapsed.TotalMinutes}m ago";
+        if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
+        var days = (now.Date - timestamp.Date).Days;
+        return days <= 1 ? "Yesterday" : $"{days} days ago";
     }
 }

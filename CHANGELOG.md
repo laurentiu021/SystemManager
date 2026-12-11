@@ -10,6 +10,27 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.29] - 2026-12-11
+
+**Three fixes: DNS & Hosts no longer lists the example lines of Windows' own hosts file as your entries, Volume
+Control no longer names a program by a process number for the rest of the session, and the ages in System Logs and
+Recent activity say the right thing.**
+
+### Fixed
+- DNS & Hosts listed rhino.acme.com and x.acme.com, the example lines Windows puts in every hosts file, as entries
+  you had turned off, so an untouched PC showed two unknown sites among its redirects. The first save also moved
+  them out of the example under "# For example:" and wrote them again at the bottom among your entries. They are
+  now left as the comment they are, and a save keeps them where they were (#3286).
+- Volume Control could show a program as "PID 18496" with a generic icon for the rest of the session: when its
+  first run exited while the list was being read, the failed name lookup was kept, and every later run of the same
+  program used it. A lookup that does not find the program is no longer kept, so the next pass looks it up again
+  (#3295).
+- System Logs' Time column kept the age each row had when it was shown, so events left on screen went on saying
+  "just now", and rows scrolled back into view mixed ages taken at different moments. While the tab is shown the
+  ages are read again every minute, as the Dashboard does. Its Recent activity called anything 24 to 48 hours old
+  "Yesterday", so on Wednesday morning an action from Monday morning read "Yesterday": days are now counted by the
+  calendar (#3313).
+
 ## [1.137.28] - 2026-12-11
 
 **The Bulk Installer no longer shows GitHub's logo as PowerToys' icon.**

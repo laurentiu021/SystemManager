@@ -1933,4 +1933,22 @@ public class AudioMixerViewModelTests
 
         Assert.Equal(1, dialog.Calls);
     }
+
+    // ---- a failed name lookup is not kept (#3295) ----
+    // The group key is per program, not per process: it drops the process ID at the end of the session-instance
+    // identifier. A lookup that failed, for a run that exited during the listing, was kept, and every later run of
+    // the same program showed "PID n" with the generic icon for the rest of the session.
+
+    [Fact]
+    public void AFailedNameLookup_IsNotKept_SoTheNextRunOfTheProgramIsLookedUpAgain()
+    {
+        var answers = new Queue<(string Name, string Path, bool Found)>(
+            [("PID 18496", "", false), ("Player", @"C:\Apps\player.exe", true)]);
+        var cache = new AudioMixerService.AppIdentityCache((_, _) => answers.Dequeue());
+        const string key = @"\Device\Apps\player.exe%b{00000000-0000-0000-0000-000000000000}|1";
+
+        Assert.Equal("PID 18496", cache.Get(key, 18496, pidKnown: true).Name);
+        Assert.Equal("Player", cache.Get(key, 20100, pidKnown: true).Name);
+        Assert.Equal("Player", cache.Get(key, 20100, pidKnown: true).Name);   // kept once it is found
+    }
 }

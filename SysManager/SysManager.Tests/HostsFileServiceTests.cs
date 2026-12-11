@@ -368,6 +368,70 @@ public class HostsFileServiceTests
 
     // ---------- F40: standalone comment / blank-line preservation ----------
 
+    // ---- the stock Windows hosts file (#3286) ----
+    // Its documentation example, under "# For example:", is an address and a host name behind a '#', and was read as
+    // two entries the user had turned off; the first save then moved them out of the example.
+
+    private const string StockWindowsHosts =
+        "# Copyright (c) 1993-2009 Microsoft Corp.\r\n" +
+        "#\r\n" +
+        "# This is a sample HOSTS file used by Microsoft TCP/IP for Windows.\r\n" +
+        "#\r\n" +
+        "# This file contains the mappings of IP addresses to host names. Each\r\n" +
+        "# entry should be kept on an individual line. The IP address should\r\n" +
+        "# be placed in the first column followed by the corresponding host name.\r\n" +
+        "# The IP address and the host name should be separated by at least one\r\n" +
+        "# space.\r\n" +
+        "#\r\n" +
+        "# Additionally, comments (such as these) may be inserted on individual\r\n" +
+        "# lines or following the machine name denoted by a '#' symbol.\r\n" +
+        "#\r\n" +
+        "# For example:\r\n" +
+        "#\r\n" +
+        "#      102.54.94.97     rhino.acme.com          # source server\r\n" +
+        "#       38.25.63.10     x.acme.com              # x client host\r\n" +
+        "\r\n" +
+        "# localhost name resolution is handled within DNS itself.\r\n" +
+        "#\t127.0.0.1       localhost\r\n" +
+        "#\t::1             localhost\r\n";
+
+    [Fact]
+    public async Task TheStockHostsFile_ListsNoneOfWindowsExampleLines()
+    {
+        var (svc, _, dir) = NewServiceWithTempHosts(StockWindowsHosts);
+        try
+        {
+            var entries = await svc.ReadHostsAsync();
+
+            Assert.DoesNotContain(entries, e => e.Hostname.EndsWith("acme.com", StringComparison.Ordinal));
+        }
+        finally { try { Directory.Delete(dir, recursive: true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public async Task SavingTheStockHostsFile_LeavesWindowsExampleWhereItWas()
+    {
+        var (svc, hosts, dir) = NewServiceWithTempHosts(StockWindowsHosts);
+        try
+        {
+            var entries = await svc.ReadHostsAsync();
+            entries.Add(new HostsEntry { IpAddress = "0.0.0.0", Hostname = "ads.example.com", IsEnabled = true });
+            svc.SaveHosts(entries);
+
+            var saved = File.ReadAllText(hosts);
+            var example = saved.IndexOf("# For example:", StringComparison.Ordinal);
+            var rhino = saved.IndexOf("#      102.54.94.97     rhino.acme.com          # source server",
+                StringComparison.Ordinal);
+            var x = saved.IndexOf("#       38.25.63.10     x.acme.com              # x client host",
+                StringComparison.Ordinal);
+            var localhost = saved.IndexOf("# localhost name resolution", StringComparison.Ordinal);
+            Assert.True(example >= 0 && example < rhino && rhino < x && x < localhost,
+                "the example lines left the example:\n" + saved);
+            Assert.Equal(1, saved.Split("rhino.acme.com").Length - 1);
+        }
+        finally { try { Directory.Delete(dir, recursive: true); } catch (IOException) { } }
+    }
+
     [Fact]
     public async Task SaveHosts_PreservesStandaloneComments_ThroughReadEditSaveRoundTrip()
     {

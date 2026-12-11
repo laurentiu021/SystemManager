@@ -206,7 +206,7 @@ public sealed class AudioMixerService : IAudioMixerService, IDisposable
                 // returned for a session spanning several processes, where pid IS still valid.
                 bool pidKnown = ctl2.GetProcessId(out uint pid) >= 0;
 
-                // Key on the session-INSTANCE identifier (stable per stream, PID-reuse-proof)
+                // Key on the session-INSTANCE identifier, per program and PID-reuse-proof (see AppKeyOf),
                 // rather than the recyclable PID. All of an app's streams still collapse into
                 // one row: sessions of the same process share a common prefix in the instance
                 // id, so we group by the "…|<pid>|…%b<GUID>" up to the trailing per-stream GUID,
@@ -887,11 +887,11 @@ public sealed class AudioMixerService : IAudioMixerService, IDisposable
         }
     }
 
-    // (name, path) cache keyed by the stable GROUP KEY — NOT the recyclable PID. Keying on the
-    // group key (session-instance-derived) means a reused PID that opens a new session gets a new
-    // key and therefore misses the cache and re-resolves, so a row can never show a prior process's
-    // stale name/icon. Bounded so a long session with many short-lived audio apps can't grow it
-    // without limit. The slow MainModule walk is thus paid once per app-session-group, not per tick.
+    // (name, path) cache keyed by the stable GROUP KEY — NOT the recyclable PID. The group key is per PROGRAM: it is
+    // the session-instance identifier without its per-stream part, which ends in the process ID, so every run of one
+    // program shares it, and a reused PID that another program takes gets that program's key and misses the cache.
+    // Only a lookup that found the process is kept (#3295). Bounded so a long session with many short-lived audio
+    // apps can't grow it without limit. The slow MainModule walk is thus paid once per program, not per tick.
     private readonly AppIdentityCache _identityCache = new(ResolveProcess);
 
     private (string Name, string Path) ResolveIdentityCached(string groupKey, uint pid, bool pidKnown) =>
@@ -911,7 +911,11 @@ public sealed class AudioMixerService : IAudioMixerService, IDisposable
         {
             if (_cache.TryGetValue(groupKey, out var cached)) return cached;
 
-            var (name, path, _) = resolve(pid, pidKnown);
+            // A lookup that did not find the process is not kept. The key is the program's, so it was kept for every
+            // later run of the program, and a run that exited during the listing left "PID n" and the generic icon
+            // on it for the rest of the session (#3295).
+            var (name, path, found) = resolve(pid, pidKnown);
+            if (!found) return (name, path);
             if (_cache.Count >= Max) _cache.Clear();
             _cache[groupKey] = (name, path);
             return (name, path);

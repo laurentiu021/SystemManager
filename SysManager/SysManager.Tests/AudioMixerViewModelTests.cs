@@ -1,4 +1,4 @@
-﻿// SysManager · AudioMixerViewModelTests
+// SysManager · AudioMixerViewModelTests
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 

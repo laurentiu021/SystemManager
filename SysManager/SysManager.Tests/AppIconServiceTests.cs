@@ -101,6 +101,7 @@ public sealed class AppIconServiceTests : IDisposable
         var svc = NewService(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.NotFound)));
 
         Assert.Null(await svc.GetIconAsync("Microsoft.PowerToys"));
+        Assert.False(File.Exists(Path.Combine(cache, "Microsoft.PowerToys.png")), "the wrong logo was left on disk");
     }
 
     [Fact]

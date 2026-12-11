@@ -128,7 +128,12 @@ public sealed class AppIconService
     /// </summary>
     public async Task<BitmapImage?> GetIconAsync(string appId, CancellationToken ct = default)
     {
-        var cachePath = Path.Combine(_cacheDir, $"{SanitizeFileName(appId)}.png");
+        // The saved icon is named for the address it came from, and an app that is no longer mapped shows none: the
+        // file was named for the app alone and returned before the mapping was looked at, so GitHub's logo stayed next
+        // to PowerToys once its mapping was fixed (#3346).
+        DeleteUnnamedCache(appId);
+        if (!AppDomains.TryGetValue(appId, out var domain)) return null;
+        var cachePath = Path.Combine(_cacheDir, $"{SanitizeFileName(appId)}@{SanitizeFileName(domain)}.png");
 
         // Return cached icon if it exists and is not empty. If the file is present
         // but fails to decode (truncated/corrupt download), delete it so we re-download
@@ -147,9 +152,7 @@ public sealed class AppIconService
         // local-first / no-cloud promise intact.
         if (!NetworkFetchEnabled) return null;
 
-        // Determine the download URL
-        var url = GetFaviconUrl(appId);
-        if (url == null) return null;
+        var url = FaviconUrl(domain);
 
         try
         {
@@ -182,11 +185,16 @@ public sealed class AppIconService
         }
     }
 
-    private static string? GetFaviconUrl(string appId)
+    private static string FaviconUrl(string domain) => $"https://www.google.com/s2/favicons?domain={domain}&sz=32";
+
+    /// <summary>Removes an icon saved by an earlier version, named for the app alone, which nothing reads now.</summary>
+    private void DeleteUnnamedCache(string appId)
     {
-        if (AppDomains.TryGetValue(appId, out var domain))
-            return $"https://www.google.com/s2/favicons?domain={domain}&sz=32";
-        return null;
+        var old = Path.Combine(_cacheDir, $"{SanitizeFileName(appId)}.png");
+        if (!File.Exists(old)) return;
+        try { File.Delete(old); }
+        catch (IOException ex) { Log.Debug(ex, "Could not delete an old icon cache for {AppId}", appId); }
+        catch (UnauthorizedAccessException ex) { Log.Debug(ex, "Could not delete an old icon cache for {AppId}", appId); }
     }
 
     private static BitmapImage? LoadFromFile(string path)
@@ -222,10 +230,14 @@ public sealed class AppIconService
     /// <summary>
     /// Maps winget package IDs to their associated website domain for favicon retrieval.
     /// </summary>
+    /// <remarks>
+    /// Bare hosts only, whose own favicon is the app's: the favicon service goes by the host, and PowerToys, mapped
+    /// to a GitHub page, got GitHub's logo, and Chrome, mapped to a Google page, Google's (#3346). An app with no such
+    /// host is left out and shows its category's symbol.
+    /// </remarks>
     private static readonly FrozenDictionary<string, string> AppDomains = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         // Browsers
-        ["Google.Chrome"] = "google.com/chrome",
         ["Mozilla.Firefox"] = "mozilla.org",
         ["Brave.Brave"] = "brave.com",
         ["Vivaldi.Vivaldi"] = "vivaldi.com",
@@ -253,7 +265,6 @@ public sealed class AppIconService
         ["7zip.7zip"] = "7-zip.org",
         ["Notepad++.Notepad++"] = "notepad-plus-plus.org",
         ["voidtools.Everything"] = "voidtools.com",
-        ["Microsoft.PowerToys"] = "github.com/microsoft/PowerToys",
         ["RARLab.WinRAR"] = "win-rar.com",
         ["ShareX.ShareX"] = "getsharex.com",
         ["Greenshot.Greenshot"] = "getgreenshot.org",

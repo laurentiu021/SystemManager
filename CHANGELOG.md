@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.29] - 2026-12-11
+
+**DNS & Hosts no longer lists the example lines of Windows' own hosts file as your entries.**
+
+### Fixed
+- DNS & Hosts listed rhino.acme.com and x.acme.com, the example lines Windows puts in every hosts file, as entries
+  you had turned off, so an untouched PC showed two unknown sites among its redirects. The first save also moved
+  them out of the example under "# For example:" and wrote them again at the bottom among your entries. They are
+  now left as the comment they are, and a save keeps them where they were (#3286).
+
 ## [1.137.28] - 2026-12-11
 
 **The Bulk Installer no longer shows GitHub's logo as PowerToys' icon.**

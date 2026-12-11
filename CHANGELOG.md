@@ -12,8 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.32] - 2026-12-11
 
-**Two fixes: Disk Analyzer no longer counts OneDrive files that are stored online only, and the notification area
-warns about high memory and a failing disk in the first hours after Windows starts.**
+**Three fixes: Disk Analyzer no longer counts OneDrive files that are stored online only, the notification area
+warns about high memory and a failing disk in the first hours after Windows starts, and typing in a PATH value keeps
+what you type.**
 
 ### Fixed
 - Disk Analyzer added up the full size of OneDrive files that are stored online only and take no space on the drive,
@@ -24,6 +25,10 @@ warns about high memory and a failing disk in the first hours after Windows star
 - The notification area's "High Memory Usage" and "Disk Health Warning", the one that asks you to back up, could not
   appear until Windows had been running for four hours, since 1.131.15: a warning that had never been shown was
   timed from when Windows started, as if it had been shown then. A first warning now appears at once (#3296).
+- Environment Variables rewrote the value of the selected PATH, PATHEXT or other *PATH variable on every keystroke
+  typed in its Value cell, since the tab shipped: a `;` or a space typed at the end vanished as it was typed, and the
+  next characters were joined to the last folder, so typing `;C:\Tools` gave `...\WindowsAppsC:\Tools`, which Apply
+  then wrote. What you type is now kept as typed, and only the PATH editor's own buttons rewrite the value (#3304).
 
 ## [1.137.31] - 2026-12-11
 

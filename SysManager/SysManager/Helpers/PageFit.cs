@@ -154,10 +154,25 @@ public sealed class PageFit : Decorator, IScrollInfo
     public void PageDown() => SetVerticalOffset(_offset + _viewport.Height);
 
     /// <inheritdoc/>
-    public void MouseWheelUp() => SetVerticalOffset(_offset - SystemParameters.WheelScrollLines * Line);
+    /// <remarks>
+    /// By <see cref="WheelLines"/> lines when it is above zero, and a screen at a time otherwise, as WPF's own panels
+    /// scroll: "one screen at a time" is -1 lines, and multiplied in, it scrolled every page the wrong way (#3306).
+    /// </remarks>
+    public void MouseWheelUp()
+    {
+        var lines = WheelLines();
+        if (lines > 0) SetVerticalOffset(_offset - lines * Line);
+        else PageUp();
+    }
 
     /// <inheritdoc/>
-    public void MouseWheelDown() => SetVerticalOffset(_offset + SystemParameters.WheelScrollLines * Line);
+    /// <remarks>By lines or a screen at a time, as <see cref="MouseWheelUp"/>.</remarks>
+    public void MouseWheelDown()
+    {
+        var lines = WheelLines();
+        if (lines > 0) SetVerticalOffset(_offset + lines * Line);
+        else PageDown();
+    }
 
     /// <inheritdoc/>
     public void LineLeft()

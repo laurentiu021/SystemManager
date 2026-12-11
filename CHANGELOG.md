@@ -12,9 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.32] - 2026-12-11
 
-**Three fixes: Disk Analyzer no longer counts OneDrive files that are stored online only, the notification area
-warns about high memory and a failing disk in the first hours after Windows starts, and typing in a PATH value keeps
-what you type.**
+**Four fixes: Disk Analyzer no longer counts OneDrive files that are stored online only, the notification area
+warns about high memory and a failing disk in the first hours after Windows starts, typing in a PATH value keeps
+what you type, and Volume Control no longer pauses the window to find an app's icon.**
 
 ### Fixed
 - Disk Analyzer added up the full size of OneDrive files that are stored online only and take no space on the drive,
@@ -29,6 +29,10 @@ what you type.**
   typed in its Value cell, since the tab shipped: a `;` or a space typed at the end vanished as it was typed, and the
   next characters were joined to the last folder, so typing `;C:\Tools` gave `...\WindowsAppsC:\Tools`, which Apply
   then wrote. What you type is now kept as typed, and only the PATH editor's own buttons rewrite the value (#3304).
+- Volume Control found the icon of an app that started playing sound on the window's thread, so the window paused
+  while it was read, and for longer when the app's file could not be read, as for a program running as
+  administrator, while every folder under Program Files was searched for it. A new row now shows the generic app
+  icon and gets its own from a background thread, as Bandwidth Monitor and Process Manager do (#3303).
 
 ## [1.137.31] - 2026-12-11
 

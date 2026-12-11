@@ -111,6 +111,8 @@ public sealed partial class ProcessEntry : ObservableObject
             if (ProcessCriticality.IsBootCritical(bareName, FilePath))
                 return "A core Windows process. Ending it will cause a system crash (BSOD) or an immediate " +
                        "sign-out, which is why Process Manager refuses to end it.";
+            if (ProcessCriticality.WhenEndedWindowsRestarts(bareName, FilePath) is { } restarted)
+                return "A Windows process. Ending it does not crash Windows: " + restarted;
             if (ProcessCriticality.IsHighConsequence(bareName, FilePath))
                 return "A Windows security or servicing process. Ending it can disable protection or corrupt " +
                        "an in-progress update — confirm you mean to before continuing.";

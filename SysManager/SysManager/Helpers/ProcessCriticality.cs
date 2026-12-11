@@ -38,11 +38,26 @@ internal static class ProcessCriticality
     /// Windows components whose death takes the machine down with it: the kill the tab refuses outright,
     /// because "killing it would cause a system crash (BSOD)" has to stay true for every name in it.
     /// </summary>
+    /// <remarks>
+    /// ctfmon, dwm and userinit were here, and none of them stops Windows when it ends: they are in
+    /// <see cref="RestartedByWindows"/>, asked about with what ending each really does (#3370).
+    /// </remarks>
     internal static readonly HashSet<string> BootCriticalProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
         "winlogon", "wininit", "csrss", "smss", "services",
-        "lsass", "lsaiso", "fontdrvhost", "dwm", "logonui",
-        "svchost", "ctfmon", "userinit"
+        "lsass", "lsaiso", "fontdrvhost", "logonui",
+        "svchost",
+    };
+
+    /// <summary>
+    /// Windows processes whose end crashes nothing, by what ending each does, for the question Process Manager asks
+    /// before it ends one and for its tooltip (#3370).
+    /// </summary>
+    private static readonly Dictionary<string, string> RestartedByWindows = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ctfmon"] = "typing in some apps stops until Windows starts it again, which it does when an app needs it.",
+        ["dwm"] = "the screen goes black or flickers for a moment while Windows starts it again.",
+        ["userinit"] = "it sets up your desktop when you sign in, and normally closes by itself a few seconds later.",
     };
 
     /// <summary>
@@ -67,11 +82,29 @@ internal static class ProcessCriticality
     };
 
     /// <summary>
+    /// What ending a process in <see cref="RestartedByWindows"/> does, when its image, if known, runs from the System
+    /// folder; null for any other process, and for a copy of one of those names elsewhere.
+    /// </summary>
+    internal static string? WhenEndedWindowsRestarts(string bareName, string? imagePath) =>
+        RestartedByWindows.TryGetValue(bareName, out var what) && IsInSystemFolder(imagePath) ? what : null;
+
+    /// <summary>
     /// True for a name in <see cref="BootCriticalProcesses"/> whose image, if known, actually runs from
     /// the System folder itself.
     /// </summary>
     internal static bool IsBootCritical(string bareName, string? imagePath) =>
         BootCriticalProcesses.Contains(bareName) && IsInSystemFolder(imagePath);
+
+    /// <summary>
+    /// The question asked before ending a process in <see cref="HighConsequenceProcesses"/>, in Process Manager and in
+    /// File Lock Detector, which ended them after its mildest question (#3359).
+    /// </summary>
+    internal static string HighConsequencePrompt(string name, int pid) =>
+        $"\"{name}\" is a Windows security or servicing process (PID {pid}).\n\n" +
+        "This is riskier than ending a normal program. Depending on what it is doing right " +
+        "now, closing it can switch off protection or interrupt a Windows update part-way " +
+        "through, and that damage is not undone by restarting.\n\n" +
+        "Only continue if you know why you need to. Continue?";
 
     /// <summary>
     /// True for a name in <see cref="HighConsequenceProcesses"/> whose image, if known, actually runs

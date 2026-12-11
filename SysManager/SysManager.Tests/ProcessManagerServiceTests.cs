@@ -794,4 +794,20 @@ public class ProcessManagerServiceTests
         Assert.Equal("", entry.FilePath);
         Assert.Equal(0, entry.ThreadCount);
     }
+
+    /// <summary>
+    /// File Lock Detector names a locker by the process the ID still is, and by no other (#3359): this test process,
+    /// read with its own start time, and the same ID with a start time it does not have.
+    /// </summary>
+    [Fact]
+    public void ImageOf_NamesTheProcessTheIdStillIs_AndNoneForAnotherStartTime()
+    {
+        using var self = Process.GetCurrentProcess();
+
+        var (name, path) = ProcessManagerService.ImageOf(self.Id, self.StartTime);
+        Assert.Equal(self.ProcessName, name);
+        Assert.False(string.IsNullOrEmpty(path));
+
+        Assert.Equal((null, null), ProcessManagerService.ImageOf(self.Id, self.StartTime.AddMinutes(-5)));
+    }
 }

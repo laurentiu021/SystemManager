@@ -1295,8 +1295,9 @@ Answers "what is actually using my space?" by listing the biggest files in one p
     `cmd.exe`, `conhost.exe` and the rest are confirmed rather than listed as unsigned. What is still marked
     **Unsigned** is genuinely unsigned
 - Kill process with confirmation dialog, and the warning matches the real cost. Processes Windows
-  genuinely cannot survive losing (`winlogon`, `csrss`, `lsass`, `svchost`, `dwm` and eight more) are
-  refused outright, even as administrator. Security and servicing processes (Defender's engine, Windows
+  genuinely cannot survive losing (`winlogon`, `csrss`, `lsass`, `svchost` and six more) are
+  refused outright, even as administrator. The Windows processes Windows starts again, such as `dwm` and
+  `ctfmon`, are asked about with what ending them really does. Security and servicing processes (Defender's engine, Windows
   Installer) can be ended, but only after a prompt that says plainly it can switch off protection or
   interrupt an update part-way, and that a restart does not undo that. Other Windows components get a
   warning that a feature may look broken until you sign out. Everything else gets the ordinary "unsaved

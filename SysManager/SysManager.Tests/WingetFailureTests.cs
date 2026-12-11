@@ -26,6 +26,9 @@ public class WingetFailureTests
     [InlineData(1603, "fatal error")]
     [InlineData(1619, "corrupt")]
     [InlineData(1638, "already installed")]
+    // The two administrator results App Updates already explained, shown on the Bulk Installer as a bare code (#3369).
+    [InlineData(-1978335146, "open SysManager without administrator rights")] // 0x8A150056 INSTALLER_PROHIBITS_ELEVATION
+    [InlineData(-1978335207, "restart SysManager as administrator")]          // 0x8A150019 COMMAND_REQUIRES_ADMIN
     public void DescribeInstallFailure_ExplainsAKnownCode(int exitCode, string expected)
     {
         var text = WingetFailure.DescribeInstallFailure(exitCode);

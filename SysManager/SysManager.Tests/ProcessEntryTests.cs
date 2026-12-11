@@ -33,6 +33,22 @@ public class ProcessEntryTests
         Assert.DoesNotContain("will not crash", entry.SafetyTooltip, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>dwm's tooltip says what ending it does, not that it crashes Windows (#3370).</summary>
+    [Fact]
+    public void SafetyTooltip_AProcessWindowsStartsAgain_SaysWhatEndingItDoes()
+    {
+        var entry = new ProcessEntry
+        {
+            Name = "dwm.exe",
+            FilePath = SystemRootExe("dwm"),
+            SafetyLevel = nameof(ProcessSafety.System),
+        };
+
+        Assert.Contains("does not crash Windows", entry.SafetyTooltip, StringComparison.Ordinal);
+        Assert.Contains("screen", entry.SafetyTooltip, StringComparison.Ordinal);
+        Assert.DoesNotContain("BSOD", entry.SafetyTooltip, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void SafetyTooltip_HighConsequence_NamesTheRealCost_NotTheGenericReassurance()
     {

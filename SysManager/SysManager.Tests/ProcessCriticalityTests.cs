@@ -28,6 +28,27 @@ public class ProcessCriticalityTests
     public void IsBootCritical_GenuineImage_IsTrue(string bareName)
         => Assert.True(ProcessCriticality.IsBootCritical(bareName, SystemRootExe(bareName)));
 
+    /// <summary>
+    /// The names the refusal and its blue-screen sentence are shown for (#3370). ctfmon, dwm and userinit were among
+    /// them, and none of them crashes Windows when it ends.
+    /// </summary>
+    [Fact]
+    public void TheCrashWording_IsShownOnlyForTheProcessesWhoseEndStopsWindows()
+        => Assert.Equal(
+            ["csrss", "fontdrvhost", "logonui", "lsaiso", "lsass", "services", "smss", "svchost", "wininit", "winlogon"],
+            ProcessCriticality.BootCriticalProcesses.Order(StringComparer.OrdinalIgnoreCase));
+
+    [Theory]
+    [InlineData("ctfmon")]
+    [InlineData("dwm")]
+    [InlineData("userinit")]
+    public void AWindowsProcessWindowsStartsAgain_IsNotBootCritical_AndSaysWhatEndingItDoes(string bareName)
+    {
+        Assert.False(ProcessCriticality.IsBootCritical(bareName, SystemRootExe(bareName)));
+        Assert.False(string.IsNullOrWhiteSpace(ProcessCriticality.WhenEndedWindowsRestarts(bareName, SystemRootExe(bareName))));
+        Assert.Null(ProcessCriticality.WhenEndedWindowsRestarts(bareName, ProfileFolderExe(bareName)));
+    }
+
     [Theory]
     [InlineData("winlogon")]
     [InlineData("csrss")]

@@ -164,20 +164,38 @@ public sealed partial class FileLockViewModel : ElevatedViewModelBase
         var locker = SelectedLocker;
         if (locker is null) return;
 
-        if (locker.IsCritical)
+        // Process Manager's rules, by the locker's own process name and file: Restart Manager's "critical" type is not
+        // given to a stoppable service host or to an installer, and those were ended after the mildest question
+        // (#3359).
+        var image = locker.ImageName;
+        var bootCritical = image is not null && ProcessCriticality.IsBootCritical(image, locker.ImagePath);
+        if (locker.IsCritical || bootCritical)
         {
             // Inform, not Confirm. Nothing is being decided — the process will not be ended either way —
             // but this was a Yes/No dialog whose answer was discarded, so the user chose between two
             // buttons that did the same thing.
             DialogService.Instance.Inform(
-                $"\"{locker.ProcessName}\" is a critical system process and cannot be safely ended from here.",
+                !locker.IsCritical && locker.ServiceName is { Length: > 0 } hosted
+                    ? $"\"{locker.ProcessName}\" runs in a Windows service host, which cannot be ended from here: other "
+                      + "services run in it too, and Windows may stop with it.\n\n"
+                      + $"To release the file, stop the {hosted} service in Services instead."
+                    : $"\"{locker.ProcessName}\" is a critical system process and cannot be safely ended from here.",
                 "Cannot End Process");
             return;
         }
 
-        if (!DialogService.Instance.Confirm(
-            $"End \"{locker.Display}\"?\n\nUnsaved work in that process will be lost. This force-terminates the process to release the file.",
-            "End Process — Confirm")) return;
+        var restarted = image is null ? null : ProcessCriticality.WhenEndedWindowsRestarts(image, locker.ImagePath);
+        var prompt = image is not null && ProcessCriticality.IsHighConsequence(image, locker.ImagePath)
+            ? ProcessCriticality.HighConsequencePrompt(locker.ProcessName, locker.ProcessId)
+            : restarted is not null
+                ? $"End \"{locker.Display}\"?\n\nEnding it does not crash Windows: {restarted}"
+                : locker.ServiceName is { Length: > 0 } service
+                    ? $"End \"{locker.Display}\"?\n\nIt is a Windows service, so the {service} service stops with it, "
+                      + "and what needs that service stops working until it starts again. This force-terminates the "
+                      + "process to release the file."
+                    : $"End \"{locker.Display}\"?\n\nUnsaved work in that process will be lost. This force-terminates "
+                      + "the process to release the file.";
+        if (!DialogService.Instance.Confirm(prompt, "End Process — Confirm")) return;
 
         // The start time goes with the ID. The list can be minutes old and the prompt can stay open, and Windows gives
         // a closed process's ID to the next one started, so the ID alone can name a different program (#2514).

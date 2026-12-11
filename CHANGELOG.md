@@ -10,6 +10,27 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.25] - 2026-12-11
+
+**Three fixes: Process Manager no longer refuses to end ctfmon, dwm and userinit with a false blue-screen warning,
+File Lock Detector no longer ends a Windows service host or installer after its mildest question, and the Bulk
+Installer says what to do when an app will not install as administrator.**
+
+### Fixed
+- Process Manager refused to end ctfmon, dwm and userinit, saying ending them would crash Windows with a blue screen,
+  and their tooltip said the same. None of them does: Windows starts ctfmon again when an app needs it and dwm at
+  once, and userinit closes by itself a few seconds after sign-in. They can now be ended after a question that says
+  what really happens, and the refusal is kept for the processes whose end does stop Windows (#3370).
+- File Lock Detector ended svchost, the Windows Modules Installer and msiexec after its mildest question, "Unsaved
+  work in that process will be lost", because its only refusal was the one Restart Manager makes. It now applies
+  Process Manager's rules by the locker's process name and file: a Windows service host is refused, with the service
+  to stop instead, Windows' servicing and security processes get Process Manager's warning, and ending any other
+  Windows service says that service stops with it (#3359).
+- The Bulk Installer showed "Failed — winget stopped with code 0x8A150056." for an app that will not install as
+  administrator, such as Spotify, when SysManager ran as administrator, with nothing about what to do; a winget step
+  that needed administrator rights showed a bare code too. Both are now said in plain words, as App Updates already
+  did: open SysManager without administrator rights to install that app, or restart it as administrator (#3369).
+
 ## [1.137.24] - 2026-12-11
 
 **Four fixes: Profile no longer offers Privacy & Telemetry choices when the only switch on is one Windows no longer

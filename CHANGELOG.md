@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.33] - 2026-12-11
+
+**With the mouse wheel set to scroll one screen at a time, pages scroll the right way.**
+
+### Fixed
+- With the Windows mouse setting "Roll the mouse wheel to scroll: One screen at a time", turning the wheel down moved
+  a page taller than the window up, and turning it up moved it down, on every page: Windows reports that setting as
+  -1 lines, and the page multiplied by it. The wheel now scrolls by lines when Windows gives a number of lines, and
+  a screen at a time otherwise, as Windows' own lists do (#3306).
+
 ## [1.137.32] - 2026-12-11
 
 **Four fixes: Disk Analyzer no longer counts OneDrive files that are stored online only, the notification area

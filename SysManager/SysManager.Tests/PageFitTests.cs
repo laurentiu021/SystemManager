@@ -98,7 +98,7 @@ public class PageFitTests
         fit.LineDown();
         Assert.Equal(16, fit.VerticalOffset);
         fit.MouseWheelDown();
-        Assert.Equal(16 + SystemParameters.WheelScrollLines * 16, fit.VerticalOffset);
+        Assert.Equal(16 + fit.WheelLines() * 16, fit.VerticalOffset);
         fit.PageDown();
         Assert.Equal(end, fit.VerticalOffset);
         fit.UpdateLayout();
@@ -120,9 +120,43 @@ public class PageFitTests
         fit.LineUp();
         Assert.Equal(184, fit.VerticalOffset);
         fit.MouseWheelUp();
-        Assert.Equal(184 - SystemParameters.WheelScrollLines * 16, fit.VerticalOffset);
+        Assert.Equal(184 - fit.WheelLines() * 16, fit.VerticalOffset);
         fit.PageUp();
         Assert.Equal(0, fit.VerticalOffset);
+    }
+
+    /// <summary>
+    /// Windows reports "one screen at a time" as -1 lines, and the page multiplied by it, so the wheel scrolled every
+    /// page the wrong way for whoever chose it (#3306). As Windows' own lists do, a number of lines above zero scrolls
+    /// by lines, and anything else a screen at a time.
+    /// </summary>
+    [StaTheory]
+    [InlineData(3)]
+    [InlineData(1)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void TheWheel_ScrollsByItsLines_OrAScreenAtATime(int lines)
+    {
+        var (shown, _, _, _) = Shell();
+        var fit = new PageFit { Child = Detach(shown), WheelLines = () => lines };
+        Lay(fit, 781);
+        var end = fit.ExtentHeight - fit.ViewportHeight;
+        fit.SetVerticalOffset(200);
+
+        fit.MouseWheelDown();
+        Assert.Equal(lines > 0 ? 200 + lines * 16 : Math.Min(200 + fit.ViewportHeight, end), fit.VerticalOffset);
+
+        fit.SetVerticalOffset(200);
+        fit.MouseWheelUp();
+        Assert.Equal(lines > 0 ? 200 - lines * 16 : 0, fit.VerticalOffset);
+    }
+
+    /// <summary>The page a <see cref="Shell"/> made, let go by its own PageFit so another can show it.</summary>
+    private static UIElement Detach(PageFit fit)
+    {
+        var page = fit.Child;
+        fit.Child = null;
+        return page;
     }
 
     [StaFact]

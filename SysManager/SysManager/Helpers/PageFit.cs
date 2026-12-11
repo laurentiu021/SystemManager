@@ -26,6 +26,12 @@ public sealed class PageFit : Decorator, IScrollInfo
     /// <summary>How far one press of an arrow on the scroll bar moves, as a list's line.</summary>
     private const double Line = 16;
 
+    /// <summary>
+    /// How many lines a turn of the wheel scrolls, as Windows' mouse setting says: -1 for "one screen at a time".
+    /// The setting unless a test gives its own.
+    /// </summary>
+    internal Func<int> WheelLines { get; init; } = () => SystemParameters.WheelScrollLines;
+
     /// <summary>A move shorter than this is none: a hundredth of a pixel.</summary>
     private const double NoMove = 0.01;
 

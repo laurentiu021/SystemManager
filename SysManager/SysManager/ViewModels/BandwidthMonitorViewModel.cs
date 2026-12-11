@@ -350,6 +350,7 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
         // nothing enforced. One offload at the consumer covers every source, present and future;
         // ArchitectureTests.EveryBandwidthSource_LeavesTheOffloadToItsConsumer keeps the sources honest
         // about not double-wrapping.
+        var hidesBefore = _hides;
         var snap = await Task.Run(() => source.SampleAsync(ct), ct).ConfigureAwait(true);
 
         // Re-check AFTER the await, not just before it. SampleAsync now genuinely yields (its work runs
@@ -361,6 +362,10 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
         // the dispatcher keeps pumping this queued continuation). Same guard the init path already uses
         // after its awaits (see InitAsync). _source is nulled in Dispose, so this covers it directly.
         if (_source is null || _pollCts is null || ct.IsCancellationRequested) return;
+        // A sample during which the tab was hidden is dropped, as Volume Control drops one (UpdatePeaksAsync): it used
+        // up the reset below on itself, and the first sample after the return, the average over the whole time away,
+        // was then shown and saved as live (#3355).
+        if (hidesBefore != _hides) return;
 
         // The first sample after the tab was hidden has only set the source's baseline; the next one is a real rate.
         if (_primeNextSample)
@@ -822,6 +827,7 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
             Shown.Close();
             AlertMessage = "";
             _primeNextSample = true;
+            _hides++;
             StopPreciseWhileHidden();
             return;
         }
@@ -874,6 +880,9 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
     /// poll loop resumes there, and so does a change of <see cref="ObservableObject"/> state.
     /// </remarks>
     private bool _primeNextSample;
+
+    // How many times the tab has been hidden, so a sample can tell it was hidden while it ran (see PollOnceAsync).
+    private int _hides;
 
     /// <summary>
     /// Writes per-app network usage to a CSV the user picks a location for.

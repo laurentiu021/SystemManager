@@ -103,7 +103,7 @@ public sealed partial class HostsFileService
             {
                 workLine = line[1..].TrimStart();
                 // If the remainder isn't a valid disabled entry (IP + hostname), skip it
-                if (!IsEntryLine(workLine)) continue;
+                if (!IsDisabledEntryLine(workLine)) continue;
                 isDisabled = true;
             }
 
@@ -192,7 +192,7 @@ public sealed partial class HostsFileService
 
             // A '#' followed by a valid disabled entry (IP + hostname) is already represented as a
             // HostsEntry with IsEnabled=false — skip it here so it isn't duplicated.
-            if (IsEntryLine(line[1..].TrimStart())) continue;
+            if (IsDisabledEntryLine(line[1..].TrimStart())) continue;
 
             preserved.Add(line);
         }
@@ -572,6 +572,31 @@ public sealed partial class HostsFileService
         string[] tokens = entryPart.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
 
         return tokens.Length >= 2 && IsHostsAddress(tokens[0]);
+    }
+
+    /// <summary>
+    /// Whether what follows a line's '#' is an entry turned off, for <see cref="ParseEntries"/> and
+    /// <see cref="PreservedLines"/> alike, so reading and saving agree on it.
+    /// </summary>
+    /// <remarks>
+    /// Not the two example lines Windows writes into every hosts file under "# For example:": they were listed as
+    /// entries the user had turned off, and the first save moved them out of the example to the end of the file
+    /// (#3286).
+    /// </remarks>
+    private static bool IsDisabledEntryLine(string candidate) => IsEntryLine(candidate) && !IsWindowsExample(candidate);
+
+    /// <summary>The example lines of Windows' own hosts file, by address and host name.</summary>
+    private static readonly (string Address, string Host)[] WindowsExamples =
+    [
+        ("102.54.94.97", "rhino.acme.com"),
+        ("38.25.63.10", "x.acme.com"),
+    ];
+
+    private static bool IsWindowsExample(string candidate)
+    {
+        var tokens = candidate.Split(['#'], 2)[0].Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        return tokens.Length == 2 && Array.Exists(WindowsExamples,
+            e => e.Address == tokens[0] && string.Equals(e.Host, tokens[1], StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

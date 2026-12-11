@@ -29,4 +29,19 @@ internal static class PowerPlans
 
     /// <summary>Ultimate Performance — hidden by default; present on Pro/Workstation editions.</summary>
     public const string UltimatePerformance = "e9a42b02-d5df-448d-aa00-03f14749eb61";
+
+    /// <summary>The name Windows gives the Ultimate Performance scheme in English.</summary>
+    public const string UltimatePerformanceName = "Ultimate Performance";
+
+    /// <summary>
+    /// Whether a plan whose GUID is none of the stock three is a duplicate of Ultimate Performance by its name: a
+    /// duplicate gets a GUID of its own and keeps the scheme's name.
+    /// </summary>
+    /// <remarks>
+    /// The name, not the bare word "Ultimate": every plan made in Control Panel or with <c>powercfg -duplicatescheme</c>
+    /// gets a GUID of its own, so a copy of Balanced named "Ultimate Battery Saver" was taken for Ultimate Performance
+    /// (#3263).
+    /// </remarks>
+    public static bool IsNamedUltimatePerformance(string? planName) =>
+        planName?.Trim().StartsWith(UltimatePerformanceName, StringComparison.OrdinalIgnoreCase) == true;
 }

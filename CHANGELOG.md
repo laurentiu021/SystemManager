@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.27] - 2026-12-11
+
+**Bandwidth Monitor no longer shows the average over the time it was hidden as the current speed.**
+
+### Fixed
+- Bandwidth Monitor could show, on its return, the average speed over the whole time it was hidden as the current
+  one, drawn on the live chart, checked against the alert and saved to the history. The first reading after a return
+  only sets the starting point, but a reading still being taken as the tab was hidden used that up on itself. Such a
+  reading is now dropped, as Volume Control does (#3355).
+
 ## [1.137.26] - 2026-12-11
 
 **Four fixes: Drivers' "Hide built-in Windows drivers" hides the drivers Windows supplied, not only those whose

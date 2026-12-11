@@ -1290,6 +1290,31 @@ public class BandwidthMonitorViewModelTests : IDisposable
         Assert.Single(await history.LoadAsync(TimeSpan.FromHours(1)));
     }
 
+    /// <summary>
+    /// A sample still being taken as the tab is hidden does not use up the reset meant for the first sample after the
+    /// return (#3355). It did, so that sample, the average over the whole time away, was shown and saved as live.
+    /// </summary>
+    [Fact]
+    public async Task ASampleInFlightAsTheTabIsHidden_LeavesTheResetForTheReturn()
+    {
+        var gated = new GatedSource();
+        var history = new BandwidthHistoryService(_dir);
+        using var vm = NewVm(connFactory: () => gated, history: history);
+        vm.IsActive = true;
+
+        var inFlight = PollOnceAsync(vm);
+        await gated.Entered.WaitAsync(TimeSpan.FromSeconds(30));
+        vm.IsActive = false;
+        gated.ReleaseSample();
+        await inFlight;
+        vm.IsActive = true;
+
+        await PollOnceAsync(vm);   // the first sample after the return
+
+        Assert.Equal(0, vm.TotalDownBytesPerSec);
+        Assert.Empty(await history.LoadAsync(TimeSpan.FromHours(1)));
+    }
+
     [Fact]
     public void TheSessionTotal_SortsOnBytes_AndFollowsBothDirections()
     {

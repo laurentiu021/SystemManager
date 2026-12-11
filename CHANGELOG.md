@@ -12,13 +12,19 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.33] - 2026-12-11
 
-**With the mouse wheel set to scroll one screen at a time, pages scroll the right way.**
+**Two fixes: with the mouse wheel set to scroll one screen at a time, pages scroll the right way, and Undo no longer
+offers to put back the processor values Windows writes at every start.**
 
 ### Fixed
 - With the Windows mouse setting "Roll the mouse wheel to scroll: One screen at a time", turning the wheel down moved
   a page taller than the window up, and turning it up moved it down, on every page: Windows reports that setting as
   -1 lines, and the page multiplied by it. The wheel now scrolls by lines when Windows gives a number of lines, and
   a screen at a time otherwise, as Windows' own lists do (#3306).
+- Environment Variables' safety copy of the machine-wide variables held `NUMBER_OF_PROCESSORS` and the four
+  `PROCESSOR_` values, which Windows writes from the hardware at every start. After a processor upgrade, a change to
+  the cores a virtual machine is given, or SMT switched in the firmware, Undo Changes and the tab's Restore offered to
+  put the old values back, and doing so told programs the old core count until the next restart, where the row came
+  back. Those values are now left out of new copies and of the comparison with a copy made before (#3314).
 
 ## [1.137.32] - 2026-12-11
 

@@ -43,7 +43,8 @@ public class ActivityEntryTests
 
     [Fact]
     public void TimeAgo_Yesterday()
-        => Assert.Equal("Yesterday", Aged(TimeSpan.FromHours(30)).TimeAgo);
+        // At a fixed time of day: 30 hours before 05:00 is the day before yesterday (#3313).
+        => Assert.Equal("Yesterday", ActivityEntry.TimeAgoAt(At("2026-12-08 04:00"), At("2026-12-09 10:00")));
 
     [Fact]
     public void TimeAgo_Days()

@@ -79,6 +79,9 @@ public sealed partial class FriendlyEventEntry : ObservableObject
     /// </summary>
     public string RelativeTime => FormatRelative(Timestamp);
 
+    /// <summary>Says <see cref="RelativeTime"/> changed, so a row shown for a while reads its age again (#3313).</summary>
+    internal void RefreshAge() => OnPropertyChanged(nameof(RelativeTime));
+
     /// <summary>
     /// Full timestamp for tooltip display.
     /// </summary>

@@ -646,6 +646,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
             case AudioMixerViewModel am: am.IsActive = active; break;
             case BandwidthMonitorViewModel bw: bw.IsActive = active; break;
             case StandbyMemoryViewModel sm: sm.IsActive = active; break;
+            case LogsViewModel lg: lg.IsActive = active; break;
             case ProfileViewModel pr: pr.IsActive = active; break;
             case PrivacyViewModel pv: pv.IsActive = active; break;
             case UndoChangesViewModel uc: uc.IsActive = active; break;

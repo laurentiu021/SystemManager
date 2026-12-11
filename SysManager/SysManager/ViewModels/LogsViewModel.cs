@@ -41,8 +41,32 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
 
     private readonly TimeProvider _clock;
 
-    /// <summary>Whether the tab is shown (#3313).</summary>
+    /// <summary>
+    /// Whether the tab is shown. While it is, every row's age is read again each minute: a row read it once, when it
+    /// was bound, so events left on screen went on saying "just now", and recycled rows mixed ages taken at different
+    /// moments (#3313). The Dashboard does the same for Recent activity.
+    /// </summary>
     [ObservableProperty] private bool _isActive;
+
+    /// <summary>How often the rows' ages are read again while the tab is shown.</summary>
+    internal static readonly TimeSpan AgesReadEvery = TimeSpan.FromMinutes(1);
+
+    private ITimer? _agesTimer;
+
+    partial void OnIsActiveChanged(bool value)
+    {
+        _agesTimer?.Dispose();
+        _agesTimer = value
+            ? _clock.CreateTimer(_ => UiThread.Post(ReadAgesAgain), null, AgesReadEvery, AgesReadEvery)
+            : null;
+    }
+
+    /// <summary>Every row's age read again, unless the tab was hidden since the timer was set.</summary>
+    private void ReadAgesAgain()
+    {
+        if (!IsActive) return;
+        foreach (var row in Entries) row.RefreshAge();
+    }
     public ICollectionView EntriesView { get; }
 
     public string[] AvailableLogs { get; } = ["System", "Application", "Security", "Setup"];
@@ -546,6 +570,7 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
             PropertyChanged -= OnVmPropertyChanged;
             _cts?.Cancel();
             _cts?.Dispose();
+            _agesTimer?.Dispose();
         }
         base.Dispose(disposing);
     }

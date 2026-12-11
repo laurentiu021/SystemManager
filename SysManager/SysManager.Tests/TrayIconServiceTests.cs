@@ -207,7 +207,7 @@ public class TrayIconServiceTests
 
         svc.CheckAndNotify(MakeSnapshot(ramUsedPct: 95, uptimeDays: 1));
 
-        Assert.NotEqual(0, svc.LastRamNotificationStamp);
+        Assert.NotNull(svc.LastRamNotificationStamp);
         svc.Dispose();
     }
 

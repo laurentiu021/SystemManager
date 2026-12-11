@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.30] - 2026-12-11
 
-**Run as administrator with another account's password now follows your own account over Remote Desktop too.**
+**Two fixes: Run as administrator with another account's password now follows your own account over Remote Desktop
+too, and Startup Manager then lists your own startup programs.**
 
 ### Fixed
 - SysManager run as administrator with another account's password follows the account signed in to its own
@@ -20,6 +21,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   Performance Mode change that account's settings. It looked up the account at the PC's own screen instead, which
   over Remote Desktop is the sign-in screen with nobody on it, so all of that silently went to the administrator's
   account, and with someone else at the screen it went to theirs. It now asks about SysManager's own session (#3317).
+- Startup Manager, run as administrator with another account's password, listed the administrator's own startup
+  programs and Startup folder instead of yours, so programs such as Discord or Spotify that you start with Windows
+  were missing, and switching a row off changed the administrator's account. It now lists and switches the items of
+  the account signed in to its session (#3367).
 
 ## [1.137.29] - 2026-12-11
 

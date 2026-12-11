@@ -12,13 +12,19 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.31] - 2026-12-11
 
-**The diagnostics bundle's errors.txt keeps the newest errors of every log, and says what it left out.**
+**Two fixes: the diagnostics bundle's errors.txt keeps the newest errors of every log and says what it left out, and
+Right-Click Menu no longer calls a 32-bit program's add-on a leftover.**
 
 ### Fixed
 - The diagnostics bundle's errors.txt stopped at its 256 KB limit part-way through the newest log, when a failure
   repeated often enough to fill it: the errors just before the bundle was saved were the ones left out, no older log
   was read, and nothing in the file said so. Each log now has its own share, the newest the largest, and keeps its
   most recent errors, every kept log is read, and a line says when older errors of a log were left out (#3287).
+- Right-Click Menu described the add-on of an installed 32-bit program, such as the 32-bit 7-Zip, as left behind by a
+  program that is no longer installed, because it looked for the add-on only where 64-bit programs register theirs.
+  It now looks where 32-bit programs register theirs too and says it is a 32-bit add-on. An add-on registered by a
+  file name alone is looked up in Windows' own folders, where Windows loads it from, and no longer in the folder
+  SysManager was started from, so its source names the right program (#3292).
 
 ## [1.137.30] - 2026-12-11
 

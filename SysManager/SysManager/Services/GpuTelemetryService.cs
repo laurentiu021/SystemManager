@@ -32,11 +32,13 @@ public sealed partial class GpuTelemetryService : IGpuTelemetry, IDisposable
     /// <summary>The engine utilization and adapter memory readings, by counter instance name.</summary>
     internal interface IGpuCounters : IDisposable
     {
-        /// <summary>One entry per <c>\GPU Engine</c> instance, or empty when the query is unusable.</summary>
-        IReadOnlyList<(string Instance, double Value)> EngineUtilization();
+        /// <summary>One entry per <c>\GPU Engine</c> instance, or null when the counters could not be read.</summary>
+        IReadOnlyList<(string Instance, double Value)>? EngineUtilization();
 
-        /// <summary>One entry per <c>\GPU Adapter Memory</c> instance, in BYTES.</summary>
-        IReadOnlyList<(string Instance, double Bytes)> AdapterDedicatedUsage();
+        /// <summary>
+        /// One entry per <c>\GPU Adapter Memory</c> instance, in BYTES, or null when the counters could not be read.
+        /// </summary>
+        IReadOnlyList<(string Instance, double Bytes)>? AdapterDedicatedUsage();
     }
 
     /// <summary>The display adapters DXGI reports.</summary>
@@ -75,7 +77,11 @@ public sealed partial class GpuTelemetryService : IGpuTelemetry, IDisposable
         lock (_gate)
         {
             if (_disposed) return [];
-            return Aggregate(_counters.EngineUtilization(), _counters.AdapterDedicatedUsage(), _adapters.Adapters());
+            // Counters that could not be read are no reading, which the callers show as N/A and a gap. Aggregated as
+            // empty, each adapter DXGI lists read 0% and 0 GB, an idle GPU (#3247).
+            if (_counters.EngineUtilization() is not { } engine || _counters.AdapterDedicatedUsage() is not { } memory)
+                return [];
+            return Aggregate(engine, memory, _adapters.Adapters());
         }
     }
 
@@ -227,14 +233,15 @@ public sealed partial class GpuTelemetryService : IGpuTelemetry, IDisposable
         }
 
         /// <inheritdoc/>
-        public IReadOnlyList<(string Instance, double Value)> EngineUtilization() => Collect(_engineCounter);
+        public IReadOnlyList<(string Instance, double Value)>? EngineUtilization() => Collect(_engineCounter);
 
         /// <inheritdoc/>
-        public IReadOnlyList<(string Instance, double Bytes)> AdapterDedicatedUsage() => Collect(_memoryCounter);
+        public IReadOnlyList<(string Instance, double Bytes)>? AdapterDedicatedUsage() => Collect(_memoryCounter);
 
-        private IReadOnlyList<(string, double)> Collect(nint counter)
+        /// <summary>The instances of <paramref name="counter"/>, or null when they could not be read.</summary>
+        private IReadOnlyList<(string, double)>? Collect(nint counter)
         {
-            if (!_usable || _disposed) return [];
+            if (!_usable || _disposed) return null;
 
             // One collection serves both counters on the same query; collecting per counter would halve the
             // interval each rate is measured over. Harmless to repeat, so each call collects and both counters
@@ -243,7 +250,7 @@ public sealed partial class GpuTelemetryService : IGpuTelemetry, IDisposable
             if (status != 0)
             {
                 Log.Debug("GPU counters: PdhCollectQueryData returned 0x{Status:X8}", status);
-                return [];
+                return null;
             }
 
             uint size = 0;
@@ -253,7 +260,7 @@ public sealed partial class GpuTelemetryService : IGpuTelemetry, IDisposable
             {
                 // PDH_CSTATUS_NO_INSTANCE / NO_DATA on a machine between driver states: no reading, not a fault.
                 Log.Debug("GPU counters: sizing call returned 0x{Status:X8}", status);
-                return [];
+                return null;
             }
 
             var buffer = Marshal.AllocHGlobal((int)size);
@@ -264,7 +271,7 @@ public sealed partial class GpuTelemetryService : IGpuTelemetry, IDisposable
                 if (status != 0)
                 {
                     Log.Debug("GPU counters: array call returned 0x{Status:X8}", status);
-                    return [];
+                    return null;
                 }
 
                 var stride = Marshal.SizeOf<NativeMethods.PdhFmtCounterValueItemDouble>();

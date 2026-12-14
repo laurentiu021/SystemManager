@@ -32,6 +32,12 @@ internal readonly record struct InstalledWindows(string? EditionId, int? Build)
     /// </summary>
     internal bool IsWindows10 => Build is < FirstWindows11Build;
 
+    /// <summary>
+    /// Whether it is Windows Home (<c>Core</c>, <c>CoreN</c>, <c>CoreSingleLanguage</c>, <c>CoreCountrySpecific</c>);
+    /// false when the edition could not be read.
+    /// </summary>
+    internal bool IsHome => EditionId?.StartsWith("Core", StringComparison.OrdinalIgnoreCase) == true;
+
     /// <summary>The first build of Windows 11 version 24H2.</summary>
     internal const int FirstWindows11Version24H2Build = 26100;
 

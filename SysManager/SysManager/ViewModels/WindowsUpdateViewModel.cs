@@ -226,6 +226,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
         _runner = runner;
         _wu = wu;
         _policy = policy;
+        DeferralAvailable = policy.DeferralApplies;
         _runner.LineReceived += OnRunnerLineReceived;
         _runner.ProgressChanged += OnRunnerProgressChanged;
         // IsBusy lives in the base class, so observe it here to re-evaluate the
@@ -253,7 +254,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
         ? "Update history needs a normal, non-administrator session"
         : "PSWindowsUpdate module is required";
 
-    private void RefreshPolicy() => PolicySummary = DescribePolicy(_policy.Read(DateTime.Now));
+    private void RefreshPolicy() => PolicySummary = Describe(_policy.Read(DateTime.Now));
 
     /// <summary>
     /// The policy line: the policy in plain words, or that it could not be read.
@@ -265,7 +266,31 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
     internal static string DescribePolicy(WindowsUpdatePolicy? policy) =>
         policy?.Summary ?? "The update policy could not be read, so any deferral or pause is not known.";
 
-    [RelayCommand]
+    /// <summary>
+    /// Whether the deferral is offered: not on Windows Home, which ignores it, so the tab wrote a setting and then said
+    /// feature updates were deferred while Home went on installing them (#3245). Read once: the edition does not change
+    /// while SysManager runs.
+    /// </summary>
+    public bool DeferralAvailable { get; }
+
+    /// <summary>Why the deferral is not offered here, or empty when it is.</summary>
+    public string DeferralUnavailableNote => DeferralAvailable ? "" : DeferralNotOnHome;
+
+    /// <summary>What the tab says on Windows Home, under the deferral it does not offer.</summary>
+    internal const string DeferralNotOnHome =
+        "Windows Home does not hold feature updates back, so a deferral would change nothing here. Pausing updates "
+        + "works on every edition.";
+
+    /// <summary>
+    /// The policy line, with a deferral set on Windows Home said to do nothing there, as one set before this version, or
+    /// by another tool, would.
+    /// </summary>
+    private string Describe(WindowsUpdatePolicy? policy) =>
+        !DeferralAvailable && policy is { DeferFeatureUpdates: true }
+            ? $"{DescribePolicy(policy)} Windows Home does not apply the deferral."
+            : DescribePolicy(policy);
+
+    [RelayCommand(CanExecute = nameof(DeferralAvailable))]
     private void DeferFeatureUpdates()
     {
         if (!RequireAdminForPolicy()) return;
@@ -276,7 +301,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
                 "Defer feature updates"))
             return;
         PolicySummary = _policy.DeferFeatureUpdates(DeferDays)
-            ? DescribePolicy(_policy.Read(DateTime.Now))
+            ? Describe(_policy.Read(DateTime.Now))
             : "Couldn't apply the policy — administrator rights are required.";
     }
 
@@ -293,7 +318,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
                 "Pause updates"))
             return;
         PolicySummary = _policy.PauseUpdates(PauseDays, DateTime.Now)
-            ? DescribePolicy(_policy.Read(DateTime.Now))
+            ? Describe(_policy.Read(DateTime.Now))
             : "Couldn't apply the policy — administrator rights are required.";
     }
 
@@ -311,7 +336,7 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
                 "Restore update defaults"))
             return;
         PolicySummary = _policy.RestoreDefault()
-            ? DescribePolicy(_policy.Read(DateTime.Now))
+            ? Describe(_policy.Read(DateTime.Now))
             : "Couldn't restore the policy — administrator rights are required.";
     }
 

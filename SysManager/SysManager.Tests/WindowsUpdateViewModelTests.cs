@@ -1376,6 +1376,36 @@ public sealed class WindowsUpdateViewModelTests : IDisposable
         }
     }
 
+    // ---------- the deferral and the edition of Windows (#3245) ----------
+    // Windows Home does not apply the Windows Update for Business deferral, and the tab wrote it, then said feature
+    // updates were deferred while Home went on installing them.
+
+    [Theory]
+    [InlineData("Core", false)]
+    [InlineData("CoreSingleLanguage", false)]
+    [InlineData("Professional", true)]
+    [InlineData("Enterprise", true)]
+    public void TheDeferral_IsOfferedOnlyWhereWindowsAppliesIt(string edition, bool offered)
+    {
+        var rootName = @"Software\SysManagerTests\WUEdition_" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using var root = Registry.CurrentUser.CreateSubKey(rootName, writable: true)!;
+            using (var version = root.CreateSubKey(InstalledWindows.CurrentVersionPath, writable: true)!)
+                version.SetValue("EditionID", edition);
+            var vm = new WindowsUpdateViewModel(Substitute.For<IPowerShellRunner>(), new WindowsUpdateService(),
+                new WindowsUpdatePolicyService(root), static () => true);
+
+            Assert.Equal(offered, vm.DeferFeatureUpdatesCommand.CanExecute(null));
+            if (offered) Assert.Empty(vm.DeferralUnavailableNote);
+            else Assert.Contains("Windows Home", vm.DeferralUnavailableNote, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(rootName, throwOnMissingSubKey: false);
+        }
+    }
+
     // ---------- progress reporting ----------
 
     [Fact]

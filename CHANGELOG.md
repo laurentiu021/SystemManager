@@ -10,6 +10,24 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.35] - 2026-12-14
+
+**Three fixes: New App Alerts announces an install once even when its uninstaller's path holds an & or a ;, Windows
+Update no longer offers on Windows Home a deferral Home does not apply, and a GPU that cannot be measured reads N/A.**
+
+### Fixed
+- New App Alerts announced an install twice, two rows and two notifications, when the uninstall command named a
+  path with `&` or `;` in it, as `C:\Program Files\AT&T Connect\uninstall.exe`, and the entry gave no other
+  folder: it read the command with the rule the Uninstaller runs it by, which refuses those characters, and so found
+  no folder to match the install with. It now reads where the uninstaller is without running it, as the Uninstaller's
+  leftover search does (#3242).
+- Windows Update offered to defer feature updates on Windows Home, wrote the setting, and then said feature updates
+  were deferred, while Home, which does not apply that setting, went on offering and installing them. On Home the
+  deferral is no longer offered, a line under it says why, and pausing, which works on every edition, stays (#3245).
+- On a PC whose graphics driver publishes no GPU counters, as on older laptops, the Dashboard showed "GPU 0%" and
+  "0.0 / N GB VRAM", and Resource History drew a flat line at zero, both reading as an idle GPU. A GPU that cannot be
+  measured now reads N/A on the Dashboard and leaves a gap in the chart (#3247).
+
 ## [1.137.34] - 2026-12-11
 
 **Three fixes: Performance Mode no longer takes a plan you named "Ultimate ..." for Ultimate Performance, Quick

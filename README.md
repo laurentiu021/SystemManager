@@ -2808,7 +2808,15 @@ offers, "rate us" prompts:
 - The in-app **CLI Interface** tab is a reference: it lists every command with a
   one-click copy button. Each command is copied with the full path of the file you are running,
   since the download is named `SysManager-v<version>.exe`, for example
-  `"C:\Tools\SysManager-v<version>.exe" --cleanup --silent`. In PowerShell, put `&` and a space in front
+  `"C:\Tools\SysManager-v<version>.exe" --cleanup --silent`. A batch file and Task Scheduler wait for it as
+  written. PowerShell does not wait for a windowed program started with `&`, and does not set `$LASTEXITCODE` for
+  it, so a script uses `Start-Process`, which waits and returns the exit code:
+
+  ```powershell
+  $p = Start-Process -FilePath 'C:\Tools\SysManager-v<version>.exe' -ArgumentList '--cleanup','--silent' `
+                     -NoNewWindow -Wait -PassThru
+  $p.ExitCode
+  ```
 
 ## Screenshots
 

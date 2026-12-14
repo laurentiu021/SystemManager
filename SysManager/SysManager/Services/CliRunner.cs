@@ -115,8 +115,8 @@ public sealed class CliRunner
         ("--version, -v", "Print the SysManager version and exit."),
         ("--list", "List the available CLI commands."),
         ("--health", "Print a system health score (read-only)."),
-        ("--cleanup", "Delete temporary files more than a week old from AppData\\Local\\Temp and Windows\\Temp, "
-                      + "for good and without asking. Never follows junctions, and never cleans a folder TEMP or TMP "
+        ("--cleanup", "Delete temporary files more than a week old from AppData\\Local\\Temp, and from Windows\\Temp "
+                      + "when run as administrator, for good and without asking. Never follows junctions, and never cleans a folder TEMP or TMP "
                       + "was moved to."),
         ("--purge-standby", "Purge the standby memory list (non-destructive; needs administrator). "
                           + "Also accepted as --trim-ram, its former name."),
@@ -181,21 +181,49 @@ public sealed class CliRunner
     }
 
     /// <summary>The JSON <c>--health --json</c> prints for <paramref name="r"/>.</summary>
+    /// <remarks>
+    /// Built as <c>SystemReportService.BuildHealth</c> builds the report's: a part Windows gave nothing for is null, not
+    /// the stand-in 80 it is scored at, which the app itself reads as degrading, so a monitoring script flagged healthy
+    /// virtual machines; the battery is listed when there is one, since its share of the score otherwise went
+    /// unexplained; and <c>unavailable</c> names what could not be read (#3294). freeSpace is here because the score it
+    /// feeds is not readable without it.
+    /// </remarks>
     internal static string HealthJson(HealthScoreResult r)
-        // freeSpace is here because the score it feeds is not readable without it: a machine can
-        // report a low overall score with disk, ram and uptime all healthy, and the payload used to
-        // give a script no way to see why.
-        => Json(new { score = r.Score, label = r.Label, disk = r.DiskScore, freeSpace = r.FreeSpaceScore, ram = r.RamScore, uptime = r.UptimeScore });
+    {
+        int? Read(string component, int value) => r.IsUnavailable(component) ? null : value;
+
+        var payload = new System.Text.Json.Nodes.JsonObject
+        {
+            ["score"] = r.Score,
+            ["label"] = r.Label,
+            ["disk"] = Read(HealthScoreService.DiskComponent, r.DiskScore),
+            ["freeSpace"] = Read(HealthScoreService.FreeSpaceComponent, r.FreeSpaceScore),
+            ["ram"] = Read(HealthScoreService.MemoryComponent, r.RamScore),
+            ["uptime"] = Read(HealthScoreService.UptimeComponent, r.UptimeScore),
+        };
+        if (r.HasBattery) payload["battery"] = Read(HealthScoreService.BatteryComponent, r.BatteryScore);
+        payload["unavailable"] = new System.Text.Json.Nodes.JsonArray([.. r.UnavailableComponents.Select(u => (System.Text.Json.Nodes.JsonNode?)u)]);
+        return payload.ToJsonString(JsonDefaults.Indented);
+    }
 
     /// <summary>What <c>--cleanup</c> prints for <paramref name="result"/>, as JSON when <paramref name="json"/>.</summary>
+    /// <remarks>
+    /// A temp folder the run could not list, Windows' own without administrator rights, was passed over with a debug
+    /// line, and the run said "Cleanup complete" with no error, so a scheduled run, which runs without them, never
+    /// cleaned it and never said so (#3294). It is named in the text and listed as <c>skipped</c> in the JSON.
+    /// </remarks>
     internal static string CleanupOutput(TempCleanResult result, bool json)
     {
         var (bytes, files, errors, _) = result;
         double mb = bytes / 1024.0 / 1024.0;
-        return json
-            ? Json(new { freedBytes = bytes, freedMB = Math.Round(mb, 1), filesDeleted = files, errors })
-            : string.Create(CultureInfo.InvariantCulture,
-                $"Cleanup complete: freed {mb:F1} MB across {files} file(s){(errors > 0 ? $", {errors} skipped" : "")}.");
+        if (json)
+            return Json(new { freedBytes = bytes, freedMB = Math.Round(mb, 1), filesDeleted = files, errors, skipped = result.Skipped });
+
+        var text = string.Create(CultureInfo.InvariantCulture,
+            $"Cleanup complete: freed {mb:F1} MB across {files} file(s){(errors > 0 ? $", {errors} skipped" : "")}.");
+        return result.Skipped.Count == 0
+            ? text
+            : $"{text} Not cleaned, as it could not be read without administrator rights: {string.Join(", ", result.Skipped)}.";
     }
 
     private static CliResult RunPurgeStandby(CliRequest request)

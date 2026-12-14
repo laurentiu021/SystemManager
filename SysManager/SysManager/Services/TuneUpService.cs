@@ -274,6 +274,7 @@ public sealed class TuneUpService : ITuneUpService
         long freed = 0;
         int deleted = 0;
         int errors = 0;
+        List<string> skipped = [];
         var cutoff = nowUtc - CleanupAge.TempFilesKeptFor;
 
         // A cancel stops the sweep rather than throwing out of it: the files already deleted are gone for good, and the
@@ -281,6 +282,13 @@ public sealed class TuneUpService : ITuneUpService
         foreach (var dir in roots.Where(p => !string.IsNullOrEmpty(p) && Directory.Exists(p)))
         {
             if (ct.IsCancellationRequested) break;
+            // A folder this account may not list, Windows' own without administrator rights, was passed over in
+            // silence, and the sweep reported a clean run (#3294).
+            if (!(canList ?? CanList)(dir))
+            {
+                skipped.Add(dir);
+                continue;
+            }
             try
             {
                 foreach (var file in TempFilesToClean(dir, cutoff, ct))
@@ -325,7 +333,21 @@ public sealed class TuneUpService : ITuneUpService
             }
         }
 
-        return new TempCleanResult(freed, deleted, errors, ct.IsCancellationRequested);
+        return new TempCleanResult(freed, deleted, errors, ct.IsCancellationRequested) { Skipped = skipped };
+    }
+
+    /// <summary>Whether this account may list <paramref name="folder"/>.</summary>
+    private static bool CanList(string folder)
+    {
+        try
+        {
+            using var entries = Directory.EnumerateFileSystemEntries(folder).GetEnumerator();
+            entries.MoveNext();
+            return true;
+        }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (System.Security.SecurityException) { return false; }
+        catch (IOException) { return true; }   // not a refusal: the walk reports what it can and cannot read
     }
 
     /// <summary>

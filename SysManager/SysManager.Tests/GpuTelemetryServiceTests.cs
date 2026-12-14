@@ -250,12 +250,12 @@ public class GpuTelemetryServiceTests
     // ---- the service over its seams ----
 
     private sealed class StubCounters(
-        IReadOnlyList<(string, double)> engine,
-        IReadOnlyList<(string, double)> memory) : GpuTelemetryService.IGpuCounters
+        IReadOnlyList<(string, double)>? engine,
+        IReadOnlyList<(string, double)>? memory) : GpuTelemetryService.IGpuCounters
     {
         internal int Disposals { get; private set; }
-        public IReadOnlyList<(string Instance, double Value)> EngineUtilization() => engine;
-        public IReadOnlyList<(string Instance, double Bytes)> AdapterDedicatedUsage() => memory;
+        public IReadOnlyList<(string Instance, double Value)>? EngineUtilization() => engine;
+        public IReadOnlyList<(string Instance, double Bytes)>? AdapterDedicatedUsage() => memory;
         public void Dispose() => Disposals++;
     }
 
@@ -263,6 +263,33 @@ public class GpuTelemetryServiceTests
         : GpuTelemetryService.IGpuAdapters
     {
         public IReadOnlyList<GpuTelemetryService.GpuAdapter> Adapters() => adapters;
+    }
+
+    /// <summary>
+    /// The counters that could not be read are no reading: the Dashboard shows N/A and Resource History a gap. The
+    /// counter seam answered an empty list instead, and each adapter DXGI lists read 0% and 0 GB, an idle GPU (#3247).
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ReadUsage_WhenTheCountersCouldNotBeRead_IsNoReading(bool engineUnread, bool memoryUnread)
+    {
+        IReadOnlyList<(string, double)> engine = [(Engine(IntelLuid, 1, "3D"), 33.0)];
+        IReadOnlyList<(string, double)> memory = [(Memory(IntelLuid), 1024d * 1024 * 1024)];
+        using var service = new GpuTelemetryService(
+            new StubCounters(engineUnread ? null : engine, memoryUnread ? null : memory), new StubAdapters([Intel()]));
+
+        Assert.Empty(service.ReadUsage());
+    }
+
+    /// <summary>Counters read with no instance in them are an idle GPU, which is a reading: 0%, not N/A.</summary>
+    [Fact]
+    public void ReadUsage_WhenTheCountersHoldNothing_IsAnIdleGpu()
+    {
+        using var service = new GpuTelemetryService(new StubCounters([], []), new StubAdapters([Intel()]));
+
+        Assert.Equal(0, Assert.Single(service.ReadUsage()).UsagePercent);
     }
 
     [Fact]

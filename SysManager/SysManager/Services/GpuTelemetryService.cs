@@ -32,11 +32,13 @@ public sealed partial class GpuTelemetryService : IGpuTelemetry, IDisposable
     /// <summary>The engine utilization and adapter memory readings, by counter instance name.</summary>
     internal interface IGpuCounters : IDisposable
     {
-        /// <summary>One entry per <c>\GPU Engine</c> instance, or empty when the query is unusable.</summary>
-        IReadOnlyList<(string Instance, double Value)> EngineUtilization();
+        /// <summary>One entry per <c>\GPU Engine</c> instance, or null when the counters could not be read.</summary>
+        IReadOnlyList<(string Instance, double Value)>? EngineUtilization();
 
-        /// <summary>One entry per <c>\GPU Adapter Memory</c> instance, in BYTES.</summary>
-        IReadOnlyList<(string Instance, double Bytes)> AdapterDedicatedUsage();
+        /// <summary>
+        /// One entry per <c>\GPU Adapter Memory</c> instance, in BYTES, or null when the counters could not be read.
+        /// </summary>
+        IReadOnlyList<(string Instance, double Bytes)>? AdapterDedicatedUsage();
     }
 
     /// <summary>The display adapters DXGI reports.</summary>
@@ -75,7 +77,7 @@ public sealed partial class GpuTelemetryService : IGpuTelemetry, IDisposable
         lock (_gate)
         {
             if (_disposed) return [];
-            return Aggregate(_counters.EngineUtilization(), _counters.AdapterDedicatedUsage(), _adapters.Adapters());
+            return Aggregate(_counters.EngineUtilization()!, _counters.AdapterDedicatedUsage()!, _adapters.Adapters());
         }
     }
 

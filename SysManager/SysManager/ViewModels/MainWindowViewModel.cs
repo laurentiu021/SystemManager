@@ -786,11 +786,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
         // before it records a recovery baseline, so a second copy would answer "no" while the first
         // one had a session running — which is exactly the state that must never be snapshotted.
         // Under DI both resolve the same singleton; this keeps the designer/test path honest.
+        // Its record in lookRecords with every other store's, where ProfileService below reads and writes it too: left
+        // out, game mode's record was the developer's own, which the Dashboard and Gaming Profile offered to revert
+        // (#3323).
         var gamingProfiles = new GamingProfileService(
             performance,
             timerResolution, gamingCpu,
             standby, sessionRestorePoint,
-            Helpers.AdminHelper.IsElevated());
+            Helpers.AdminHelper.IsElevated(),
+            storePath: System.IO.Path.Join(lookRecords, GamingProfileService.FileName));
 
         // A real navigation service, bound to this shell, so the designer/test path can navigate for
         // real rather than holding a no-op. It is what lets a test click a Dashboard "Fix this" link and

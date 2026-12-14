@@ -42,8 +42,10 @@ public sealed partial class CliInterfaceViewModel : ViewModelBase
     {
         _processPath = processPath;
         Commands.ReplaceWith(CliRunner.Commands.Select(c => new CommandRow(c.Flags, c.Description)));
+        // PowerShell does not wait for a windowed program run with & in front, nor set its exit code (#3261).
         StatusMessage = "Use these from a script, Task Scheduler, or a deployment tool. Add --json for machine-readable output. "
-                        + "In PowerShell, put & and a space in front of the command.";
+                        + "In PowerShell, run it with Start-Process -Wait -PassThru, which waits for SysManager to finish "
+                        + "and gives its exit code.";
     }
 
     [RelayCommand]

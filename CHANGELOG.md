@@ -10,6 +10,32 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.39] - 2026-12-14
+
+**Four fixes: Environment Variables no longer marks Windows' own PATH entries as missing folders, the CLI tab gives
+PowerShell a form that waits, two copies of SysManager no longer stop each other's precise bandwidth trace, and GPU
+readings in Resource History cover the time they stand for.**
+
+### Fixed
+- The PATH editor put the red "missing folder" tag on Windows' own entries, such as `%SystemRoot%\system32` and
+  `%USERPROFILE%\AppData\Local\Microsoft\WindowsApps`, because it looked for a folder named with the variable
+  instead of the folder the variable names. Removing them, as the tag invited, breaks every command Windows looks up.
+  The editor now expands the variables before it checks a folder, an entry whose variable is not set is not called
+  missing, and two entries that name the same folder, one through a variable, are marked as the duplicates they are.
+  An entry in quotes is checked without them (#3262).
+- The CLI Interface tab and the README told PowerShell users to put `&` in front of the copied command. PowerShell
+  does not wait for a windowed program run that way, so a script went on before SysManager had finished and read an
+  exit code that was not its own. Both now give `Start-Process -Wait -PassThru`, which waits and returns the exit
+  code (#3261).
+- Bandwidth Monitor's precise mode stopped counting in one SysManager when a second one started as administrator, in
+  another user's session or the same one's, because every copy named its trace the same and each start stopped the
+  trace of that name. Each copy now names its own trace, and the clean-up at start stops only a trace whose copy of
+  SysManager no longer runs (#3269).
+- With the Dashboard open, each GPU point in Resource History measured only the few hundred milliseconds since the
+  Dashboard's last reading, not the 10 seconds it stands for, so a game or a video showed as spikes and dips, and a
+  Dashboard reading taken just after one of Resource History's jittered. GPU load is a rate measured between two
+  readings, and the two shared one counter. Each now has its own, as the CPU readings already do (#3267).
+
 ## [1.137.38] - 2026-12-14
 
 **Three fixes: the disks keep being read when Windows refuses a query, Volume Control keeps following new apps after

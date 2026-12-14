@@ -440,7 +440,8 @@ public partial class ArchitectureTests
             + "and 162 were measured. The pattern stopped matching, so this would pass while checking nothing.");
         Assert.Equal(2, containerBuilds.GetValueOrDefault("EventLogService"));
         Assert.Equal(1, containerBuilds.GetValueOrDefault("TemperatureService"));
-        Assert.Equal("PowerShellRunner, WingetService", string.Join(", ", perConsumer.Order(StringComparer.Ordinal)));
+        Assert.Equal("GpuTelemetryService, PowerShellRunner, WingetService",
+            string.Join(", ", perConsumer.Order(StringComparer.Ordinal)));
 
         var graphBuilds = Construction().Matches(graph)
             .GroupBy(m => m.Groups["type"].Value, StringComparer.Ordinal)
@@ -15137,25 +15138,26 @@ public partial class ArchitectureTests
     private static partial Regex GpuTelemetryConstruction();
 
     /// <summary>
-    /// The GPU telemetry service has one owner too: it holds an OPEN PDH query between reads.
+    /// Each reader of the GPU owns one GPU telemetry service, and nothing else builds one: it holds an OPEN PDH query
+    /// between reads.
     /// </summary>
     /// <remarks>
-    /// <c>Utilization Percentage</c> is a rate, so each reading is measured against the previous collection on
-    /// the same query — which is why the query stays open and the service is a singleton. A second instance
-    /// would open a second query and measure its own intervals, so two consumers reading "the GPU" would
-    /// disagree about how busy it is, and the open handles would accumulate one per instance. Same contract as
-    /// <see cref="TheNvidiaReader_IsTheOnlyOwnerOfThatApi"/>, for the service that replaced its load reading
-    /// (#2857).
+    /// <c>Utilization Percentage</c> is a rate, so each reading is measured against the previous collection on the same
+    /// query — which is why the query stays open. It was one instance for the whole app, so the Dashboard, reading every
+    /// 300 ms, and Resource History, every 10 seconds, each measured the interval since the OTHER's last read: a
+    /// 10-second point covered a few hundred milliseconds (#3267). Each consumer now has its own, as each CPU reader has
+    /// its own sampler (#2790), and the open queries are one per consumer, two. Replaces the one-owner contract of
+    /// #2857.
     /// </remarks>
     [Fact]
-    public void TheGpuTelemetryService_IsTheOnlyOwnerOfItsQuery()
+    public void TheGpuTelemetryService_IsBuiltOncePerConsumer_AndNowhereElse()
     {
         var appDir = TestPaths.AppProject();
 
         // Files allowed to construct it, and why. Every other file takes IGpuTelemetry.
         var mayConstruct = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["ServiceRegistration.cs"] = "registers the app's single instance",
+            ["ServiceRegistration.cs"] = "registers it, one for each consumer",
             ["ViewModels/MainWindowViewModel.cs"] = "the designer graph's equivalent wiring, with no container",
             ["Services/GpuTelemetryService.cs"] = "declares it",
         };
@@ -15170,8 +15172,8 @@ public partial class ArchitectureTests
             var code = WithoutComments(File.ReadAllText(file));
 
             if (GpuTelemetryConstruction().IsMatch(code) && !mayConstruct.ContainsKey(relative))
-                offenders.Add($"{relative} builds its own GpuTelemetryService. Take IGpuTelemetry instead — a "
-                    + "second instance opens a second PDH query and measures its own intervals.");
+                offenders.Add($"{relative} builds its own GpuTelemetryService. Take IGpuTelemetry instead, and the "
+                    + "container gives the consumer one of its own.");
 
             if (code.Contains("IGpuTelemetry", StringComparison.Ordinal)
                 && relative is not ("Services/IGpuTelemetry.cs" or "Services/GpuTelemetryService.cs"))
@@ -15185,14 +15187,15 @@ public partial class ArchitectureTests
             + "container were expected, so this guard is no longer reading the real graph.");
 
         var registration = WithoutComments(File.ReadAllText(Path.Combine(appDir, "ServiceRegistration.cs")));
-        Assert.Contains("AddSingleton<IGpuTelemetry, GpuTelemetryService>()", registration, StringComparison.Ordinal);
+        Assert.Contains("AddTransient<IGpuTelemetry, GpuTelemetryService>()", registration, StringComparison.Ordinal);
 
-        // The designer graph builds ONE and hands it on, rather than one per consumer.
+        // The designer graph builds one for each of the two consumers, the Dashboard and Resource History, as the
+        // container does.
         var designer = WithoutComments(File.ReadAllText(Path.Combine(appDir, "ViewModels", "MainWindowViewModel.cs")));
-        Assert.Single(GpuTelemetryConstruction().Matches(designer));
+        Assert.Equal(2, GpuTelemetryConstruction().Matches(designer).Count);
 
         Assert.True(offenders.Count == 0,
-            "the GPU telemetry service must have exactly one owner:\n  - " + string.Join("\n  - ", offenders));
+            "the GPU telemetry service is built only for its consumers:\n  - " + string.Join("\n  - ", offenders));
     }
 
     /// <summary>

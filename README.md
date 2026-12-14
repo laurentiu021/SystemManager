@@ -440,8 +440,10 @@ Edit Windows environment variables without the cramped built-in dialog:
   entries, and strip duplicates in one click
 - **Missing folders highlighted** so you can spot dead PATH entries at a glance. The folders are
   checked in the background, each once while the variable is selected, so the window stays
-  responsive. A folder on a network share is not checked, and not called missing: Windows can
-  take tens of seconds to give up on a share it cannot reach
+  responsive. An entry written with a variable, such as Windows' own `%SystemRoot%\system32`, is
+  checked as the folder it names, and one whose variable is not set is not called missing. A folder
+  on a network share is not checked, and not called missing: Windows can take tens of seconds to
+  give up on a share it cannot reach
 - **Local until Apply:** changes are staged and each scope gets a one-time safety
   snapshot before its first write. New User snapshots stay under HKCU; System
   snapshots use access-controlled HKLM storage, and only that protected source can
@@ -2808,7 +2810,15 @@ offers, "rate us" prompts:
 - The in-app **CLI Interface** tab is a reference: it lists every command with a
   one-click copy button. Each command is copied with the full path of the file you are running,
   since the download is named `SysManager-v<version>.exe`, for example
-  `"C:\Tools\SysManager-v<version>.exe" --cleanup --silent`. In PowerShell, put `&` and a space in front
+  `"C:\Tools\SysManager-v<version>.exe" --cleanup --silent`. A batch file and Task Scheduler wait for it as
+  written. PowerShell does not wait for a windowed program started with `&`, and does not set `$LASTEXITCODE` for
+  it, so a script uses `Start-Process`, which waits and returns the exit code:
+
+  ```powershell
+  $p = Start-Process -FilePath 'C:\Tools\SysManager-v<version>.exe' -ArgumentList '--cleanup','--silent' `
+                     -NoNewWindow -Wait -PassThru
+  $p.ExitCode
+  ```
 
 ## Screenshots
 

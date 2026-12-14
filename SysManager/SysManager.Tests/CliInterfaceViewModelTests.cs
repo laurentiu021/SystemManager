@@ -32,6 +32,19 @@ public class CliInterfaceViewModelTests
     public void AModifier_IsCopiedWithTheCommandThatChangesNothing(string flags, string expected)
         => Assert.Equal($"\"{Exe}\" {expected}", Tab().CommandFor(new(flags, "")));
 
+    /// <summary>
+    /// PowerShell does not wait for a windowed program started with <c>&amp;</c> and does not set its exit code, so the
+    /// form the tab suggested let a script go on while SysManager still ran, reading a stale code (#3261).
+    /// </summary>
+    [Fact]
+    public void TheTab_GivesPowerShellAFormThatWaitsAndReturnsTheExitCode()
+    {
+        var status = Tab().StatusMessage;
+
+        Assert.Contains("Start-Process -Wait -PassThru", status, StringComparison.Ordinal);
+        Assert.DoesNotContain("put &", status, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WhenWindowsGivesNoPath_TheCommandsFallBackToTheBareName()
         => Assert.Equal("SysManager.exe --cleanup --silent", Tab(exe: null).Example);

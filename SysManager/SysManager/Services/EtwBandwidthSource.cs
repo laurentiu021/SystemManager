@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
@@ -32,9 +33,50 @@ namespace SysManager.Services;
 /// </summary>
 public sealed class EtwBandwidthSource : IBandwidthMonitorService
 {
-    // A fixed, unique session name so a leftover session from a crashed run can be found and
-    // stopped rather than colliding. Not user-supplied.
+    // The start of every SysManager session's name, each instance's ending in its process id (#3269), so a leftover
+    // session from a crashed run can be found and stopped rather than colliding. The whole name before #3269. Not
+    // user-supplied.
     internal const string SessionName = "SysManagerBandwidthKernel";
+
+    /// <summary>The name of the kernel session the SysManager with process id <paramref name="processId"/> opens.</summary>
+    /// <remarks>
+    /// ETW session names are global to the PC, and every SysManager used the one name, so a second elevated instance, in
+    /// another user's session or the same administrator's, stopped the first one's live trace as it started, or as it
+    /// turned precise mode on, and the first tab stopped counting without saying why (#3269). A process id is unique
+    /// among the processes running, so each instance's name is its own, and a name's owner can be looked for.
+    /// </remarks>
+    internal static string SessionNameFor(int processId) =>
+        string.Create(CultureInfo.InvariantCulture, $"{SessionName}-{processId}");
+
+    /// <summary>The name of this instance's kernel session.</summary>
+    internal static readonly string OwnSessionName = SessionNameFor(Environment.ProcessId);
+
+    /// <summary>
+    /// Whether the session named <paramref name="name"/> is one a SysManager left that nothing reads any more: this
+    /// instance's own, which it is about to open again; one whose SysManager no longer runs; or the one name every
+    /// version before #3269 used. A session of a SysManager still running is its own, and is left alone.
+    /// </summary>
+    internal static bool IsLeftover(string name, Func<int, bool> isRunning, int ownProcessId)
+    {
+        if (string.Equals(name, SessionName, StringComparison.Ordinal)) return true;
+        if (!name.StartsWith(SessionName + "-", StringComparison.Ordinal)) return false;
+        if (!int.TryParse(name.AsSpan(SessionName.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var owner))
+            return false;
+        return owner == ownProcessId || !isRunning(owner);
+    }
+
+    /// <summary>Whether a process with the id <paramref name="processId"/> runs now.</summary>
+    private static bool IsRunning(int processId)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(processId);
+            return !process.HasExited;
+        }
+        catch (ArgumentException) { return false; }           // no process has the id
+        catch (InvalidOperationException) { return false; }   // it exited meanwhile
+        catch (System.ComponentModel.Win32Exception) { return true; }   // running, and not ours to read: left alone
+    }
 
     /// <summary>
     /// The session's buffer memory, in MB. TraceEvent's default is 64 MB, for a feed that only needs per-second byte
@@ -151,11 +193,12 @@ public sealed class EtwBandwidthSource : IBandwidthMonitorService
     private static TraceEventSession OpenSession()
     {
         StopLeftoverSession();
-        return new TraceEventSession(SessionName) { BufferSizeMB = BufferSizeMB };
+        return new TraceEventSession(OwnSessionName) { BufferSizeMB = BufferSizeMB };
     }
 
     /// <summary>
-    /// Stops the kernel session a previous run left running, if there is one. Needs administrator.
+    /// Stops the kernel sessions previous runs left running, if there are any, and never another running SysManager's.
+    /// Needs administrator.
     /// </summary>
     /// <remarks>
     /// Kernel sessions outlive their process, and TraceEvent stops one only from <c>Dispose</c> or its finalizer, which
@@ -166,8 +209,13 @@ public sealed class EtwBandwidthSource : IBandwidthMonitorService
     {
         try
         {
-            using var leftover = TraceEventSession.GetActiveSession(SessionName);
-            if (leftover is not null && leftover.Stop(noThrow: true)) Log.Information("Bandwidth ETW: stopped a leftover kernel session");
+            foreach (var name in TraceEventSession.GetActiveSessionNames())
+            {
+                if (!IsLeftover(name, IsRunning, Environment.ProcessId)) continue;
+                using var leftover = TraceEventSession.GetActiveSession(name);
+                if (leftover is not null && leftover.Stop(noThrow: true))
+                    Log.Information("Bandwidth ETW: stopped a leftover kernel session, {Name}", name);
+            }
         }
         // Broad on purpose: the query is a native ETW call, and at startup, where this runs on its own, nothing may escape
         // it. A leftover that cannot be stopped is only logged.

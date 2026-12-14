@@ -325,6 +325,55 @@ public class EnvironmentVariablesViewModelTests : IDisposable
         Assert.Equal([false, true], vm.PathEntries.Select(e => e.IsMissing));
     }
 
+    // ---------- entries written with a variable (#3262) ----------
+    // The check looked for a folder literally named "%SystemRoot%\system32", so Windows' own entries were tagged missing.
+
+    private static readonly string System32 =
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "system32");
+
+    [Fact]
+    public async Task AnEntryWrittenWithAVariable_IsCheckedAsTheFolderItNames()
+    {
+        using var env = new RedirectedEnvironment();
+        var asked = new ConcurrentQueue<string>();
+        var vm = await WithUserPath(env, @"%SystemRoot%\system32;""C:\Contoso\quoted""", folder =>
+        {
+            asked.Enqueue(folder);
+            return string.Equals(folder, System32, StringComparison.OrdinalIgnoreCase)
+                   || folder == @"C:\Contoso\quoted";
+        });
+
+        vm.SelectedVariable = UserPath(vm);
+        await vm.FolderCheck.WaitAsync(Bound);
+
+        Assert.Equal([false, false], vm.PathEntries.Select(e => e.IsMissing));
+        Assert.Contains(asked, f => string.Equals(f, System32, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task AnEntryWhoseVariableIsNotSet_IsNotCalledMissing()
+    {
+        using var env = new RedirectedEnvironment();
+        var vm = await WithUserPath(env, @"%SysManagerTestsNoSuchVariable%\bin", _ => false);
+
+        vm.SelectedVariable = UserPath(vm);
+        await vm.FolderCheck.WaitAsync(Bound);
+
+        Assert.False(Assert.Single(vm.PathEntries).IsMissing);
+    }
+
+    [Fact]
+    public async Task TwoEntriesForOneFolder_OneThroughAVariable_AreDuplicates()
+    {
+        using var env = new RedirectedEnvironment();
+        var vm = await WithUserPath(env, $@"%SystemRoot%\system32;{System32}\", _ => true);
+
+        vm.SelectedVariable = UserPath(vm);
+        await vm.FolderCheck.WaitAsync(Bound);
+
+        Assert.Equal([false, true], vm.PathEntries.Select(e => e.IsDuplicate));
+    }
+
     [Fact]
     public async Task EditingTheList_ChecksOnlyNewFolders_AndANewLookChecksThemAllAgain()
     {

@@ -43,9 +43,10 @@ public static class ServiceRegistration
         services.AddSingleton<DiskHealthService>();
         // GPU load and VRAM for EVERY vendor, from Windows' own counters: on an Intel or AMD adapter the
         // NVIDIA-only reading below left the Dashboard showing "GPU 0%" with an empty bar, which reads as an
-        // idle GPU on most of the laptops this app is aimed at (#2857). Singleton because it holds an open PDH
-        // query whose previous collection is the baseline for the next rate reading.
-        services.AddSingleton<IGpuTelemetry, GpuTelemetryService>();
+        // idle GPU on most of the laptops this app is aimed at (#2857). Each consumer gets its own: it holds an open
+        // PDH query whose previous collection is the baseline for the next rate reading, and the Dashboard and Resource
+        // History shared one, so each measured the interval since the other's last read (#3267).
+        services.AddTransient<IGpuTelemetry, GpuTelemetryService>();
         // One owner of NVIDIA's global API for the whole app. It reads TEMPERATURE only now — usage and VRAM
         // moved to the vendor-neutral counters above. Still NVIDIA-only, and still the only non-admin GPU
         // temperature this app has: the vendor-neutral replacement for it (D3DKMTQueryAdapterInfo) is a

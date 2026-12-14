@@ -19,6 +19,13 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   computer '.'" and lost Windows' reason, for example that the service is disabled or that the account may not
   change it. Windows' controller passes the reason inside a wrapper the check never looked into. The status line now
   gives Windows' reason (#3239).
+- Uninstaller could call an app removed while Windows still listed it: after an uninstaller returned, the check that
+  the app's entry is really gone stopped reading a list at the first entry this account may not open, so an app
+  listed after it was never looked at. The row read "Removed", left the list and was counted as uninstalled, though
+  nothing was deleted, since the leftover search still saw the entry. The check now skips only the entry it cannot
+  read. An app listed under two entries also kept the generic icon when only the second one named the app's own: the
+  first entry always gave an icon, the generic one, so the second was never tried. The generic icon is now used only
+  when no entry gives a real one (#3246).
 
 ## [1.137.36] - 2026-12-14
 

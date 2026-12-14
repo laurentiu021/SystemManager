@@ -574,7 +574,7 @@ Edit Windows environment variables without the cramped built-in dialog:
   in one line, which opens System Logs on the errors in the Application log over the same days, already
   loaded
 - **A source that could not be read is named** rather than shown as nothing changed, and an empty period
-  says what was checked: "Nothing was installed or updated, SysManager changed nothing, and your saved
+  says what was checked: "Nothing was installed or updated, SysManager recorded no change, and your saved
   settings still match"
 - Rows lead to the tab that can do something about them — **Open Uninstaller** for a program, **Open New App
   Alerts** for a program that tab noticed, **Review** for a changed setting — and the Dashboard's Recent
@@ -2519,9 +2519,10 @@ offers, "rate us" prompts:
   Windows does not answer is tried again at the next refresh rather than kept
 - **Recent Activity** — the five most recent things SysManager changed on this PC, with how long
   ago, kept current while the Dashboard is shown: cleanups, deletes, uninstalls, the Dashboard's Update All Apps, privacy and DNS changes,
-  restore points, shredded files, game mode, and what Undo Changes put back. Not every tab writes
-  here yet — Performance Mode, Services, Startup Manager, Windows Features and the App Updates tab,
-  among others, do not. The history keeps the last 200, and **See all changes** opens Recent Changes,
+  restore points, shredded files, game mode, services started, stopped or disabled, startup items and
+  scheduled tasks turned on or off, Windows features, the System Fixes repairs, and what Undo Changes
+  put back. Not every tab writes here yet — Performance Mode and the App Updates tab, among others,
+  do not. The history keeps the last 200, and **See all changes** opens Recent Changes,
   which lists them beside what Windows and other programs changed. Each entry holds counts, sizes and the
   choice you made, such as a DNS preset or a restore point's name — never file names, since the
   log is plain text on your own disk. Opening a tab isn't an action, so it isn't listed, and neither is a speed

@@ -346,7 +346,8 @@ public sealed partial class RecentChangesViewModel : ViewModelBase
 
         var known = new List<string>();
         if (!look.Unreadable.Contains(ChangeSource.WindowsHistory)) known.Add("nothing was installed or updated");
-        known.Add("SysManager changed nothing");
+        // Recorded, not changed: the activity log is all this side knows, and some tabs still write nothing to it (#3309).
+        known.Add("SysManager recorded no change");
         if (look.HasBaseline && !look.Unreadable.Contains(ChangeSource.SettingsWatchdog)) known.Add("your saved settings still match");
         var sentence = known.Count switch
         {

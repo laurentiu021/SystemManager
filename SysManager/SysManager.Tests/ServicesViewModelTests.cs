@@ -1089,19 +1089,26 @@ public class ServicesViewModelTests
         using var elevated = AdminHelper.ForceElevation(true);
         using var temp = new TempLedgerDir();
         var scanned = OneRunningAutomaticService();
-        using var vm = await CreateWithLedgerAsync(scanned, temp.NewLedger(), RunnerReturning(0));
+        // Windows, as far as the row reads it: the startup type sc.exe was last asked for.
+        var windowsSays = "Automatic";
+        var runner = Substitute.For<IPowerShellRunner>();
+        runner.RunProcessAsync("sc.exe", Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<System.Text.Encoding?>())
+              .Returns(ci =>
+              {
+                  windowsSays = ((string)ci[1]).EndsWith("start= disabled", StringComparison.Ordinal) ? "Disabled" : "Automatic";
+                  return Task.FromResult(0);
+              });
+        using var vm = NewVm(runner, temp.NewLedger(), scanned, refreshStatus: e => e.StartType = windowsSays);
+        await vm.InitializationComplete;
         using var dialog = new DialogAnswer(confirm: true);
 
         await vm.DisableServiceCommand.ExecuteAsync(scanned[0]);
-        AsDisabledByWindows(scanned[0]);
         await vm.EnableServiceCommand.ExecuteAsync(scanned[0]);
 
-        var written = ActivityLogService.Instance.GetRecent(10);
-        Assert.Equal(2, written.Count);
-        Assert.All(written, e => Assert.Equal("Services", e.Action));
-        Assert.Equal($"Set {scanned[0].DisplayName} to Disabled", written[1].Detail);
-        Assert.StartsWith($"Set {scanned[0].DisplayName} to ", written[0].Detail, StringComparison.Ordinal);
-        Assert.Equal($"\u2713 {written[0].Detail}.", vm.StatusMessage);
+        var name = scanned[0].DisplayName;
+        Assert.Equal($"\u2713 {name} set to Automatic.", vm.StatusMessage);
+        Assert.Equal([$"Services: Set {name} to Automatic", $"Services: Set {name} to Disabled"],
+            ActivityLogService.Instance.GetRecent(10).Select(e => $"{e.Action}: {e.Detail}"));
     }
 
     [Fact]

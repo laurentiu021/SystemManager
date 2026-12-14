@@ -245,6 +245,10 @@ public sealed partial class WindowsFeaturesViewModel : ElevatedViewModelBase
                         // Only when Windows really made one. Not mentioned on the failure path below: Windows
                         // refused the change, and a snapshot beside "Failed" reads as something to roll back.
                         var rp = snapshotTaken ? " Restore point created." : "";
+                        // Only a change Windows made, so Recent Changes lists it (#3309).
+                        ActivityLogService.Instance.Log("Windows Features",
+                            $"Turned {(wasEnabled ? "off" : "on")} {feature.DisplayName}"
+                            + (feature.RequiresReboot ? ", a restart finishes it" : ""));
                         StatusMessage = $"{feature.DisplayName} {action}d" +
                             (feature.RequiresReboot ? " — reboot required." : ".") +
                             (turnedOn switch

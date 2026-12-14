@@ -238,6 +238,9 @@ public sealed partial class StartupViewModel : ViewModelBase
             UpdateCounts();
             StatusMessage = $"{entry.Name} {(desiredState ? "enabled" : "disabled")}.";
             Log.Information("Startup entry toggled: {Action}", desiredState ? "enabled" : "disabled");
+            // Counted, not named, as the line above: an entry's name can be its shortcut's file name (#3309).
+            ActivityLogService.Instance.Log("Startup Manager",
+                desiredState ? "Enabled a startup item" : "Disabled a startup item");
         }
         else
         {
@@ -322,6 +325,10 @@ public sealed partial class StartupViewModel : ViewModelBase
             }
 
             UpdateCounts();
+            if (enabled > 0)
+                ActivityLogService.Instance.Log("Startup Manager",
+                    $"Enabled {enabled} startup item{(enabled == 1 ? "" : "s")}"
+                    + (failed > 0 ? $" ({failed} failed)" : ""));
             StatusMessage = failed == 0
                 ? $"Enabled {enabled} startup item(s)."
                 : $"Enabled {enabled} of {toEnable.Count} — {failed} could not be enabled (may require administrator).";

@@ -226,6 +226,9 @@ public sealed partial class TaskSchedulerViewModel : ElevatedViewModelBase
         if (result is not null)
         {
             Log.Information("Task {Path} {Verb}d", task.FullPath, verb);
+            // Counted, not named: a task's name can carry the account's SID, as a per-user updater's does (#3309).
+            ActivityLogService.Instance.Log("Task Scheduler",
+                result.IsEnabled ? "Enabled a scheduled task" : "Disabled a scheduled task");
             ReplaceTask(task, result);
             StatusMessage = $"{result.Name} is now {(result.IsEnabled ? "enabled" : "disabled")}.";
         }

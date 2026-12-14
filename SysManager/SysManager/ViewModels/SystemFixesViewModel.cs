@@ -205,6 +205,8 @@ public sealed partial class SystemFixesViewModel : ElevatedViewModelBase
             SfcVerdictColorHex = color;
             SfcStatus = exit == 0 ? "Completed" : $"Finished (exit {exit})";
             StatusMessage = verdict;
+            // Finished, not completed: what SFC found and repaired is the verdict's to say (#3309).
+            ActivityLogService.Instance.Log("System Fixes", "SFC scan finished");
         }
         catch (OperationCanceledException) { SfcStatus = "Cancelled."; SfcVerdict = "Scan was cancelled."; SfcVerdictColorHex = StatusColors.Neutral; StatusMessage = SfcStatus; }
         catch (InvalidOperationException ex) { SfcStatus = $"Error: {ex.Message}"; SfcVerdict = ex.Message; SfcVerdictColorHex = StatusColors.Bad; StatusMessage = SfcStatus; }
@@ -327,6 +329,7 @@ public sealed partial class SystemFixesViewModel : ElevatedViewModelBase
             DismVerdictColorHex = color;
             DismStatus = exit == 0 ? "Completed" : $"Finished (exit {exit})";
             StatusMessage = verdict;
+            ActivityLogService.Instance.Log("System Fixes", "DISM repair finished");
         }
         catch (OperationCanceledException) { DismStatus = "Cancelled."; DismVerdict = "Repair was cancelled."; DismVerdictColorHex = StatusColors.Neutral; StatusMessage = DismStatus; }
         catch (InvalidOperationException ex) { DismStatus = $"Error: {ex.Message}"; DismVerdict = ex.Message; DismVerdictColorHex = StatusColors.Bad; StatusMessage = DismStatus; }
@@ -443,6 +446,8 @@ public sealed partial class SystemFixesViewModel : ElevatedViewModelBase
                     ? $"{result.FixName} completed — reboot to finish."
                     : $"{result.FixName} completed.";
                 ToastService.Instance.Show(result.FixName, result.NeedsReboot ? "Done — reboot recommended." : "Done.");
+                // Only a repair that ran to the end, so Recent Changes lists it (#3309).
+                ActivityLogService.Instance.Log("System Fixes", $"{result.FixName} completed");
             }
             else
             {
@@ -595,6 +600,7 @@ public sealed partial class SystemFixesViewModel : ElevatedViewModelBase
             Console.Append(PowerShellLine.Output(outcome));
             ToastService.Instance.Show(name, outcome);
             Log.Information("SystemFix: {Fix} — {Outcome}", name, outcome);
+            ActivityLogService.Instance.Log("System Fixes", $"{name} completed");
         }
         catch (System.ComponentModel.Win32Exception ex)
         {

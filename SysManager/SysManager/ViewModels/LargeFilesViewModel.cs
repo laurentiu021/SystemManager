@@ -41,6 +41,9 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
         Task<IReadOnlyList<LargeFileEntry>>> _scan;
     private readonly Func<Task<IReadOnlyList<FixedDriveService.FixedDrive>>> _enumerateDrives;
     private readonly Action<string> _selectInExplorer;
+
+    /// <summary>Whether a location's folder is there; <see cref="Directory.Exists(string)"/> unless a test holds it.</summary>
+    private readonly Func<string, bool> _folderExists;
     private CancellationTokenSource? _cts;
 
     public BulkObservableCollection<LargeFileEntry> Files { get; } = new();
@@ -106,8 +109,10 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
     internal LargeFilesViewModel(LargeFileScanner scanner, FixedDriveService drives, Action<string>? selectInExplorer,
         Func<string, long, int, IProgress<LargeFileScanner.LargeFileProgress>?, CancellationToken,
             Task<IReadOnlyList<LargeFileEntry>>>? scan = null,
-        Func<Task<IReadOnlyList<FixedDriveService.FixedDrive>>>? enumerateDrives = null)
+        Func<Task<IReadOnlyList<FixedDriveService.FixedDrive>>>? enumerateDrives = null,
+        Func<string, bool>? folderExists = null)
     {
+        _folderExists = folderExists ?? Directory.Exists;
         _scan = scan ?? scanner.ScanAsync;
         // Every ready fixed drive: the chkdsk list leaves out exFAT and FAT32, so a portable USB SSD was never offered
         // (#3348).
@@ -138,21 +143,21 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
         try
         {
             List<ScanLocation> read = [];
-            AddLocation(read, "📥  Downloads", KnownFolders.GetDownloadsPath());
-            AddLocation(read, "📄  Documents", KnownFolders.GetDocumentsPath());
-            AddLocation(read, "🖥️  Desktop", KnownFolders.GetDesktopPath());
-            AddLocation(read, "🎬  Videos", KnownFolders.GetVideosPath());
-            AddLocation(read, "🖼️  Pictures", KnownFolders.GetPicturesPath());
-            AddLocation(read, "🎵  Music", KnownFolders.GetMusicPath());
+            AddLocation(read, _folderExists, "📥  Downloads", KnownFolders.GetDownloadsPath());
+            AddLocation(read, _folderExists, "📄  Documents", KnownFolders.GetDocumentsPath());
+            AddLocation(read, _folderExists, "🖥️  Desktop", KnownFolders.GetDesktopPath());
+            AddLocation(read, _folderExists, "🎬  Videos", KnownFolders.GetVideosPath());
+            AddLocation(read, _folderExists, "🖼️  Pictures", KnownFolders.GetPicturesPath());
+            AddLocation(read, _folderExists, "🎵  Music", KnownFolders.GetMusicPath());
 
             var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             var pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-            AddLocation(read, "💼  Program Files", pf);
-            AddLocation(read, "💼  Program Files (x86)", pfx86);
+            AddLocation(read, _folderExists, "💼  Program Files", pf);
+            AddLocation(read, _folderExists, "💼  Program Files (x86)", pfx86);
 
             var drives = await _enumerateDrives();
             foreach (var d in drives)
-                AddLocation(read, $"💾  Whole drive  {d.Letter}  ({d.SizeGB:F0} GB)", d.Letter + @"\");
+                AddLocation(read, _folderExists, $"💾  Whole drive  {d.Letter}  ({d.SizeGB:F0} GB)", d.Letter + @"\");
 
             // Read only now: the list stayed on screen, and could be picked from, while the drives were read.
             var picked = SelectedLocation?.Path;
@@ -165,9 +170,9 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
         catch (UnauthorizedAccessException) { /* location enumeration is best-effort */ }
     }
 
-    private static void AddLocation(List<ScanLocation> locations, string label, string path)
+    private static void AddLocation(List<ScanLocation> locations, Func<string, bool> folderExists, string label, string path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
+        if (string.IsNullOrWhiteSpace(path) || !folderExists(path)) return;
         locations.Add(new ScanLocation(label, path));
     }
 

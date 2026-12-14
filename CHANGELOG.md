@@ -17,6 +17,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 ### Fixed
 - Disable Edge and Restore Edge, without administrator rights, asked you to confirm, then tried to make a restore point,
   and only then said the change needed administrator rights. They now say so at once, and ask nothing (#3255).
+- Large Files checked its known folders, Documents, Downloads and the rest, on the window's thread every time it was
+  shown, so with one of them moved to a network share that could not be reached the window stopped responding until
+  the check gave up. The folders are now checked in the background (#3411).
 
 ## [1.137.42] - 2026-12-14
 

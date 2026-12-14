@@ -63,7 +63,10 @@ public sealed partial class WindowsThemeService : IWindowsThemeService
     internal WindowsThemeService(string? configDir, Func<RegistryKey>? userRoot)
     {
         _schedulePath = Path.Combine(configDir ?? AppDataFolders.Roaming, FileName);
-        _userRoot = userRoot ?? (() => Registry.CurrentUser);
+        // The signed-in account's own hive: elevated with another administrator's password, HKEY_CURRENT_USER is the
+        // administrator's, and the switch changed their theme while the person signed in saw none (#3248). Opened for
+        // each use, as PerUserRegistryRoot hands out a handle of its own there.
+        _userRoot = userRoot ?? AdminHelper.PerUserRegistryRoot;
     }
 
     /// <summary>Opens the hive the theme is read from and written to, a new handle for each use.</summary>

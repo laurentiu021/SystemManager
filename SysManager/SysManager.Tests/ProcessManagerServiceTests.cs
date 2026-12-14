@@ -179,7 +179,15 @@ public class ProcessManagerServiceTests
 
     // ── Which window makes a process an app (#2869) ──
 
-    private const int FrameHost = 4100;
+    /// <summary>
+    /// ApplicationFrameHost's process ID in these tests: odd, so never the test host's own, because Windows hands out
+    /// process IDs in multiples of four.
+    /// </summary>
+    /// <remarks>
+    /// It was 4100, and a CI run whose test host was given 4100 failed the Store app test below: the frame then hosted a
+    /// window of its own process, which <see cref="ProcessManagerService.MainWindowsOf"/> rightly credits to nobody.
+    /// </remarks>
+    private const int FrameHost = 4101;
 
     private static ProcessManagerService.TopLevelWindow Window(int handle, int pid, bool owned = false,
         uint cloaked = 0) => new(handle, pid, owned, cloaked, IsFrame: false, IntPtr.Zero, 0);
@@ -194,6 +202,7 @@ public class ProcessManagerServiceTests
         // was credited to ApplicationFrameHost, so "Show only apps" hid the app and a frozen one read "Running".
         // This process stands in for the app.
         var self = Environment.ProcessId;
+        Assert.NotEqual(FrameHost, self);
         var probed = new List<IntPtr>();
         var service = new ProcessManagerService(
             () => ProcessManagerService.MainWindowsOf([Frame(0x10, hosted: 0x11, hostedPid: self)]),

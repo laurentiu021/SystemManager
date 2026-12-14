@@ -146,22 +146,24 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
             // that cannot be reached waits for the network to time out, which froze the window on every show (#3411).
             var read = await Task.Run(async () =>
             {
+                // Plain names: a screen reader says the label, and the status line repeats it. Each began with an
+                // emoji, drawn from Windows' emoji font and read out by Narrator as "inbox tray Downloads" (#3382).
                 List<ScanLocation> found = [];
-                AddLocation(found, _folderExists, "📥  Downloads", KnownFolders.GetDownloadsPath());
-                AddLocation(found, _folderExists, "📄  Documents", KnownFolders.GetDocumentsPath());
-                AddLocation(found, _folderExists, "🖥️  Desktop", KnownFolders.GetDesktopPath());
-                AddLocation(found, _folderExists, "🎬  Videos", KnownFolders.GetVideosPath());
-                AddLocation(found, _folderExists, "🖼️  Pictures", KnownFolders.GetPicturesPath());
-                AddLocation(found, _folderExists, "🎵  Music", KnownFolders.GetMusicPath());
+                AddLocation(found, _folderExists, "Downloads", KnownFolders.GetDownloadsPath());
+                AddLocation(found, _folderExists, "Documents", KnownFolders.GetDocumentsPath());
+                AddLocation(found, _folderExists, "Desktop", KnownFolders.GetDesktopPath());
+                AddLocation(found, _folderExists, "Videos", KnownFolders.GetVideosPath());
+                AddLocation(found, _folderExists, "Pictures", KnownFolders.GetPicturesPath());
+                AddLocation(found, _folderExists, "Music", KnownFolders.GetMusicPath());
 
                 var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
                 var pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-                AddLocation(found, _folderExists, "💼  Program Files", pf);
-                AddLocation(found, _folderExists, "💼  Program Files (x86)", pfx86);
+                AddLocation(found, _folderExists, "Program Files", pf);
+                AddLocation(found, _folderExists, "Program Files (x86)", pfx86);
 
                 var drives = await _enumerateDrives().ConfigureAwait(false);
                 foreach (var d in drives)
-                    AddLocation(found, _folderExists, $"💾  Whole drive  {d.Letter}  ({d.SizeGB:F0} GB)", d.Letter + @"\");
+                    AddLocation(found, _folderExists, $"Whole drive {d.Letter} ({d.SizeGB:F0} GB)", d.Letter + @"\");
                 return found;
             }).ConfigureAwait(true);
 

@@ -385,6 +385,22 @@ public class LargeFilesViewModelTests
         Assert.Equal((Path.GetTempPath(), 0L), Assert.Single(held.Asked));
     }
 
+    /// <summary>
+    /// A location's label is its plain name, which a screen reader says and the status line repeats. Each began with an
+    /// emoji drawn from Windows' emoji font, which Narrator read out as "inbox tray Downloads" (#3382).
+    /// </summary>
+    [Fact]
+    public async Task TheLocations_AreNamedInPlainWords()
+    {
+        var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+            enumerateDrives: () => Task.FromResult<IReadOnlyList<Services.FixedDriveService.FixedDrive>>(
+                [new Services.FixedDriveService.FixedDrive("C:", "", "NTFS", 931, 100, "SSD", "NVMe")]));
+        await vm.InitializationComplete;
+
+        Assert.Equal("Whole drive C: (931 GB)", Assert.Single(vm.ScanLocations, l => l.Path == @"C:\").Label);
+        Assert.All(vm.ScanLocations, l => Assert.Matches(@"^[\p{L}\p{N} ():.]+$", l.Label));
+    }
+
     /// <summary>A folder that is gone is not scanned as one with nothing in it (#2764).</summary>
     [Fact]
     public async Task AScanOfAFolderThatIsGone_SaysSo_AndReadsNothing()
@@ -394,14 +410,14 @@ public class LargeFilesViewModelTests
         var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
             held.ScanAsync);
         await vm.InitializationComplete;
-        var gone = new ScanLocation("📥  Downloads",
+        var gone = new ScanLocation("Downloads",
             Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N")));
         vm.SelectedLocation = gone;
 
         await vm.ScanCommand.ExecuteAsync(null);
 
         Assert.Empty(held.Asked);
-        Assert.Equal("📥  Downloads is no longer there, so nothing was scanned.", vm.ScanStatus);
+        Assert.Equal("Downloads is no longer there, so nothing was scanned.", vm.ScanStatus);
     }
 
     /// <summary>
@@ -426,7 +442,7 @@ public class LargeFilesViewModelTests
                 return Task.FromResult<IReadOnlyList<Services.FixedDriveService.FixedDrive>>([]);
             });
         await vm.InitializationComplete;
-        vm.SelectedLocation = new ScanLocation($"💾  Whole drive  {free[..2]}  (931 GB)", free);
+        vm.SelectedLocation = new ScanLocation($"Whole drive {free[..2]} (931 GB)", free);
 
         await vm.ScanCommand.ExecuteAsync(null);
 

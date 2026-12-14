@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.48] - 2026-12-14
+
+**Large Files names its locations in plain words, and Narrator no longer reads an emoji before each one.**
+
+### Fixed
+- Every location in Large Files began with an emoji, such as an inbox tray before Downloads and a floppy disk before
+  each drive. Windows drew them from its emoji font rather than the app's icons, Narrator read them out ("inbox tray
+  Downloads"), and the status line repeated them. The locations are now named plainly: "Downloads", "Whole drive C:
+  (931 GB)" (#3382).
+
 ## [1.137.47] - 2026-12-14
 
 **About's release notes show bold text as bold, and their paragraphs flow with the window.**

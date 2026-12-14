@@ -142,22 +142,28 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
     {
         try
         {
-            List<ScanLocation> read = [];
-            AddLocation(read, _folderExists, "📥  Downloads", KnownFolders.GetDownloadsPath());
-            AddLocation(read, _folderExists, "📄  Documents", KnownFolders.GetDocumentsPath());
-            AddLocation(read, _folderExists, "🖥️  Desktop", KnownFolders.GetDesktopPath());
-            AddLocation(read, _folderExists, "🎬  Videos", KnownFolders.GetVideosPath());
-            AddLocation(read, _folderExists, "🖼️  Pictures", KnownFolders.GetPicturesPath());
-            AddLocation(read, _folderExists, "🎵  Music", KnownFolders.GetMusicPath());
+            // Off the window's thread: each known folder is looked up and checked, and a folder redirected to a share
+            // that cannot be reached waits for the network to time out, which froze the window on every show (#3411).
+            var read = await Task.Run(async () =>
+            {
+                List<ScanLocation> found = [];
+                AddLocation(found, _folderExists, "📥  Downloads", KnownFolders.GetDownloadsPath());
+                AddLocation(found, _folderExists, "📄  Documents", KnownFolders.GetDocumentsPath());
+                AddLocation(found, _folderExists, "🖥️  Desktop", KnownFolders.GetDesktopPath());
+                AddLocation(found, _folderExists, "🎬  Videos", KnownFolders.GetVideosPath());
+                AddLocation(found, _folderExists, "🖼️  Pictures", KnownFolders.GetPicturesPath());
+                AddLocation(found, _folderExists, "🎵  Music", KnownFolders.GetMusicPath());
 
-            var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            var pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-            AddLocation(read, _folderExists, "💼  Program Files", pf);
-            AddLocation(read, _folderExists, "💼  Program Files (x86)", pfx86);
+                var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                var pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                AddLocation(found, _folderExists, "💼  Program Files", pf);
+                AddLocation(found, _folderExists, "💼  Program Files (x86)", pfx86);
 
-            var drives = await _enumerateDrives();
-            foreach (var d in drives)
-                AddLocation(read, _folderExists, $"💾  Whole drive  {d.Letter}  ({d.SizeGB:F0} GB)", d.Letter + @"\");
+                var drives = await _enumerateDrives().ConfigureAwait(false);
+                foreach (var d in drives)
+                    AddLocation(found, _folderExists, $"💾  Whole drive  {d.Letter}  ({d.SizeGB:F0} GB)", d.Letter + @"\");
+                return found;
+            }).ConfigureAwait(true);
 
             // Read only now: the list stayed on screen, and could be picked from, while the drives were read.
             var picked = SelectedLocation?.Path;

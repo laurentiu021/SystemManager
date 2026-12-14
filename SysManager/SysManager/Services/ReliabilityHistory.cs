@@ -69,14 +69,7 @@ public sealed class WmiReliabilityHistory : IReliabilityHistory
                 using (mo)
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (mo["TimeGenerated"] is not string generated) continue;
-                    records.Add(new ReliabilityRecord(
-                        ManagementDateTimeConverter.ToDateTime(generated),
-                        mo["SourceName"]?.ToString() ?? "",
-                        mo["EventIdentifier"] is { } id ? Convert.ToInt32(id, CultureInfo.InvariantCulture) : 0,
-                        mo["ProductName"]?.ToString()?.Trim() ?? "",
-                        mo["Message"]?.ToString() ?? "",
-                        mo["InsertionStrings"] as string[]));
+                    if (ToRecord(name => mo[name]) is { } record) records.Add(record);
                 }
             }
             return new ReliabilityRead(records, Readable: true);
@@ -86,6 +79,22 @@ public sealed class WmiReliabilityHistory : IReliabilityHistory
         catch (UnauthorizedAccessException ex) { Log.Debug("Reliability history access denied: {Error}", ex.Message); }
         catch (ArgumentOutOfRangeException ex) { Log.Debug("Reliability history held a time it could not read: {Error}", ex.Message); }
         return ReliabilityRead.Unreadable;
+    }
+
+    /// <summary>
+    /// One <c>Win32_ReliabilityRecords</c> object as a record, read through <paramref name="field"/>, or null when it has
+    /// no time. A seam so a test can hand it the values WMI can return without a WMI query (#3270).
+    /// </summary>
+    internal static ReliabilityRecord? ToRecord(Func<string, object?> field)
+    {
+        if (field("TimeGenerated") is not string generated) return null;
+        return new ReliabilityRecord(
+            ManagementDateTimeConverter.ToDateTime(generated),
+            field("SourceName")?.ToString() ?? "",
+            field("EventIdentifier") is { } id ? Convert.ToInt32(id, CultureInfo.InvariantCulture) : 0,
+            field("ProductName")?.ToString()?.Trim() ?? "",
+            field("Message")?.ToString() ?? "",
+            field("InsertionStrings") as string[]);
     }
 }
 

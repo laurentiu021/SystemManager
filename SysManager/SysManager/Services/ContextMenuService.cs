@@ -119,6 +119,9 @@ public sealed partial class ContextMenuService : IContextMenuService
         _time = time ?? TimeProvider.System;
     }
 
+    /// <summary>The hive the per-user parts read and write, by its registry name, so a test can see which it is.</summary>
+    internal string CurrentUserHiveName => _currentUser.Name;
+
     /// <summary>
     /// Where Windows keeps the list of shell extensions it refuses to load. A value named with the CLSID
     /// is all it takes; the data is ignored by Explorer and is used here to record a readable name.

@@ -19,6 +19,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   administrator with another account's password, saved the change in the administrator's profile: the animations came
   back at your next sign-in, and the administrator's own had been changed unasked. The change is now saved in the
   profile of the person signed in (#3290).
+- Right-Click Menu, run as administrator with another account's password, switched the menu style, blocked add-ons
+  and hid protected entries in the administrator's profile: Explorer restarted, the tab said the classic menu was on,
+  and your right-click menu had not changed. Its per-user parts now read and write the profile of the person signed
+  in, as Privacy & Telemetry and Notification Blocker already do (#3289).
 
 ## [1.137.41] - 2026-12-14
 

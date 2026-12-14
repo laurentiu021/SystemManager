@@ -332,6 +332,21 @@ public class LogsViewModelTests
         Assert.Equal("Loaded 42 events from Application", message);
     }
 
+    /// <summary>
+    /// A read that stopped at the maximum says only the newest events are shown. It read "Loaded 500 events" like any
+    /// other, with nothing saying that older ones were left out (#3409).
+    /// </summary>
+    [Fact]
+    public void DescribeLoad_AReadThatStoppedAtTheMaximum_SaysOnlyTheNewestAreShown()
+    {
+        var full = LogsViewModel.DescribeLoad(500, EventLogService.ReadOutcome.Ok, "Application", limit: 500);
+
+        Assert.StartsWith("Loaded the newest 500 events from Application", full, StringComparison.Ordinal);
+        Assert.Contains("larger maximum", full, StringComparison.Ordinal);
+        Assert.Equal("Loaded 499 events from Application",
+            LogsViewModel.DescribeLoad(499, EventLogService.ReadOutcome.Ok, "Application", limit: 500));
+    }
+
     // ---------- the status line counts every event the load added (#2480) ----------
 
     /// <summary>
@@ -790,6 +805,27 @@ public class LogsViewModelTests
                 new[] { vm.ShowCritical, vm.ShowError, vm.ShowWarning, vm.ShowInfo, vm.ShowVerbose });
             Assert.Equal(2, Assert.Single(vm.Entries).RecordId);
             Assert.Equal("Loaded 1 events from Application", vm.StatusMessage);
+        });
+    }
+
+    /// <summary>
+    /// An arrival reads up to the largest maximum. At the default 500, a log holding more errors than that over the
+    /// period never loaded the older crashes the link had counted (#3409).
+    /// </summary>
+    [Fact]
+    public void AnArrival_ReadsUpToTheLargestMaximum()
+    {
+        var log = new FakeLog { Events = [(EventSeverity.Error, 1, 1)] };
+        OnADispatcher(queue =>
+        {
+            var vm = new LogsViewModel(new EventLogService(), log.ReadAsync);
+            Assert.Equal("500", vm.SelectedMaxResults);
+
+            vm.Arrive(LogsArrival.AppProblems(90));
+            PumpUntilDone(queue, vm.RefreshCommand.ExecutionTask!);
+
+            Assert.Equal(vm.MaxResultOptions[^1], vm.SelectedMaxResults);
+            Assert.Equal(int.Parse(vm.MaxResultOptions[^1], System.Globalization.CultureInfo.InvariantCulture), Assert.Single(log.Queries).MaxResults);
         });
     }
 

@@ -353,7 +353,8 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
     /// <para>Pure and internal so it can be tested directly: forcing an outcome through the real service is
     /// not possible from a test, and this is the sentence the user actually reads.</para>
     /// </remarks>
-    internal static string DescribeLoad(int count, EventLogService.ReadOutcome outcome, string logName)
+    internal static string DescribeLoad(int count, EventLogService.ReadOutcome outcome, string logName,
+        int limit = int.MaxValue)
         => (count, outcome) switch
         {
             (0, EventLogService.ReadOutcome.AccessDenied) =>

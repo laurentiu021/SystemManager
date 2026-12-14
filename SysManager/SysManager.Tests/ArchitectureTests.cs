@@ -383,6 +383,19 @@ public partial class ArchitectureTests
             .Where(b => LeavesConfigDirAtItsDefault(b.Arguments, storeSeams[b.Type], stores[b.Type].Parameter))
             .Select(b => $"new {b.Type}({string.Join(", ", b.Arguments)}) leaves out {stores[b.Type].Parameter}"));
 
+        // A store whose seam names its file rather than its folder: left out, it is a file in the real profile too.
+        // GamingProfileService's storePath was left out here, so the graph kept game mode's record, and the Dashboard
+        // and Gaming Profile offered to revert a leftover session, over the developer's own, and the configDir scan
+        // never judged it (#3323).
+        var files = SeamsNamed("storePath");
+        var filesBuilt = ConfigDirConstructions(graph, files).ToList();
+        Assert.True(filesBuilt.Count >= 1,
+            $"only {filesBuilt.Count} constructions of a type taking a storePath were found in BuildDesignerGraph, and 1 "
+            + "was measured. The scan stopped matching, so the file half would pass while checking nothing.");
+        overTheRealProfile.AddRange(filesBuilt
+            .Where(b => LeavesConfigDirAtItsDefault(b.Arguments, files[b.Type], "storePath"))
+            .Select(b => $"new {b.Type}({string.Join(", ", b.Arguments)}) leaves out storePath"));
+
         Assert.True(overTheRealProfile.Count == 0,
             "BuildDesignerGraph builds these over the real profile, %LocalAppData%\\SysManager. Give each lookRecords as "
             + "its folder (#2740):\n  " + string.Join("\n  ", overTheRealProfile));
@@ -551,19 +564,27 @@ public partial class ArchitectureTests
     /// and whether it takes a string at all.
     /// </summary>
     private static Dictionary<string, List<(int Required, int Total, int At, bool TakesAString)>> ConfigDirSeams() =>
+        SeamsNamed("configDir");
+
+    /// <summary>
+    /// <see cref="ConfigDirSeams"/>, for a constructor parameter of another name: every type with one, and all of its
+    /// constructors, with where that parameter sits.
+    /// </summary>
+    private static Dictionary<string, List<(int Required, int Total, int At, bool TakesAString)>> SeamsNamed(
+        string parameter) =>
         AppAssembly.GetTypes()
             .Select(t => (Type: t, Constructors: t
                 .GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
                 .Select(c => c.GetParameters())
                 .ToList()))
-            .Where(x => x.Constructors.Any(ps => ps.Any(p => p.Name == "configDir")))
+            .Where(x => x.Constructors.Any(ps => ps.Any(p => p.Name == parameter)))
             .GroupBy(x => x.Type.Name)
             .ToDictionary(g => g.Key, g => g
                 .SelectMany(x => x.Constructors)
                 .Select(ps => (
                     Required: ps.Count(p => !p.IsOptional),
                     Total: ps.Length,
-                    At: Array.FindIndex(ps, p => p.Name == "configDir"),
+                    At: Array.FindIndex(ps, p => p.Name == parameter),
                     TakesAString: ps.Any(p => p.ParameterType == typeof(string))))
                 .ToList());
 

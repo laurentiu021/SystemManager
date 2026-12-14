@@ -2341,7 +2341,8 @@ offers, "rate us" prompts:
   Another active plan, Power saver or one from your PC's maker, ticks none of the three, and any of
   them can be applied from it. Where Windows hides Ultimate Performance, as Home and Pro do, the copy
   SysManager makes of it is used again, rather than another added to Power Options at every Apply
-- **Visual Effects**: reduce animations via P/Invoke, instantly and kept past a sign-out or restart
+- **Visual Effects**: reduce animations via P/Invoke, instantly and kept past a sign-out or restart. Run as
+  administrator with another account's password, the change is kept in your profile, not the administrator's
 - **Game Mode**: enable/disable via registry, read from the value the Settings switch writes, so the
   tab and Windows Settings agree
 - **Xbox Game Bar**: disable overlay and Game DVR via registry. When only one of the two is off, the

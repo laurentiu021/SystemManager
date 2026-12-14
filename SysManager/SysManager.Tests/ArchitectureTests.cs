@@ -23035,9 +23035,11 @@ public partial class ArchitectureTests
         //   not exist (shell32 ships only ...A and ...W) and throws EntryPointNotFoundException the first
         //   time the feature runs.
         //
-        //   [DllImport] probes the bare name and then the W suffix — but only when CharSet is Unicode.
-        //   The default is Ansi, which silently binds the A variant and mangles non-ASCII paths. That is
-        //   the quiet half, and the one a manual review is least likely to catch.
+        //   [DllImport] with CharSet.Unicode and no ExactSpelling looks for the W name first and then the bare
+        //   one, so it reaches the W variant without naming it. The default is Ansi, which silently binds the
+        //   A variant and mangles non-ASCII paths. That is the quiet half, and the one a manual review is
+        //   least likely to catch. The rule is the same for both kinds: name the W export, or be one of the
+        //   Unicode-only exports listed below (#3318).
         //
         // Measured population when this was written: 41 declarations, 28 LibraryImport and 13 DllImport,
         // across 17 files, all correct. The guard is preventive, so its positive control below is what
@@ -23118,12 +23120,9 @@ public partial class ArchitectureTests
                 if (bound.EndsWith('W')) continue;
                 if (noWideVariant.Contains(bound, StringComparer.Ordinal)) continue;
 
-                // A DllImport with CharSet.Unicode probes the W suffix itself, unless ExactSpelling
-                // turns that off.
-                if (kind == "DllImport"
-                    && args.Contains("CharSet.Unicode", StringComparison.Ordinal)
-                    && !args.Contains("ExactSpelling = true", StringComparison.Ordinal))
-                    continue;
+                // No exemption for a DllImport with CharSet.Unicode: it reaches the W export only through the
+                // runtime's lookup, which the rule asks to be written down. IconExtractorService's SHGetFileInfo
+                // passed here naming neither (#3318).
 
                 var line = source[..match.Index].Count(c => c == '\n') + 1;
                 offenders.Add($"{Path.GetFileName(file)}:{line} {kind} {name} binds \"{bound}\"");

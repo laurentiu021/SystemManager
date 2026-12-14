@@ -518,7 +518,10 @@ public sealed partial class IconExtractorService
         public string szTypeName;
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    // A DllImport rather than a LibraryImport: SHFILEINFO carries ByValTStr fields, which the source-generated
+    // marshaller does not take. The wide export is named, as every other text-passing import names it (#3318).
+    [DllImport("shell32.dll", EntryPoint = "SHGetFileInfoW", CharSet = CharSet.Unicode, ExactSpelling = true,
+        SetLastError = true)]
     private static extern IntPtr SHGetFileInfo(
         string pszPath, uint dwFileAttributes,
         ref SHFILEINFO psfi, uint cbSizeFileInfo, uint uFlags);

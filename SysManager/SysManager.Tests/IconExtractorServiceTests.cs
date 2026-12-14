@@ -152,6 +152,23 @@ public class IconExtractorServiceTests
 
     // ── Cache ──
 
+    /// <summary>
+    /// A program that exists gets an icon from Windows, not the fallback: the shell lookup binds the wide export it names.
+    /// None of the other tests reached that call, since each asks about a path that does not exist (#3318).
+    /// </summary>
+    [Fact]
+    public void GetIcon_AProgramThatExists_GetsItsIconFromWindows()
+    {
+        // The test host, which is there wherever the suite runs.
+        var exe = Environment.ProcessPath;
+        Assert.NotNull(exe);
+
+        var icon = IconExtractorService.GetIcon(exe);
+
+        Assert.NotNull(icon);
+        Assert.NotSame(IconExtractorService.GetIcon(null), icon);
+    }
+
     [Fact]
     public void ClearCache_RemovesEntries()
     {

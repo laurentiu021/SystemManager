@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.53] - 2026-12-14
+
+**The icon lookup names the Windows function it calls, as every other text-passing call in SysManager does.**
+
+### Fixed
+- The icon lookup's `SHGetFileInfo` named neither its wide nor its narrow entry point, and reached the wide one only
+  because .NET looks for it first when a call passes Unicode text. Every other call with a narrow and a wide version
+  names the wide one, and the check that enforces that rule let this one through. It now names `SHGetFileInfoW`
+  exactly, and the check holds a `[DllImport]` to the rule too. Nothing changes on screen (#3318).
+
 ## [1.137.52] - 2026-12-14
 
 **Undo Changes, and the README's guide to removing SysManager, name the four other tabs whose changes stay in

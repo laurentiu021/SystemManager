@@ -569,8 +569,7 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         // together — the CLSID reaches the Blocked list, and no value is left on the handler's own key.
         var entry = AHandlerRow();
 
-        Assert.True(await Service().DisableEntryAsync(entry));
-        Assert.False(entry.IsEnabled);
+        Assert.True(await Service().WriteStateAsync(entry, enabled: false));
         Assert.Equal("Test Archiver Shell Extension", BlockedValue(Archiver));
         AssertNoFallbackKeyWasCreated();
     }
@@ -586,7 +585,7 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
     [Fact]
     public async Task BlockingAHandler_ExportsTheBlockedListThroughTheRunner_IntoTheBackupFolder()
     {
-        Assert.True(await Service().DisableEntryAsync(AHandlerRow()));
+        Assert.True(await Service().WriteStateAsync(AHandlerRow(), enabled: false));
 
         await _runner.Received(1).RunProcessAsync("reg.exe",
             Arg.Is<string>(a => a.StartsWith($"export \"HKLM\\{BlockedListPath}\" \"{_backups}\\", StringComparison.Ordinal)
@@ -601,7 +600,7 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         // nothing here would be the whole feature failing on exactly the machines that need it.
         Assert.Null(_machine.OpenSubKey(BlockedListPath));
 
-        Assert.True(await Service().DisableEntryAsync(AHandlerRow()));
+        Assert.True(await Service().WriteStateAsync(AHandlerRow(), enabled: false));
 
         Assert.NotNull(BlockedValue(Archiver));
     }
@@ -613,9 +612,8 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         var entry = AHandlerRow();
         entry.IsEnabled = false;
 
-        Assert.True(await Service().EnableEntryAsync(entry));
+        Assert.True(await Service().WriteStateAsync(entry, enabled: true));
 
-        Assert.True(entry.IsEnabled);
         Assert.Null(BlockedValue(Archiver));
     }
 
@@ -628,7 +626,7 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         GivenBlocked(Archiver);
         GivenBlocked(Sync, "Someone else's choice");
 
-        Assert.True(await Service().EnableEntryAsync(AHandlerRow()));
+        Assert.True(await Service().WriteStateAsync(AHandlerRow(), enabled: true));
 
         Assert.Null(BlockedValue(Archiver));
         Assert.Equal("Someone else's choice", BlockedValue(Sync));
@@ -642,8 +640,7 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         var entry = AHandlerRow();
         entry.IsEnabled = false;
 
-        Assert.True(await Service().EnableEntryAsync(entry));
-        Assert.True(entry.IsEnabled);
+        Assert.True(await Service().WriteStateAsync(entry, enabled: true));
     }
 
     [Fact]
@@ -660,7 +657,7 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         var entry = AHandlerRow();
         entry.IsEnabled = false;
 
-        Assert.True(await Service().EnableEntryAsync(entry));
+        Assert.True(await Service().WriteStateAsync(entry, enabled: true));
 
         using var after = _user.OpenSubKey(handlerKeyPath);
         Assert.NotNull(after);
@@ -700,9 +697,8 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         var entry = AHandlerRow();
         entry.IsEnabled = false;
 
-        Assert.True(await Service().EnableEntryAsync(entry));
+        Assert.True(await Service().WriteStateAsync(entry, enabled: true));
 
-        Assert.True(entry.IsEnabled);
         Assert.Null(UserBlockedValue(Archiver));
         Assert.Equal("Someone else's choice", UserBlockedValue(Sync));
         Assert.Null(_machine.OpenSubKey(BlockedListPath));
@@ -715,7 +711,7 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         GivenBlocked(Archiver);
         GivenBlockedForUser(Archiver);
 
-        Assert.True(await Service().EnableEntryAsync(AHandlerRow()));
+        Assert.True(await Service().WriteStateAsync(AHandlerRow(), enabled: true));
 
         Assert.Null(BlockedValue(Archiver));
         Assert.Null(UserBlockedValue(Archiver));
@@ -733,8 +729,7 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         // the check standing next to the write, which is the one that usually runs elevated.
         var entry = AHandlerRow(junk);
 
-        Assert.False(await Service().DisableEntryAsync(entry));
-        Assert.True(entry.IsEnabled, "A refused disable must leave the row's state alone.");
+        Assert.False(await Service().WriteStateAsync(entry, enabled: false));
         Assert.Null(_machine.OpenSubKey(BlockedListPath));
     }
 

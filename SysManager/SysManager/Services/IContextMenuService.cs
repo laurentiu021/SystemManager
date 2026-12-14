@@ -27,26 +27,16 @@ public interface IContextMenuService
     List<ContextMenuEntry> ScanEntries();
 
     /// <summary>
-    /// Hides an entry by writing <c>LegacyDisable</c>, without deleting any registration.
-    /// Returns false when the key is missing or not writable — a TrustedInstaller-owned entry
-    /// fails here even when elevated.
-    /// </summary>
-    Task<bool> DisableEntryAsync(ContextMenuEntry entry);
-
-    /// <summary>
-    /// Restores an entry by removing <c>LegacyDisable</c>. Returns false on the same conditions
-    /// as <see cref="DisableEntryAsync"/>.
-    /// </summary>
-    Task<bool> EnableEntryAsync(ContextMenuEntry entry);
-
-    /// <summary>
-    /// Writes what <see cref="DisableEntryAsync"/> or <see cref="EnableEntryAsync"/> writes, and leaves the entry itself
-    /// alone. True when Windows accepted the change.
+    /// Shows or hides an entry, and leaves the entry itself alone. True when Windows accepted the change.
     /// </summary>
     /// <remarks>
-    /// For a caller on a worker thread: the entry is a row the window shows, so its state is set back on the window's
-    /// thread once the write has been made, rather than by the write (#2765). Asynchronous because the key is exported
-    /// through the runner first (#2766).
+    /// A menu entry is hidden by writing <c>LegacyDisable</c> on its key, without deleting any registration, and shown
+    /// again by removing it; an add-on is blocked or allowed by its CLSID on Windows' blocked-extensions list. False when
+    /// the key is missing or not writable — a TrustedInstaller-owned entry fails here even when elevated.
+    /// <para>The entry is a row the window shows, so its state is set back on the window's thread once the write has
+    /// been made, rather than by the write (#2765). This is the one way to change an entry: the two methods that also
+    /// set the row did it on whatever thread the write finished on, and nothing called them any more (#3249).
+    /// Asynchronous because the key is exported through the runner first (#2766).</para>
     /// </remarks>
     Task<bool> WriteStateAsync(ContextMenuEntry entry, bool enabled);
 

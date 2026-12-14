@@ -105,8 +105,8 @@
 
             <!-- Empty state -->
             <v:EmptyState Glyph="&#xE946;"
-                          Title="No display modes found"
-                          Message="No supported resolutions were reported for this display."
+                          Title="{Binding ModesEmptyTitle}"
+                          Message="{Binding ModesEmptyMessage}"
                           Visibility="{Binding Modes.Count, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"/>
             </Grid>
         </Border>

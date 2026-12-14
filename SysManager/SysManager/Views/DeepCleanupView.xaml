@@ -94,8 +94,8 @@
                              card below carried the view's only <v:EmptyState/>, since the guard that checks
                              for one reads the whole file; the card left in #1523 and the gap surfaced. -->
                         <v:EmptyState Glyph="&#xE74D;"
-                                      Title="Nothing scanned yet"
-                                      Message="Press Scan above and SysManager will list what it found, with sizes, so you can pick what goes."
+                                      Title="{Binding EmptyTitle}"
+                                      Message="{Binding EmptyMessage}"
                                       Visibility="{Binding Categories.Count, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"/>
 
                         <ItemsControl ItemsSource="{Binding Categories}" helpers:RebuildFocus.Keep="True">

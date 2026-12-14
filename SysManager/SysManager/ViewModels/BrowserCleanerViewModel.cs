@@ -54,11 +54,25 @@ public sealed partial class BrowserCleanerViewModel : ViewModelBase, ISearchDest
 
     [ObservableProperty] private bool _hasItems;
 
-    /// <summary>The empty list's title.</summary>
-    public string EmptyTitle => "No browser data found";
+    // Whether a scan is running, and whether one has finished: the empty list said there was no browser data, with a
+    // prompt to press a greyed-out Scan, for as long as the first scan took (#3384).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _isScanningBrowsers;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _hasScanned;
+
+    /// <summary>The empty list's title: scanning, not scanned yet, or nothing found.</summary>
+    public string EmptyTitle => IsScanningBrowsers ? "Scanning browsers…"
+        : HasScanned ? "No browser data found"
+        : "Not scanned yet";
 
     /// <summary>The line under <see cref="EmptyTitle"/>.</summary>
-    public string EmptyMessage => "Press Scan to look for cleanable cache, history, and cookies.";
+    public string EmptyMessage => IsScanningBrowsers ? "SysManager is measuring each browser's cache, history and cookies."
+        : HasScanned ? "No cache, history or cookies were found to clean in the browsers on this PC."
+        : "Press Scan to look for cleanable cache, history, and cookies.";
     [ObservableProperty] private string _totalSelectedDisplay = "";
 
     /// <summary>The extensions, one group per browser profile that has any or could not be read.</summary>
@@ -278,6 +292,7 @@ public sealed partial class BrowserCleanerViewModel : ViewModelBase, ISearchDest
     {
         if (RefusedForAnotherAccount("Nothing was scanned.")) return;
         IsBusy = true;
+        IsScanningBrowsers = true;
         IsProgressIndeterminate = true;
         StatusMessage = "Scanning installed browsers…";
         // Snapshot the user's ticks before the rebuild replaces every item.
@@ -299,6 +314,7 @@ public sealed partial class BrowserCleanerViewModel : ViewModelBase, ISearchDest
             Items.ReplaceWith(items);
             foreach (var i in Items) i.PropertyChanged += OnItemSelectionChanged;
             HasItems = Items.Count > 0;
+            HasScanned = true;
             UpdateSelectedTotal();
             var total = FormatHelper.FormatSize(Items.Sum(i => i.SizeBytes));
             // The reassurance about cookies is only stated when it is TRUE. Now that a deliberate tick on a
@@ -316,6 +332,7 @@ public sealed partial class BrowserCleanerViewModel : ViewModelBase, ISearchDest
         finally
         {
             IsBusy = false;
+            IsScanningBrowsers = false;
             IsProgressIndeterminate = false;
         }
     }

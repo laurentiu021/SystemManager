@@ -173,8 +173,8 @@
 
                 <!-- Empty state -->
                 <v:EmptyState Glyph="&#xE774;"
-                              Title="No browser data found"
-                              Message="Press Scan to look for cleanable cache, history, and cookies."
+                              Title="{Binding EmptyTitle}"
+                              Message="{Binding EmptyMessage}"
                               Visibility="{Binding HasItems, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"/>
             </Grid>
         </Border>

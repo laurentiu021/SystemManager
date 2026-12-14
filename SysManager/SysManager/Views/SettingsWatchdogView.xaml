@@ -107,8 +107,8 @@
                     </DataGrid.Columns>
                 </DataGrid>
 
-                <v:EmptyState Glyph="&#xE73E;" Title="No changes detected" Compact="True"
-                              Message="Save a baseline, then check back after a Windows update. Any setting that drifted from your baseline will appear here, ready to restore."
+                <v:EmptyState Glyph="{Binding DriftEmptyGlyph}" Title="{Binding DriftEmptyTitle}" Compact="True"
+                              Message="{Binding DriftEmptyMessage}"
                               Visibility="{Binding HasDrift, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"/>
             </Grid>
         </Border>

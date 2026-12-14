@@ -42,10 +42,25 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
     /// <summary>Builds the Shortcut Cleaner tab over an empty result list.</summary>
     /// <param name="dialog">Defaults to <see cref="DialogService.Instance"/> (#2860).</param>
     public ShortcutCleanerViewModel(ShortcutCleanerService service, IDialogService? dialog = null)
+        : this(service, dialog, scan: null, delete: null)
+    {
+    }
+
+    /// <summary>The tab, with the scan and the delete given by a test.</summary>
+    /// <param name="scan">Scans for broken shortcuts; <paramref name="service"/>'s scan when null.</param>
+    /// <param name="delete">Deletes shortcuts, to the Recycle Bin or not; the service's delete when null.</param>
+    internal ShortcutCleanerViewModel(ShortcutCleanerService service, IDialogService? dialog,
+        Func<IProgress<string>?, CancellationToken, Task<ShortcutScanReport>>? scan,
+        Func<IReadOnlyList<BrokenShortcut>, bool, ShortcutDeletion>? delete)
     {
         _service = service;
         _dialog = dialog ?? DialogService.Instance;
+        _scan = scan ?? service.ScanAsync;
+        _delete = delete ?? ShortcutCleanerService.DeleteShortcuts;
     }
+
+    private readonly Func<IProgress<string>?, CancellationToken, Task<ShortcutScanReport>> _scan;
+    private readonly Func<IReadOnlyList<BrokenShortcut>, bool, ShortcutDeletion> _delete;
 
 
     [RelayCommand]
@@ -82,7 +97,7 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
         try
         {
             var progress = new SettlingProgress<string>(msg => CurrentLocation = msg);
-            var report = await progress.SettleAfterAsync(reporter => _service.ScanAsync(reporter, _cts.Token));
+            var report = await progress.SettleAfterAsync(reporter => _scan(reporter, _cts.Token));
             var results = report.Broken;
 
             // Applied before subscribing, so re-applying a tick the user set earlier does not fire a
@@ -147,7 +162,7 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
 
         // The shell delete (SHFileOperation) is synchronous and can take a while for
         // many items — run it off the UI thread so the window stays responsive.
-        var result = await Task.Run(() => ShortcutCleanerService.DeleteShortcuts(selected, MoveToRecycleBin));
+        var result = await Task.Run(() => _delete(selected, MoveToRecycleBin));
         var deleted = result.Deleted;
 
         // Remove deleted items from the list, and the ones that work again: they are not broken any more. The ones

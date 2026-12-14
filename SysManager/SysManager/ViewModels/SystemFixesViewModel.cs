@@ -575,7 +575,7 @@ public sealed partial class SystemFixesViewModel : ElevatedViewModelBase
     /// restart. Two overlapping restarts can leave the user with no desktop at all, and
     /// <see cref="IsAnyRunning"/> is per-view-model so it cannot see the other tab.
     /// </remarks>
-    private async Task RunShellFixAsync(string name, Func<string> work)
+    internal async Task RunShellFixAsync(string name, Func<string> work)
     {
         using var shellLock = OperationLockService.Instance.TryAcquire(OperationCategory.Shell, name);
         if (shellLock is null)

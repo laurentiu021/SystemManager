@@ -181,6 +181,7 @@ public class StartupViewModelTests
     [Fact]
     public async Task ToggleEntry_UsesTheSwitchItWasGiven_AndPutsTheRowBackWhenWindowsRefuses()
     {
+        using var log = new ActivityLogScope();
         var entry = new StartupEntry
         {
             Name = "Updater",
@@ -204,6 +205,44 @@ public class StartupViewModelTests
         Assert.Equal((entry, false), asked);
         Assert.True(entry.IsEnabled);
         Assert.Equal("Could not toggle Updater — Error — ERROR: Access is denied.", vm.StatusMessage);
+        Assert.Empty(ActivityLogService.Instance.GetRecent(10));   // nothing changed, so nothing is recorded (#3309)
+    }
+
+    /// <summary>
+    /// A switch Windows accepted is written to the activity log, counted rather than named, as the tab's own log line
+    /// is (#3309). The tab wrote nothing, and Recent Changes said SysManager had changed nothing.
+    /// </summary>
+    [Fact]
+    public async Task ToggleEntry_ThatWindowsAccepts_IsWrittenToTheActivityLog_WithoutItsName()
+    {
+        using var log = new ActivityLogScope();
+        var entry = new StartupEntry { Name = "Updater", Command = "updater.exe", IsEnabled = false };
+        var vm = NewVm(scan: () => Task.FromResult(new StartupScan([], ScheduledTasksListed: true)),
+            setEnabled: (_, _) => Task.FromResult(true));
+        await vm.InitializationComplete;
+
+        await vm.ToggleEntryCommand.ExecuteAsync(entry);
+
+        var written = Assert.Single(ActivityLogService.Instance.GetRecent(10));
+        Assert.Equal(("Startup Manager", "Disabled a startup item"), (written.Action, written.Detail));
+    }
+
+    /// <summary>Enable All writes one entry: how many it enabled, and how many Windows refused (#3309).</summary>
+    [Fact]
+    public async Task EnableAll_IsWrittenToTheActivityLog_AsOneCount()
+    {
+        using var log = new ActivityLogScope();
+        StartupEntry accepted = new() { Name = "Accepted", Command = "a.exe", IsEnabled = false };
+        StartupEntry refused = new() { Name = "Refused", Command = "r.exe", IsEnabled = false };
+        var vm = NewVm(scan: () => Task.FromResult(new StartupScan([accepted, refused], ScheduledTasksListed: true)),
+            setEnabled: (row, _) => Task.FromResult(ReferenceEquals(row, accepted)));
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.EnableAllCommand.ExecuteAsync(null);
+
+        var written = Assert.Single(ActivityLogService.Instance.GetRecent(10));
+        Assert.Equal(("Startup Manager", "Enabled 1 startup item (1 failed)"), (written.Action, written.Detail));
     }
 
     // ── re-entrancy guard (regression: overlapping registry writes) ──

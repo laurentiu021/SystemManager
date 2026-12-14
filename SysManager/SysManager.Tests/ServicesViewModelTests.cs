@@ -590,6 +590,47 @@ public class ServicesViewModelTests
         Assert.Equal("Stop service failed: Windows refused. Windows had already stopped: Fax.", vm.StatusMessage);
     }
 
+    /// <summary>
+    /// A finished Start or Stop is written to the activity log, so Recent Changes and the Dashboard's Recent activity
+    /// list it. The tab wrote nothing, and Recent Changes said SysManager had changed nothing (#3309).
+    /// </summary>
+    [Fact]
+    public async Task StartingAndStoppingAService_IsWrittenToTheActivityLog()
+    {
+        using var log = new ActivityLogScope();
+        using var elevated = AdminHelper.ForceElevation(true);
+        var services = TwoRunning();
+        using var vm = NewVm(services: services, stopService: _ => Task.CompletedTask,
+            startService: _ => Task.CompletedTask, refreshStatus: _ => { });
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.StopServiceCommand.ExecuteAsync(services[1]);
+        await vm.StartServiceCommand.ExecuteAsync(services[1]);
+
+        Assert.Equal(["Services: Started Fax", "Services: Stopped Fax"],
+            ActivityLogService.Instance.GetRecent(10).Select(e => $"{e.Action}: {e.Detail}"));
+    }
+
+    /// <summary>A Stop Windows refused is not written: nothing changed (#3309).</summary>
+    [Fact]
+    public async Task AStopThatFailed_IsNotWrittenToTheActivityLog()
+    {
+        using var log = new ActivityLogScope();
+        using var elevated = AdminHelper.ForceElevation(true);
+        var services = TwoRunning();
+        using var vm = NewVm(services: services,
+            stopService: _ => Task.FromException(new InvalidOperationException("Windows refused.")),
+            refreshStatus: _ => { });
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.StopServiceCommand.ExecuteAsync(services[1]);
+
+        Assert.StartsWith("Stop service failed", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.Empty(ActivityLogService.Instance.GetRecent(10));
+    }
+
     /// <summary>Print Spooler and Fax, both running and both safe to stop.</summary>
     private static List<ServiceEntry> TwoRunning() =>
     [
@@ -1035,6 +1076,32 @@ public class ServicesViewModelTests
             "sc.exe", $"config \"{FakeServiceName}\" start= delayed-auto",
             Arg.Any<CancellationToken>(), Arg.Any<System.Text.Encoding?>());
         Assert.Null(ledger.PreviousStartTypeFor(FakeServiceName));   // restored, so nothing left to restore
+    }
+
+    /// <summary>
+    /// Disable and Enable are written to the activity log with the startup type each set, in the status line's words
+    /// (#3309).
+    /// </summary>
+    [Fact]
+    public async Task DisableThenEnable_IsWrittenToTheActivityLog()
+    {
+        using var log = new ActivityLogScope();
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var temp = new TempLedgerDir();
+        var scanned = OneRunningAutomaticService();
+        using var vm = await CreateWithLedgerAsync(scanned, temp.NewLedger(), RunnerReturning(0));
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.DisableServiceCommand.ExecuteAsync(scanned[0]);
+        AsDisabledByWindows(scanned[0]);
+        await vm.EnableServiceCommand.ExecuteAsync(scanned[0]);
+
+        var written = ActivityLogService.Instance.GetRecent(10);
+        Assert.Equal(2, written.Count);
+        Assert.All(written, e => Assert.Equal("Services", e.Action));
+        Assert.Equal($"Set {scanned[0].DisplayName} to Disabled", written[1].Detail);
+        Assert.StartsWith($"Set {scanned[0].DisplayName} to ", written[0].Detail, StringComparison.Ordinal);
+        Assert.Equal($"\u2713 {written[0].Detail}.", vm.StatusMessage);
     }
 
     [Fact]

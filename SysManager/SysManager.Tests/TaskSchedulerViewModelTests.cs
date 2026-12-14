@@ -277,6 +277,43 @@ public class TaskSchedulerViewModelTests
         Assert.Equal("Defrag is now disabled.", vm.StatusMessage);
     }
 
+    /// <summary>
+    /// A task Windows enabled or disabled is written to the activity log, counted rather than named, since a task's
+    /// name can carry an account's SID; one Windows refused is not (#3309). The tab wrote nothing, and Recent Changes
+    /// said SysManager had changed nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ToggleEnabled_IsWrittenToTheActivityLog_OnlyWhenWindowsMadeTheChange(bool windowsAgrees)
+    {
+        using var log = new ActivityLogScope();
+        var runner = Substitute.For<IPowerShellRunner>();
+        runner.RunAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+              .Returns(ci =>
+              {
+                  var script = (string)ci[0]!;
+                  if (script.Contains(ListMarker, StringComparison.Ordinal))
+                      return Task.FromResult(new Collection<PSObject> { Defrag("Ready") });
+                  if (windowsAgrees && script.Contains(SetEnabledMarker, StringComparison.Ordinal))
+                      return Task.FromResult(new Collection<PSObject> { Defrag("Disabled") });
+                  return Task.FromResult(new Collection<PSObject>());
+              });
+        var vm = new TaskSchedulerViewModel(new TaskSchedulerService(runner));
+        await vm.InitializationComplete;
+        vm.SelectedTask = Assert.Single(vm.Tasks);
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.ToggleEnabledCommand.ExecuteAsync(null);
+
+        string[] expected = windowsAgrees ? ["Task Scheduler: Disabled a scheduled task"] : [];
+        Assert.Equal(expected, ActivityLogService.Instance.GetRecent(10).Select(e => $"{e.Action}: {e.Detail}"));
+
+        static PSObject Defrag(string state) =>
+            Row(("TaskName", "Defrag"), ("TaskPath", @"\Microsoft\Windows\Defrag\"), ("State", state),
+                ("Author", "Microsoft"), ("Description", "desc"));
+    }
+
     // ── per-selection run info supersedes rather than queues ───────────────
 
     [Fact]

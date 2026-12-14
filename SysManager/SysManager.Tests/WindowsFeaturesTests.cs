@@ -272,6 +272,26 @@ public class WindowsFeaturesTests
         Assert.False(vm.IsProgressIndeterminate);
     }
 
+    /// <summary>
+    /// A feature Windows turned on or off is written to the activity log, and one it refused is not (#3309). The tab
+    /// wrote nothing, and Recent Changes said SysManager had changed nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task ToggleFeature_IsWrittenToTheActivityLog_OnlyWhenWindowsMadeTheChange(int exitCode)
+    {
+        using var log = new ActivityLogScope();
+        using var dialog = new DialogAnswer(confirm: true);
+        var vm = ElevatedVm(RunnerThatExits(exitCode), NoRestorePoint());
+
+        await vm.ToggleFeatureCommand.ExecuteAsync(
+            new WindowsFeature { Name = "TelnetClient", DisplayName = "Telnet Client" });
+
+        string[] expected = exitCode == 0 ? ["Windows Features: Turned on Telnet Client"] : [];
+        Assert.Equal(expected, ActivityLogService.Instance.GetRecent(10).Select(e => $"{e.Action}: {e.Detail}"));
+    }
+
     [Fact]
     public async Task ToggleFeature_TakesTheRestorePointBeforeTouchingTheFeature()
     {

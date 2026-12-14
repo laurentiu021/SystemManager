@@ -22980,15 +22980,14 @@ public partial class ArchitectureTests
             $"only {exits} App.RequestShutdown() calls were found, so this scan is no longer seeing the app's exits");
 
         // The relaunch has to ask BEFORE it starts the elevated copy, because that copy then waits for this
-        // instance to close. A question asked after it would leave the two waiting on each other.
+        // instance to close. A question asked after it would leave the two waiting on each other. That order is
+        // AdminHelperTests' to pin, through the seam (#3325); what only the source shows is that the question the
+        // app asks is QuitGuard's.
         var admin = string.Join('\n', File.ReadAllLines(Path.Combine(root, "Helpers", "AdminHelper.cs"))
             .Select(line => CommentTail().Replace(line, string.Empty)));
-        var relaunch = MethodSpans(admin).Single(s => s.Name == "RelaunchAsAdmin");
-        var relaunchBody = admin[relaunch.Open..relaunch.End];
-        var ask = relaunchBody.IndexOf("QuitGuard.ConfirmStoppingActiveWork(", StringComparison.Ordinal);
-        var start = relaunchBody.IndexOf("Process.Start(", StringComparison.Ordinal);
-        Assert.True(ask >= 0 && start > ask,
-            "AdminHelper.RelaunchAsAdmin must ask QuitGuard before it starts the elevated copy");
+        Assert.True(
+            Regex.IsMatch(admin, @"confirmStopping:\s*\(\)\s*=>\s*QuitGuard\.ConfirmStoppingActiveWork\("),
+            "AdminHelper.RelaunchAsAdmin must hand the relaunch QuitGuard's question to ask before the copy starts");
 
         Assert.True(offenders.Count == 0,
             "these close SysManager without asking first while something is still running, so a repair or an "

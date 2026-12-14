@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.IO;
+using SysManager.Helpers;
 using SysManager.Models;
 using SysManager.Services;
 
@@ -57,16 +58,17 @@ public class DeepCleanupRealRootsTests(RealMachineScanFixture scan) : IClassFixt
     }
 
     /// <summary>
-    /// Every path the scan resolved is under one of this machine's own roots.
+    /// Every path the scan resolved is inside one of this machine's own folders.
     /// </summary>
     /// <remarks>
-    /// All EIGHT roots are anchors, not just the seven folders. The first version of this test used only
-    /// the folders and failed on two legitimate paths — a Recycle Bin and a Steam shader cache on a second
-    /// drive — because those come from <c>FixedDriveRoots</c> and <c>RecycleBinPaths</c>. The failure was
-    /// the test's, not the scan's, and it is the reason this list is derived from the interface rather than
-    /// written out by hand.
+    /// The folders come from the interface rather than being written out by hand. The first version of this test
+    /// listed only the seven folder roots and failed on two legitimate paths, a Recycle Bin and a Steam shader cache
+    /// on a second drive, because those come from <c>RecycleBinPaths</c> and <c>FixedDriveRoots</c>. The fix then
+    /// anchored on the drive roots themselves, and since every local path starts with one, a definition resolved
+    /// under <c>C:\Windows\System32</c> or <c>C:\Users</c> passed as well (#3325). A drive root now admits only the
+    /// folders Deep Cleanup builds on one, and each anchor is compared on a folder boundary.
     /// <para>Asserted over the folders that DO exist, because that is the subset the scan reports at all.
-    /// <c>NotEmpty</c> first, so that an empty result says so instead of passing vacuously — which is what
+    /// <c>NotEmpty</c> first, so that an empty result says so instead of passing vacuously, which is what
     /// pointing the seam's default somewhere else would look like.</para>
     /// </remarks>
     [Fact]
@@ -75,20 +77,22 @@ public class DeepCleanupRealRootsTests(RealMachineScanFixture scan) : IClassFixt
         var roots = new SystemCleanupRoots();
         var anchors = new List<string>
         {
-            roots.LocalAppData, roots.ProgramData, roots.SystemDrive,
-            roots.WindowsDirectory, roots.UserTemp, roots.ProgramFilesX86, roots.ProgramFiles,
+            roots.LocalAppData, roots.ProgramData, roots.WindowsDirectory, roots.UserTemp,
+            roots.ProgramFilesX86, roots.ProgramFiles,
         };
-        anchors.AddRange(roots.FixedDriveRoots);
         anchors.AddRange(roots.RecycleBinPaths);
-        // UserTemp is empty when the profile folder cannot be resolved, and every path starts with "": one empty
-        // anchor would let this whole assertion pass while checking nothing.
+        string[] onADriveRoot = ["NVIDIA", "AMD", "Intel", "Windows.old", "Steam", "SteamLibrary", "Riot Games"];
+        anchors.AddRange(new[] { roots.SystemDrive }.Concat(roots.FixedDriveRoots)
+            .SelectMany(drive => onADriveRoot.Select(folder => Path.Join(drive, folder))));
+        // UserTemp is empty when the profile folder cannot be resolved; IsInsideSubtree admits nothing under an empty
+        // anchor, and dropping it keeps the failure message about the paths rather than the list.
         anchors.RemoveAll(string.IsNullOrEmpty);
 
         var resolved = _scanned.SelectMany(c => c.Paths).ToList();
 
         Assert.NotEmpty(resolved);
         Assert.All(resolved, p => Assert.True(
-            anchors.Any(a => p.StartsWith(a, StringComparison.OrdinalIgnoreCase)),
-            $"a resolved cleanup path is under none of this machine's roots: {Path.GetFileName(p)}"));
+            anchors.Any(a => SystemPaths.IsInsideSubtree(p, a)),
+            $"a resolved cleanup path is in none of this machine's own folders: {Path.GetFileName(p)}"));
     }
 }

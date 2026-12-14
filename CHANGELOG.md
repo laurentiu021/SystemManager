@@ -10,6 +10,23 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.55] - 2026-12-14
+
+**The part of SysManager that runs a trace now refuses a blank host itself, instead of tracing this PC when the tab's own check is bypassed.**
+
+### Fixed
+- Traceroute's service accepted a blank host, and Windows answers an empty name with the PC's own addresses, so a
+  trace of one ran against this machine. Only the Traceroute tab's own check kept that off the screen. The service now
+  refuses a blank or all-space host before it asks DNS, as an error of the kind the tab and auto-trace already show
+  for a host that cannot be traced (#3325).
+
+### Changed
+- Four tests that could not fail for what they are named after now can: Deep Cleanup's real-machine test accepts a
+  path on a drive root only inside the folders Deep Cleanup builds there, the elevated relaunch is tested through a
+  seam for a declined UAC prompt, another Windows error, a start that throws and a "keep it running" answer without
+  ever raising a prompt, and the two ping stress tests check that every one of 25 targets reports a sample
+  and that a stopped monitor reports none (#3325).
+
 ## [1.137.54] - 2026-12-14
 
 **System Logs says when a list stopped at its maximum, and the link from Recent Changes reads as far back as it can.**

@@ -132,9 +132,14 @@ public sealed class TracerouteService
     /// <see cref="ArgumentException"/>, as DNS does a name of more than 255 characters. Nothing caught that type, so a
     /// trace of such a host raised the error dialog, and in auto-trace ended the loop for every target (#2870). Both are
     /// refused here in the type the callers show.
+    /// <para>So is a blank host, before DNS is asked: DNS answers an empty name with this PC's own addresses, so a trace
+    /// of one quietly traced the local machine (#3325).</para>
     /// </remarks>
     internal static async Task<IPAddress> ResolveDestinationAsync(string host, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(host))
+            throw new InvalidOperationException("No host was given, so there is nothing to trace.");
+
         if (IPAddress.TryParse(host, out var literal))
         {
             if (literal.Equals(IPAddress.Any) || literal.Equals(IPAddress.IPv6Any))

@@ -2,6 +2,8 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
 using Microsoft.Win32;
@@ -100,56 +102,118 @@ public class AdminHelperTests
         Assert.StartsWith("--", AdminHelper.RelaunchedElevatedArg);
     }
 
-    [Fact]
-    public void RelaunchAsAdmin_DoesNotThrow()
+    // ── the elevated relaunch, through its seam (#3325) ─────────────────────────────
+    //
+    // Two tests called RelaunchAsAdmin itself and said they covered a failed launch on CI and a real UAC prompt on a
+    // developer's box, but the unit host creates no WPF Application, so both returned false on the method's first
+    // line and nothing below it ran. Had a test ever created one, they would have started the test host with the
+    // runas verb, a UAC prompt that blocks an unattended run. Everything is reached through RelaunchElevated now,
+    // whose start is a fake, so no test here can raise a prompt.
+
+    private sealed class Relaunch
     {
-        // On CI / non-interactive hosts this will fail to launch (no UAC)
-        // but must not throw — it returns false instead.
-        // On dev boxes it may actually launch a UAC prompt, but the test
-        // process won't wait for it.
-        var ex = Record.Exception(() => AdminHelper.RelaunchAsAdmin());
-        Assert.Null(ex);
+        public List<string> Calls { get; } = [];
+        public ProcessStartInfo? Started { get; private set; }
+        public bool Answer { get; init; } = true;
+        public Exception? Throws { get; init; }
+
+        public bool Run(string? hint = null, bool hasApplication = true) => AdminHelper.RelaunchElevated(
+            hint,
+            hasApplication,
+            () => { Calls.Add("ask"); return Answer; },
+            psi =>
+            {
+                Calls.Add("start");
+                Started = psi;
+                if (Throws is not null) throw Throws;
+            });
     }
 
     [Fact]
-    public void RelaunchAsAdmin_WithArgumentHint_DoesNotThrow()
+    public void Relaunch_StartsThisExeElevated_TaggedSoItWaitsForThisInstance()
     {
-        var ex = Record.Exception(() => AdminHelper.RelaunchAsAdmin("--tab=network"));
-        Assert.Null(ex);
-    }
+        var relaunch = new Relaunch();
 
-    // Removed RelaunchAsAdmin_ReturnsBoolean: it asserted Assert.IsType<bool> on a
-    // bool-returning method (always true, tested nothing) while needlessly invoking the
-    // side-effecting relaunch a third time. RelaunchAsAdmin_DoesNotThrow already covers
-    // the call.
+        Assert.True(relaunch.Run());
+
+        var psi = relaunch.Started!;
+        Assert.Equal(Environment.ProcessPath, psi.FileName);
+        Assert.True(psi.UseShellExecute);
+        Assert.Equal("runas", psi.Verb);
+        Assert.Equal([AdminHelper.RelaunchedElevatedArg], psi.ArgumentList);
+    }
 
     /// <summary>
-    /// The hint must reach the elevated child through <c>ArgumentList</c>, never concatenated into the
-    /// <c>Arguments</c> string. Concatenation lets a hint containing a space split into several
-    /// arguments — silently breaking the "return to the right tab" contract, and appending switches to
-    /// a process that is about to run with administrator rights.
-    /// <para>Asserted against the source, because observing the real command line would mean starting
-    /// an elevated process and therefore a UAC prompt. No caller passes a hint today, so this guards
-    /// the first one that does.</para>
+    /// The hint reaches the elevated child through <c>ArgumentList</c>, never concatenated into the <c>Arguments</c>
+    /// string, which would let a hint containing a space split into several arguments and append switches to a process
+    /// about to run with administrator rights. No caller passes a hint today, so this guards the first one that does.
     /// </summary>
     [Fact]
-    public void RelaunchAsAdmin_PassesTheHintAsAnArgument_NotAsConcatenatedText()
+    public void Relaunch_PassesTheHintAsOneArgument_NotAsConcatenatedText()
     {
-        var source = File.ReadAllText(TestPaths.AppFile("Helpers", "AdminHelper.cs"));
-        var start = source.IndexOf("public static bool RelaunchAsAdmin", StringComparison.Ordinal);
-        Assert.True(start >= 0, "RelaunchAsAdmin not found — update this guard.");
-        var body = source[start..source.IndexOf("\n    }", start, StringComparison.Ordinal)];
+        var relaunch = new Relaunch();
 
-        Assert.Contains("ArgumentList.Add", body, StringComparison.Ordinal);
+        Assert.True(relaunch.Run("--tab=network monitor"));
 
-        // The specific defect: the hint interpolated beside the sentinel in a single string, and the
-        // Arguments property being set at all.
-        Assert.DoesNotContain("{RelaunchedElevatedArg} {", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("Arguments =", body, StringComparison.Ordinal);
+        Assert.Equal([AdminHelper.RelaunchedElevatedArg, "--tab=network monitor"], relaunch.Started!.ArgumentList);
+        Assert.Equal("", relaunch.Started.Arguments);
+    }
 
-        // The sentinel must still be passed, or the elevated child is treated as a duplicate and the
-        // user is left looking at the non-elevated window.
-        Assert.Contains("ArgumentList.Add(RelaunchedElevatedArg)", body, StringComparison.Ordinal);
+    [Fact]
+    public void Relaunch_AsksBeforeItStarts_BecauseTheCopyThenWaitsForThisOneToClose()
+    {
+        var relaunch = new Relaunch();
+
+        relaunch.Run();
+
+        Assert.Equal(["ask", "start"], relaunch.Calls);
+    }
+
+    [Fact]
+    public void Relaunch_WhenTheUserKeepsWorkRunning_StartsNothing()
+    {
+        var relaunch = new Relaunch { Answer = false };
+
+        Assert.False(relaunch.Run());
+
+        Assert.Equal(["ask"], relaunch.Calls);
+    }
+
+    [Fact]
+    public void Relaunch_WithoutAnApplication_AsksNothing_AndStartsNothing()
+    {
+        var relaunch = new Relaunch();
+
+        Assert.False(relaunch.Run(hasApplication: false));
+
+        Assert.Empty(relaunch.Calls);
+    }
+
+    /// <summary>
+    /// Every way the start can fail is a false for the caller, which then keeps this instance open: a declined UAC
+    /// prompt (1223, ERROR_CANCELLED) or any other Win32 error, and, below, a process that cannot be started at all.
+    /// </summary>
+    [Theory]
+    [InlineData(1223)]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void Relaunch_WhenWindowsRefusesTheStart_ReturnsFalse(int win32Error)
+    {
+        var relaunch = new Relaunch { Throws = new Win32Exception(win32Error) };
+
+        Assert.False(relaunch.Run());
+
+        Assert.Equal(["ask", "start"], relaunch.Calls);
+    }
+
+    [Fact]
+    public void Relaunch_WhenTheProcessCannotBeStarted_ReturnsFalse()
+    {
+        var relaunch = new Relaunch { Throws = new InvalidOperationException("no file name") };
+
+        Assert.False(relaunch.Run());
+
+        Assert.Equal(["ask", "start"], relaunch.Calls);
     }
 
     // ── elevated as a different account (#2826) ──────────────────────────────

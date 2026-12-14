@@ -274,10 +274,27 @@ public static partial class AdminHelper
     /// process about to run elevated. No caller passes one today.
     /// </param>
     public static bool RelaunchAsAdmin(string? argumentHint = null)
+        => RelaunchElevated(
+            argumentHint,
+            hasApplication: System.Windows.Application.Current is not null,
+            confirmStopping: () => QuitGuard.ConfirmStoppingActiveWork(
+                "Run as administrator", "Restart as administrator anyway?"),
+            start: psi => Process.Start(psi)?.Dispose());
+
+    /// <summary>
+    /// <see cref="RelaunchAsAdmin"/> with what it reaches outside this process handed in, so a test decides whether
+    /// there is an application, how the "restart anyway?" question is answered and what starting the copy does, and
+    /// no test ever raises a real UAC prompt (#3325).
+    /// </summary>
+    /// <param name="argumentHint">As on <see cref="RelaunchAsAdmin"/>.</param>
+    /// <param name="hasApplication">Whether a WPF application is running, without which there is nothing to restart.</param>
+    /// <param name="confirmStopping">Asked before the copy starts; false keeps this instance as it is.</param>
+    /// <param name="start">Starts the elevated copy, and throws as <see cref="Process.Start(ProcessStartInfo)"/> does.</param>
+    internal static bool RelaunchElevated(
+        string? argumentHint, bool hasApplication, Func<bool> confirmStopping, Action<ProcessStartInfo> start)
     {
-        if (System.Windows.Application.Current == null) return false;
-        if (!QuitGuard.ConfirmStoppingActiveWork("Run as administrator", "Restart as administrator anyway?"))
-            return false;
+        if (!hasApplication) return false;
+        if (!confirmStopping()) return false;
         try
         {
             using var currentProc = Process.GetCurrentProcess();
@@ -299,8 +316,8 @@ public static partial class AdminHelper
             psi.ArgumentList.Add(RelaunchedElevatedArg);
             if (!string.IsNullOrWhiteSpace(argumentHint))
                 psi.ArgumentList.Add(argumentHint);
-            // Dispose the returned Process handle — we don't track the elevated instance.
-            Process.Start(psi)?.Dispose();
+            // The real start disposes the returned Process handle: the elevated instance is not tracked.
+            start(psi);
             return true;
         }
         catch (InvalidOperationException ex)

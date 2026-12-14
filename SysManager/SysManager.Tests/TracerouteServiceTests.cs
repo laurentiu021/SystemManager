@@ -54,6 +54,28 @@ public class TracerouteServiceTests
         Assert.IsAssignableFrom<ArgumentException>(ex.InnerException);
     }
 
+    /// <summary>
+    /// A blank host names nothing, and DNS answers "" with this PC's own addresses, so a trace of one quietly traced the
+    /// local machine, and only the tab's own check kept that off the screen (#3325). It is refused before DNS is asked,
+    /// so this runs offline, and nothing is probed.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("   ")]
+    public async Task ABlankHost_IsRefusedInTheTypeTheTabShows_BeforeAnythingIsProbed(string host)
+    {
+        var probes = 0;
+        var tracer = new TracerouteService((destination, _, _, _) =>
+        {
+            Interlocked.Increment(ref probes);
+            return Task.FromResult(new TracerouteService.ProbeReply(IPStatus.Success, destination));
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => tracer.RunAsync(host, CancellationToken.None));
+        Assert.Equal(0, probes);
+    }
+
     // ---------- a router's answer that the destination cannot be reached (#2751) ----------
     // Only Success and TtlExpired were kept, so a router that answered "no route" or refused showed as "*", a
     // timeout, and the trace went on probing to 30 hops. The probe is the test's, so nothing is sent.

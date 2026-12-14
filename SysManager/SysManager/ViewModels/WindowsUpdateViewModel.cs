@@ -265,6 +265,9 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
     internal static string DescribePolicy(WindowsUpdatePolicy? policy) =>
         policy?.Summary ?? "The update policy could not be read, so any deferral or pause is not known.";
 
+    /// <summary>Why the deferral is not offered here, or empty when it is.</summary>
+    public string DeferralUnavailableNote => "";
+
     [RelayCommand]
     private void DeferFeatureUpdates()
     {

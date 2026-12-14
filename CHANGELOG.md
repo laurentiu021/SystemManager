@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.35] - 2026-12-14
 
-**New App Alerts announces an install once even when its uninstaller's path holds an & or a ;.**
+**Two fixes: New App Alerts announces an install once even when its uninstaller's path holds an & or a ;, and Windows
+Update no longer offers on Windows Home a deferral Home does not apply.**
 
 ### Fixed
 - New App Alerts announced an install twice, two rows and two notifications, when the uninstall command named a
@@ -20,6 +21,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   folder: it read the command with the rule the Uninstaller runs it by, which refuses those characters, and so found
   no folder to match the install with. It now reads where the uninstaller is without running it, as the Uninstaller's
   leftover search does (#3242).
+- Windows Update offered to defer feature updates on Windows Home, wrote the setting, and then said feature updates
+  were deferred, while Home, which does not apply that setting, went on offering and installing them. On Home the
+  deferral is no longer offered, a line under it says why, and pausing, which works on every edition, stays (#3245).
 
 ## [1.137.34] - 2026-12-11
 

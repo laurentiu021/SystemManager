@@ -36,6 +36,15 @@ public sealed class EtwBandwidthSource : IBandwidthMonitorService
     // stopped rather than colliding. Not user-supplied.
     internal const string SessionName = "SysManagerBandwidthKernel";
 
+    /// <summary>The name of the kernel session the SysManager with process id <paramref name="processId"/> opens.</summary>
+    internal static string SessionNameFor(int processId) => SessionName;
+
+    /// <summary>
+    /// Whether the session named <paramref name="name"/> is one a SysManager left that nothing reads any more.
+    /// </summary>
+    internal static bool IsLeftover(string name, Func<int, bool> isRunning, int ownProcessId) =>
+        string.Equals(name, SessionName, StringComparison.Ordinal);
+
     /// <summary>
     /// The session's buffer memory, in MB. TraceEvent's default is 64 MB, for a feed that only needs per-second byte
     /// counts, and a session a killed SysManager left running holds it until something stops it (#2707).

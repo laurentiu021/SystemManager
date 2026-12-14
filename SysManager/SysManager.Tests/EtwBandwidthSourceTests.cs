@@ -336,6 +336,37 @@ public class EtwBandwidthSourceTests
         Assert.Equal("chrome", Assert.Single((await src.SampleAsync()).Processes).ProcessName);
     }
 
+    // ── Each instance's own kernel session (#3269) ──
+    // Every SysManager named its session the same, and each start stopped the session of that name, so a second
+    // elevated instance ended the first one's live trace.
+
+    [Fact]
+    public void EachInstance_NamesItsOwnSession()
+        => Assert.NotEqual(EtwBandwidthSource.SessionNameFor(100), EtwBandwidthSource.SessionNameFor(200));
+
+    [Fact]
+    public void TheSessionOfAnInstanceStillRunning_IsLeftAlone()
+        => Assert.False(EtwBandwidthSource.IsLeftover(EtwBandwidthSource.SessionNameFor(200), pid => pid == 200, ownProcessId: 100));
+
+    [Fact]
+    public void TheSessionOfAnInstanceThatEnded_IsALeftover()
+        => Assert.True(EtwBandwidthSource.IsLeftover(EtwBandwidthSource.SessionNameFor(200), _ => false, ownProcessId: 100));
+
+    [Fact]
+    public void ThisInstancesOwnSession_IsALeftover_AsItIsAboutToBeOpenedAgain()
+        => Assert.True(EtwBandwidthSource.IsLeftover(EtwBandwidthSource.SessionNameFor(100), _ => true, ownProcessId: 100));
+
+    [Fact]
+    public void TheNameEveryEarlierVersionUsed_IsALeftover()
+        => Assert.True(EtwBandwidthSource.IsLeftover(EtwBandwidthSource.SessionName, _ => true, ownProcessId: 100));
+
+    [Theory]
+    [InlineData("SomeOtherTool")]
+    [InlineData("SysManagerBandwidthKernelX-1")]
+    [InlineData("SysManagerBandwidthKernel-notapid")]
+    public void ASessionThatIsNotOneOfOurs_IsLeftAlone(string name)
+        => Assert.False(EtwBandwidthSource.IsLeftover(name, _ => false, ownProcessId: 100));
+
     // ── loopback is not network traffic (#2706) ──
     //
     // The kernel raises its TCP and UDP events for 127.0.0.1 and ::1 too, so a byte sent to a helper on the same PC was

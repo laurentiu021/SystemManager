@@ -25,6 +25,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   does not wait for a windowed program run that way, so a script went on before SysManager had finished and read an
   exit code that was not its own. Both now give `Start-Process -Wait -PassThru`, which waits and returns the exit
   code (#3261).
+- Bandwidth Monitor's precise mode stopped counting in one SysManager when a second one started as administrator, in
+  another user's session or the same one's, because every copy named its trace the same and each start stopped the
+  trace of that name. Each copy now names its own trace, and the clean-up at start stops only a trace whose copy of
+  SysManager no longer runs (#3269).
 
 ## [1.137.38] - 2026-12-14
 

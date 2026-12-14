@@ -57,17 +57,28 @@ public sealed partial class WindowsThemeService : IWindowsThemeService
     /// Local, which is where this file has always lived; changing that would strand an existing
     /// user's schedule. Tests MUST pass a temp directory.
     /// </param>
-    public WindowsThemeService(string? configDir = null)
+    public WindowsThemeService(string? configDir = null) : this(configDir, userRoot: null) { }
+
+    /// <summary>The service over the user hive <paramref name="userRoot"/> opens, so a test can read its own key.</summary>
+    internal WindowsThemeService(string? configDir, Func<RegistryKey>? userRoot)
     {
         _schedulePath = Path.Combine(configDir ?? AppDataFolders.Roaming, FileName);
+        // The signed-in account's own hive: elevated with another administrator's password, HKEY_CURRENT_USER is the
+        // administrator's, and the switch changed their theme while the person signed in saw none (#3248). Opened for
+        // each use, as PerUserRegistryRoot hands out a handle of its own there.
+        _userRoot = userRoot ?? AdminHelper.PerUserRegistryRoot;
     }
+
+    /// <summary>Opens the hive the theme is read from and written to, a new handle for each use.</summary>
+    private readonly Func<RegistryKey> _userRoot;
 
     /// <summary>Read the current Windows app theme (absent value = Light, the OS default).</summary>
     public WindowsTheme GetCurrentTheme()
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(PersonalizeKey, writable: false);
+            using var root = _userRoot();
+            using var key = root.OpenSubKey(PersonalizeKey, writable: false);
             int apps = key?.GetValue(AppsValue) as int? ?? 1;
             return apps == 0 ? WindowsTheme.Dark : WindowsTheme.Light;
         }
@@ -84,8 +95,9 @@ public sealed partial class WindowsThemeService : IWindowsThemeService
         int value = dark ? 0 : 1;
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(PersonalizeKey, writable: true)
-                            ?? Registry.CurrentUser.CreateSubKey(PersonalizeKey);
+            using var root = _userRoot();
+            using var key = root.OpenSubKey(PersonalizeKey, writable: true)
+                            ?? root.CreateSubKey(PersonalizeKey);
             if (key is null) { Log.Warning("Windows theme: Personalize key unavailable"); return false; }
 
             key.SetValue(AppsValue, value, RegistryValueKind.DWord);

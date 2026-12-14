@@ -775,8 +775,53 @@ public sealed partial class PerformanceService : IDisposable
     /// </summary>
     public static void SetUiEffects(bool enabled)
     {
-        SystemParametersInfoSet(SPI_SETUIEFFECTS, 0, enabled ? 1 : 0, UiEffectsWrite);
+        var asAnotherUser = AdminHelper.IsElevatedAsAnotherUser();
+        SystemParametersInfoSet(SPI_SETUIEFFECTS, 0, enabled ? 1 : 0, UiEffectsWriteFor(asAnotherUser));
+        if (asAnotherUser)
+        {
+            // Disposed: elevated as another account it is a real HKEY_USERS handle (see ReadGameMode).
+            using var userRoot = AdminHelper.PerUserRegistryRoot();
+            // The administrator's own hive is the fallback when the signed-in account cannot be named, and writing there
+            // is the very bug: the change then lasts for this sign-in only.
+            if (!ReferenceEquals(userRoot, Registry.CurrentUser) && !PersistUiEffects(userRoot, enabled))
+                Log.Warning("System: visual effects changed for this sign-in only; the signed-in account's profile could not be written");
+        }
         Log.Information("System: Visual effects {Action}", enabled ? "enabled" : "reduced");
+    }
+
+    /// <summary>How the visual-effects write is made by a SysManager <paramref name="elevatedAsAnotherUser"/> or not.</summary>
+    /// <remarks>
+    /// <c>SPIF_UPDATEINIFILE</c> saves the change in the profile of the account the process runs as. Elevated with
+    /// another administrator's password that is the administrator's: the animations came back at the signed-in person's
+    /// next sign-in, and the administrator's own had been turned off unasked (#3290). Then the session is changed and
+    /// announced only, and <see cref="PersistUiEffects"/> keeps it in the signed-in person's own profile.
+    /// </remarks>
+    internal static uint UiEffectsWriteFor(bool elevatedAsAnotherUser) =>
+        elevatedAsAnotherUser ? SPIF_SENDCHANGE : UiEffectsWrite;
+
+    /// <summary>The bit of <c>UserPreferencesMask</c> that is the visual-effects switch: bit 31, in its fourth byte.</summary>
+    private const byte UiEffectsMaskBit = 0x80;
+
+    /// <summary>
+    /// Keeps the visual-effects switch, <paramref name="enabled"/>, in the profile whose hive is <paramref name="userRoot"/>:
+    /// the one bit of <c>Control Panel\Desktop\UserPreferencesMask</c> that <c>SPI_SETUIEFFECTS</c> saves, the rest of
+    /// the mask as it was. False when it could not be read or written, or holds fewer than four bytes.
+    /// </summary>
+    internal static bool PersistUiEffects(RegistryKey userRoot, bool enabled)
+    {
+        try
+        {
+            using var desktop = userRoot.OpenSubKey(@"Control Panel\Desktop", writable: true);
+            if (desktop?.GetValue("UserPreferencesMask") is not byte[] { Length: >= 4 } mask) return false;
+            var updated = (byte[])mask.Clone();
+            updated[3] = enabled ? (byte)(updated[3] | UiEffectsMaskBit) : (byte)(updated[3] & ~UiEffectsMaskBit);
+            desktop.SetValue("UserPreferencesMask", updated, RegistryValueKind.Binary);
+            return true;
+        }
+        catch (SecurityException ex) { Log.Debug("Visual effects: profile not writable: {Error}", ex.Message); }
+        catch (UnauthorizedAccessException ex) { Log.Debug("Visual effects: profile not writable: {Error}", ex.Message); }
+        catch (IOException ex) { Log.Debug("Visual effects: profile not writable: {Error}", ex.Message); }
+        return false;
     }
 
     // ═══════════════════════════════════════════════════════════════

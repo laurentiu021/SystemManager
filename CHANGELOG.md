@@ -10,6 +10,24 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.42] - 2026-12-14
+
+**Running SysManager as administrator with another account's password no longer puts your visual effects, right-click
+menu and dark mode settings in that account's profile.**
+
+### Fixed
+- Turning visual effects off or on, in Performance Mode, a Gaming Profile or Restore All, while SysManager ran as
+  administrator with another account's password, saved the change in the administrator's profile: the animations came
+  back at your next sign-in, and the administrator's own had been changed unasked. The change is now saved in the
+  profile of the person signed in (#3290).
+- Right-Click Menu, run as administrator with another account's password, switched the menu style, blocked add-ons
+  and hid protected entries in the administrator's profile: Explorer restarted, the tab said the classic menu was on,
+  and your right-click menu had not changed. Its per-user parts now read and write the profile of the person signed
+  in, as Privacy & Telemetry and Notification Blocker already do (#3289).
+- Dark Mode, run as administrator with another account's password, switched the administrator's theme and said
+  "Switched to dark" while your own stayed light, and its schedule did the same. It now reads and switches the theme
+  of the person signed in (#3248).
+
 ## [1.137.41] - 2026-12-14
 
 **The command line says what it could not measure or clean.**

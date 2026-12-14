@@ -264,6 +264,29 @@ public class AdminHelperTests
     }
 
     /// <summary>
+    /// Elevated with another account's password, Right-Click Menu changed the menu style, the per-user Blocked list and
+    /// its per-user overrides in the administrator's own hive, while Explorer, restarted in the signed-in person's
+    /// session, read theirs (#3289). Its default hive is the signed-in account's, as Privacy &amp; Telemetry's is.
+    /// </summary>
+    [Fact]
+    public void TheRightClickMenu_UsesTheSignedInAccountsHive_WhenElevatedAsAnother()
+    {
+        // LocalSystem's hive is always loaded, so it can stand in for another signed-in account. Nothing is written.
+        const string other = "S-1-5-18";
+        using var _ = new ForcedAccountState(elevated: true, interactiveSid: other);
+        using (var root = AdminHelper.PerUserRegistryRoot())
+        {
+            if (!root.Name.EndsWith(other, StringComparison.OrdinalIgnoreCase))
+                Assert.Skip("LocalSystem's hive could not be opened here, so no other account's hive can stand in.");
+        }
+
+        var service = new Services.ContextMenuService(NSubstitute.Substitute.For<Services.IPowerShellRunner>(),
+            backupDir: Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N")));
+
+        Assert.Equal($@"HKEY_USERS\{other}", service.CurrentUserHiveName);
+    }
+
+    /// <summary>
     /// The actual redirect attempt — <c>Registry.Users.OpenSubKey</c> on the interactive SID — must still be
     /// there on the elevated-as-another-user branch. Asserted against the source because every behavioural
     /// test above happens to land on the SAME fallback value (<see cref="Registry.CurrentUser"/>) a real
@@ -294,6 +317,7 @@ public class AdminHelperTests
     [InlineData("Services", "PerformanceService.cs", "AdminHelper.PerUserRegistryRoot()")]
     [InlineData("Services", "DefenderService.cs", "AdminHelper.OwnSessionSid()")]
     [InlineData("Services", "StartupService.cs", "AdminHelper.PerUserRegistryRoot()")]
+    [InlineData("Services", "WindowsThemeService.cs", "AdminHelper.PerUserRegistryRoot")]
     public void EachPerUserService_ActuallyConsultsTheSignedInAccount(string folder, string file, string mustContain)
     {
         // Asserted against the source, not behaviourally: the real redirect needs a second real signed-in

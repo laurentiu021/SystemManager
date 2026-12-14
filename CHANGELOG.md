@@ -16,8 +16,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ### Fixed
 - Windows stores each Reliability history record's event number as an unsigned 32-bit value, and SysManager read it
-  as a signed one, so a number above 2,147,483,647 threw an error that nothing caught. One such record ended the
-  read, and Recent Changes listed none of the changes Windows had recorded while SysManager was closed. The number is
+  as a signed one, so a number above 2,147,483,647 threw an error that nothing caught. One such record stopped Recent
+  Changes from showing anything, SysManager's own records included, instead of only Windows' history. The number is
   now read whole (#3270).
 
 ### Changed

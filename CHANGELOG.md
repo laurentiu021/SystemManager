@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.37] - 2026-12-14
+
+**Services says why Windows refused to start or stop a service.**
+
+### Fixed
+- When Windows refused to start or stop a service, Services showed .NET's own "Cannot start service WSearch on
+  computer '.'" and lost Windows' reason, for example that the service is disabled or that the account may not
+  change it. Windows' controller passes the reason inside a wrapper the check never looked into. The status line now
+  gives Windows' reason (#3239).
+
 ## [1.137.36] - 2026-12-14
 
 **Three fixes: System Logs no longer blames your filters for a list a cancelled load left empty, Services reads a

@@ -276,7 +276,9 @@ public sealed partial class SpeedTestViewModel : ViewModelBase
             OoklaStatus = DescribeFinished("Ookla", OoklaResult, saved: await _history.SaveAsync(OoklaResult));
             AddToHistory(OoklaResult);
         }
-        catch (OperationCanceledException) { OoklaStatus = "Cancelled"; }
+        catch (OperationCanceledException) when (_speedCts?.IsCancellationRequested == true) { OoklaStatus = "Cancelled"; }
+        // Not the Cancel button: the run's own 5-minute limit, on a CLI that stopped answering (#3238).
+        catch (OperationCanceledException) { OoklaStatus = OoklaTimedOut; }
         catch (System.ComponentModel.Win32Exception ex)
         { OoklaStatus = "Error: " + ex.Message; }
         catch (InvalidOperationException ex)

@@ -90,6 +90,46 @@ public sealed class AboutViewModelLinkTests : IDisposable
         Assert.True(string.IsNullOrEmpty(vm.ReportStatus));
     }
 
+    /// <summary>
+    /// "Show file" beside a downloaded update, and "Show in folder" beside a diagnostics bundle, open Explorer on the
+    /// file through the tab's launcher. They started Explorer themselves, so no test could check them, and one run with
+    /// a real path opened a window on the PC running it (#3321).
+    /// </summary>
+    [Fact]
+    public void TheShowInFolderLinks_SelectTheFileInExplorer_ThroughTheLauncher()
+    {
+        var file = Path.Combine(_dir, "SysManager-v99.0.0.exe");
+        File.WriteAllText(file, "");
+        var vm = NewVm();
+
+        vm.DownloadedPath = file;
+        vm.OpenDownloadFolderCommand.Execute(null);
+        vm.LastDiagnosticsBundlePath = file;
+        vm.ShowDiagnosticsBundleInFolderCommand.Execute(null);
+
+        Assert.Equal(2, _launched.Count);
+        Assert.All(_launched, start =>
+        {
+            Assert.Equal(SystemPaths.ResolveSystemTool("explorer.exe"), start.FileName);
+            Assert.Equal($"/select,\"{file}\"", start.Arguments);
+        });
+    }
+
+    /// <summary>A file whose folder is gone opens nothing (#3321).</summary>
+    [Fact]
+    public void TheShowInFolderLinks_OpenNothing_WhenTheFolderIsGone()
+    {
+        var gone = Path.Combine(_dir, "gone", "SysManager-diagnostics.zip");
+        var vm = NewVm();
+
+        vm.DownloadedPath = gone;
+        vm.OpenDownloadFolderCommand.Execute(null);
+        vm.LastDiagnosticsBundlePath = gone;
+        vm.ShowDiagnosticsBundleInFolderCommand.Execute(null);
+
+        Assert.Empty(_launched);
+    }
+
     [Fact]
     public async Task OpenSourceComponents_WhenNotepadWillNotStart_OpensTheNoticesOnGitHub_AndSaysSo()
     {

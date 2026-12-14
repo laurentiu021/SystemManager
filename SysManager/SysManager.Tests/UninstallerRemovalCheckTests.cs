@@ -77,6 +77,18 @@ public sealed class UninstallerRemovalCheckTests : IDisposable
         Assert.False(Service().IsStillRegistered(TestApp()));
     }
 
+    /// <summary>
+    /// A name stored with a space at its end never matched winget's trimmed one, so the check could not say the app was
+    /// still there after an uninstaller that returned before removing it (#3353).
+    /// </summary>
+    [Fact]
+    public void IsStillRegistered_AnEntryWhoseNameEndsInASpace_IsStillTheApp()
+    {
+        Register("Test App ", uninstall: Uninstaller + " ");
+
+        Assert.True(Service().IsStillRegistered(TestApp()));
+    }
+
     [Fact]
     public void IsStillRegistered_MatchesTheQuietCommandToo()
     {

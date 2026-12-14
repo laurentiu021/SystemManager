@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.45] - 2026-12-14
+
+**New App Alerts, Recent Changes and Uninstaller agree on what Windows lists as installed.**
+
+### Fixed
+- New App Alerts announced, and Recent Changes counted, an entry with a name and no way to uninstall it, which
+  Windows' own Installed apps list hides and which is usually the leftover of an older version. Uninstalling the real
+  program while such a leftover stayed was never recorded as a removal. They now count only what Windows lists, as
+  Uninstaller does (#3353).
+- Uninstaller could call an app removed while Windows still listed it when the app's name in the registry starts or
+  ends with a space: the check that the app is really gone compared the name as stored with the trimmed one. The
+  names and commands are now read trimmed, as everywhere else (#3353).
+
 ## [1.137.44] - 2026-12-14
 
 **Environment Variables says why a change was not made, and Run as administrator asks before it drops your changes.**

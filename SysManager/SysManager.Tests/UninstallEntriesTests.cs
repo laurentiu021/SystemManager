@@ -138,6 +138,18 @@ public sealed class UninstallEntriesTests : IDisposable
         Assert.Equal(["Acme Notes"], list.Entries.Select(e => e.Name));
     }
 
+    /// <summary>
+    /// Windows' Installed apps list shows an entry only when it has an uninstall command, the rule Uninstaller applies;
+    /// one with a name and no command, usually an older version's leftover, was counted as an installed program by New
+    /// App Alerts and Recent Changes (#3353).
+    /// </summary>
+    [Fact]
+    public void AnEntryWithNoUninstallCommand_IsNotListed()
+    {
+        Assert.False(new UninstallEntry("Acme Notes", "Acme", "", "", IsSystemComponent: false, IsUpdate: false).IsListed);
+        Assert.True(new UninstallEntry("Acme Notes", "Acme", "", "uninst.exe", IsSystemComponent: false, IsUpdate: false).IsListed);
+    }
+
     [Fact]
     public void OneEntryThatCannotBeRead_IsSkipped_AndTheReadStaysWhole()
     {

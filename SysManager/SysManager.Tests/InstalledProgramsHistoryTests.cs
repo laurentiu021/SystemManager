@@ -38,7 +38,7 @@ public sealed class InstalledProgramsHistoryTests : IDisposable
     private string StoreFile => Path.Combine(_dir, "installed-programs.json");
 
     private static UninstallEntry Program(string name, string publisher = "Contoso", bool hidden = false, bool update = false) =>
-        new(name, publisher, "", "", IsSystemComponent: hidden, IsUpdate: update);
+        new(name, publisher, "", "MsiExec.exe /X{00000000-0000-0000-0000-000000000001}", IsSystemComponent: hidden, IsUpdate: update);
 
     private void Installed(params UninstallEntry[] programs) => _installed = new(programs, Complete: true);
 

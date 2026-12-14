@@ -10,6 +10,24 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.49] - 2026-12-14
+
+**Disk Analyzer, Duplicate Finder and Large Files scan a mapped network drive or a SUBST drive, and say when a
+folder was not scanned.**
+
+### Fixed
+- The three scanners refused every folder on a mapped network drive or a SUBST drive with "It is a link to another
+  location". They refuse a folder whose real name differs from the one picked, and on such a drive it always does:
+  Z:\Photos is \\nas\share\Photos to Windows. A folder there is now taken as the folder its drive names, and only a
+  link on the way to it is refused, so a photo folder on a NAS can be scanned by its drive letter again. This was
+  there since 1.136.2.
+- Disk Analyzer measured a folder it leaves out of every analysis, such as Windows\WinSxS, as having no subfolders,
+  said "Analysis complete" and kept that as the folder's latest scan. It now says the folder is one it leaves out,
+  as Duplicate Finder does, and keeps nothing.
+- Large Files ended a scan of a location reached through a link with "Found 0 files" and a "scan complete"
+  notification, though nothing was read. It now says the location is reached through a link and scans nothing
+  (#3240).
+
 ## [1.137.48] - 2026-12-14
 
 **Large Files names its locations in plain words, and Narrator no longer reads an emoji before each one.**

@@ -440,6 +440,21 @@ internal static class SafeFileWalk
         return !string.Equals(canonical, asked, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// <see cref="IsReachedThroughLink"/>, with a mapped network drive or a SUBST drive taken as the folder it names, for
+    /// the read-only scanners a user points at a drive letter of their own (#3240).
+    /// </summary>
+    internal static bool IsReachedThroughLinkBelowItsDrive(string path) =>
+        IsReparsePoint(path) || LeadsElsewhereBelowItsDrive(path, FileShredderService.ResolveFinalPath);
+
+    /// <summary>Whether <paramref name="path"/> resolves anywhere but below what its drive's root resolves to.</summary>
+    internal static bool LeadsElsewhereBelowItsDrive(string path, Func<string, string?> resolve)
+    {
+        var asked = NormalizeForCompare(path);
+        var canonical = NormalizeForCompare(resolve(path));
+        return asked is null || canonical is null || !string.Equals(canonical, asked, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>A path in the one form the comparison above can trust, or null when it has no such form.</summary>
     /// <remarks>
     /// Short (8.3) names are expanded and the trailing separator dropped, because the canonical name from

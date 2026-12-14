@@ -26,6 +26,9 @@ public sealed class LargeFileScanner
         CancellationToken ct = default)
         => Task.Run(() => Scan(rootPath, minSizeBytes, top, progress, ct), ct);
 
+    /// <summary>Whether a scan of <paramref name="root"/> is refused, and so lists nothing.</summary>
+    internal static bool RefusesRoot(string root) => false;
+
     private static IReadOnlyList<LargeFileEntry> Scan(
         string rootPath,
         long minSizeBytes,

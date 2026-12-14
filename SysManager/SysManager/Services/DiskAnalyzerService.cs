@@ -50,6 +50,9 @@ public sealed class DiskAnalyzerService
 
         /// <summary>Windows did not let SysManager list what is in it.</summary>
         Unreadable,
+
+        /// <summary>It is one of the folders every analysis leaves out, such as the Recycle Bin.</summary>
+        Excluded,
     }
 
     /// <summary>One analysis: the folders measured, or why the chosen folder could not be measured.</summary>

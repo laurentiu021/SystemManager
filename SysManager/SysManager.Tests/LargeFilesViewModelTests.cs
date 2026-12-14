@@ -401,6 +401,41 @@ public class LargeFilesViewModelTests
         Assert.All(vm.ScanLocations, l => Assert.Matches(@"^[\p{L}\p{N} ():.]+$", l.Label));
     }
 
+    /// <summary>
+    /// A location reached through a link is said to be, and not scanned. The scanner refused it and listed nothing,
+    /// which read as "Found 0 files" with a "scan complete" notification (#3240).
+    /// </summary>
+    [Fact]
+    public async Task AScanOfALocationReachedThroughALink_SaysSo_AndReadsNothing()
+    {
+        var baseDir = Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"));
+        var real = Path.Combine(baseDir, "real");
+        Directory.CreateDirectory(Path.Combine(real, "Documents"));
+        var linkParent = Path.Combine(baseDir, "linkparent");
+        Symlinks.RequireJunction(linkParent, real, () => Directory.Delete(baseDir, recursive: true));
+
+        try
+        {
+            var held = new HeldScan();
+            held.Finish();
+            var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+                held.ScanAsync);
+            await vm.InitializationComplete;
+            vm.SelectedLocation = new ScanLocation("Documents", Path.Combine(linkParent, "Documents"));
+
+            await vm.ScanCommand.ExecuteAsync(null);
+
+            Assert.Empty(held.Asked);
+            Assert.Equal("Documents is reached through a link to another location, so nothing was scanned. Pick the "
+                         + "folder it points to instead.", vm.ScanStatus);
+        }
+        finally
+        {
+            Directory.Delete(linkParent);            // the junction itself, not its target
+            Directory.Delete(baseDir, recursive: true);
+        }
+    }
+
     /// <summary>A folder that is gone is not scanned as one with nothing in it (#2764).</summary>
     [Fact]
     public async Task AScanOfAFolderThatIsGone_SaysSo_AndReadsNothing()

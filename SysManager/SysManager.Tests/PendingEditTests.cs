@@ -47,7 +47,9 @@ public partial class PendingEditTests
         var combo = new ComboBox { IsEditable = true };
         combo.SetBinding(ComboBox.TextProperty, new Binding(nameof(Source.Value))
         {
-            Source = source, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus,
+            Source = source,
+            Mode = BindingMode.TwoWay,
+            UpdateSourceTrigger = UpdateSourceTrigger.LostFocus,
         });
         // The smallest template an editable ComboBox types into, so the test needs no theme: a TextBox of that name.
         combo.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(

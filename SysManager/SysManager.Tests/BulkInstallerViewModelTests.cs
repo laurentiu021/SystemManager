@@ -177,6 +177,14 @@ public class BulkInstallerViewModelTests
     // ── no-results state for the winget search ──
 
     /// <summary>
+    /// Waits for the first load on the thread that built <paramref name="vm"/>, which is the one its list's view belongs
+    /// to. The icons load on the thread pool (#3426), so an await resumed there, and the view refused a change to the
+    /// list from it, as it would from any thread but the window's.
+    /// </summary>
+    private static void Initialized(BulkInstallerViewModel vm) =>
+        Assert.True(vm.InitializationComplete.Wait(TimeSpan.FromSeconds(30)), "the first load did not finish");
+
+    /// <summary>
     /// A view-model whose winget search reaches a substituted runner, so no process is started.
     /// </summary>
     /// <remarks>
@@ -185,14 +193,6 @@ public class BulkInstallerViewModelTests
     /// machine. The seam is one level down from the view-model: the service reads the lines
     /// <c>RunProcessForOutputAsync</c> returns, so a run that printed nothing is a search that matched nothing.
     /// </remarks>
-    /// <summary>
-    /// Waits for the first load on the thread that built <paramref name="vm"/>, which is the one its list's view belongs
-    /// to. The icons load on the thread pool (#3426), so an await resumed there, and the view refused a change to the
-    /// list from it, as it would from any thread but the window's.
-    /// </summary>
-    private static void Initialized(BulkInstallerViewModel vm) =>
-        Assert.True(vm.InitializationComplete.Wait(TimeSpan.FromSeconds(30)), "the first load did not finish");
-
     private static BulkInstallerViewModel VmWithSubstitutedRunner(IPowerShellRunner runner) =>
         new(new BulkInstallerService(runner),
             new AppIconService(null, Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"))));

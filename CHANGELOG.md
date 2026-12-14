@@ -29,6 +29,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   another user's session or the same one's, because every copy named its trace the same and each start stopped the
   trace of that name. Each copy now names its own trace, and the clean-up at start stops only a trace whose copy of
   SysManager no longer runs (#3269).
+- With the Dashboard open, each GPU point in Resource History measured only the few hundred milliseconds since the
+  Dashboard's last reading, not the 10 seconds it stands for, so a game or a video showed as spikes and dips, and a
+  Dashboard reading taken just after one of Resource History's jittered. GPU load is a rate measured between two
+  readings, and the two shared one counter. Each now has its own, as the CPU readings already do (#3267).
 
 ## [1.137.38] - 2026-12-14
 

@@ -62,6 +62,19 @@ public class ServiceRegistrationGraphTests
     }
 
     /// <summary>
+    /// GPU load is a rate PDH measures between the last two collections of a query, and the Dashboard and Resource
+    /// History shared one, so each measured the interval since the other's last read: with the Dashboard open, a
+    /// 10-second Resource History point covered a few hundred milliseconds (#3267). Each consumer gets its own reader.
+    /// </summary>
+    [Fact]
+    public void EachReaderOfTheGpu_GetsAReaderOfItsOwn()
+    {
+        var gpu = Assert.Single(RealGraph(), d => d.ServiceType == typeof(IGpuTelemetry));
+
+        Assert.Equal(ServiceLifetime.Transient, gpu.Lifetime);
+    }
+
+    /// <summary>
     /// The validation above must actually be able to fail — a missing dependency has to be caught.
     /// <para>Without this, <see cref="TheWholeGraph_IsResolvable"/> could pass because validation is
     /// silently disabled (a wrong options object, a future default change) rather than because the graph

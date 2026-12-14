@@ -2638,7 +2638,8 @@ offers, "rate us" prompts:
   same one the release page names
 - **What's new, pulled live from GitHub** — the ten most recent releases with their version,
   date and full changelog, and a badge marking the one you are running, so you can see what you
-  skipped without leaving the app
+  skipped without leaving the app. Each paragraph flows with the width of the window, and bold text
+  is bold, as on the release page
 - **Go back to the previous version** — the build you updated from is kept, and this button
   restores it, naming the version it goes back to. It appears only when that build is actually
   on disk, and refuses with a reason rather than half-doing it when the swap would not be safe.

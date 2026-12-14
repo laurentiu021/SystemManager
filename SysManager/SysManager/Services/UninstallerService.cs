@@ -330,7 +330,8 @@ public sealed partial class UninstallerService
         }
         return entries;
 
-        static string Text(Microsoft.Win32.RegistryKey key, string name) => key.GetValue(name) as string ?? "";
+        // Trimmed, as UninstallEntries reads every value, and as winget names a row (#3353).
+        static string Text(Microsoft.Win32.RegistryKey key, string name) => (key.GetValue(name) as string)?.Trim() ?? "";
     }
 
     /// <summary>
@@ -431,8 +432,11 @@ public sealed partial class UninstallerService
                     try
                     {
                         using var sub = key.OpenSubKey(subName);
+                        // Trimmed, as winget names the row and the enrichment reads the commands: a name stored with a
+                        // space at its end never matched, and the app read as removed while still listed (#3353).
                         if (sub is null
-                            || !string.Equals(sub.GetValue("DisplayName") as string, app.Name, StringComparison.OrdinalIgnoreCase))
+                            || !string.Equals((sub.GetValue("DisplayName") as string)?.Trim(), app.Name?.Trim(),
+                                StringComparison.OrdinalIgnoreCase))
                             continue;
                         if (SameCommand(sub.GetValue("UninstallString") as string, app.UninstallString)
                             || SameCommand(sub.GetValue("QuietUninstallString") as string, app.QuietUninstallString))
@@ -448,7 +452,8 @@ public sealed partial class UninstallerService
         return false;
 
         static bool SameCommand(string? registered, string? listed) =>
-            !string.IsNullOrWhiteSpace(listed) && string.Equals(registered, listed, StringComparison.OrdinalIgnoreCase);
+            !string.IsNullOrWhiteSpace(listed)
+            && string.Equals(registered?.Trim(), listed.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private void EnsureStandardIntegrity()

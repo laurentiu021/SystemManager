@@ -100,8 +100,11 @@ public sealed class UninstallEntriesTests : IDisposable
     [InlineData("ReleaseType", "hotfix")]
     public void AnUpdate_IsNotAProgram(string value, string data)
     {
-        Entry("Machine64", "KB1", ("DisplayName", "Update for Acme Notes"), (value, data));
-        Entry("Machine64", "Program", ("DisplayName", "Acme Notes"), ("ReleaseType", "Release"));
+        // Both with an uninstall command, as Windows lists a program only with one (#3353): the update is left out for
+        // being an update.
+        Entry("Machine64", "KB1", ("DisplayName", "Update for Acme Notes"), (value, data), ("UninstallString", "kb1.exe"));
+        Entry("Machine64", "Program", ("DisplayName", "Acme Notes"), ("ReleaseType", "Release"),
+            ("UninstallString", "uninst.exe"));
 
         var entries = UninstallEntries.ReadAll(Lists).Entries.ToDictionary(e => e.Name);
 

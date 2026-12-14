@@ -13034,6 +13034,32 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// The pull request's title check reads a release prefix the way auto-release reads the merged commit: in any case,
+    /// and with an empty scope (#3271).
+    /// </summary>
+    /// <remarks>
+    /// Auto-release matches with <c>grep -qiE</c> and <c>(\(.*\))?</c>; the title check used bash's case-sensitive
+    /// <c>=~</c> and <c>(\(.+\))?</c>. A title written "Fix: ..." with no bump passed the check as releasing nothing,
+    /// and after the merge auto-release read it as a patch, found no CHANGELOG entry for it and failed. So did
+    /// <c>fix(): ...</c>.
+    /// </remarks>
+    [Fact]
+    public void ThePrTitleCheck_ReadsAReleasePrefixAsAutoReleaseDoes()
+    {
+        var dir = Path.Combine(TestPaths.RepoRoot(), ".github", "workflows");
+        var title = File.ReadAllLines(Path.Combine(dir, "pr-title-bump.yml"));
+        var check = ReleaseStepCode(title, ReleaseStepLine(title, "Check the title's required bump against csproj"));
+        var release = File.ReadAllText(Path.Combine(dir, "auto-release.yml"));
+
+        Assert.Contains("grep -qiE '^fix(\\(.*\\))?:'", release, StringComparison.Ordinal);   // the reading it must match
+        var matchAt = check.IndexOf("[[ \"$TITLE\" =~", StringComparison.Ordinal);
+        Assert.True(matchAt > 0, "the title check no longer matches the title with =~; re-derive this guard.");
+        Assert.Contains("shopt -s nocasematch", check[..matchAt], StringComparison.Ordinal);
+        foreach (var prefix in new[] { "^(feat|fix)(\\(.*\\))?!:", "^feat(\\(.*\\))?:", "^fix(\\(.*\\))?:" })
+            Assert.Contains($"=~ {prefix} ]]", check, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Every pull request runs the notices tool the way the release does, so a break in it stops the pull request and
     /// not the release (#3420).
     /// </summary>

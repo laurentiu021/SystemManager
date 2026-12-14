@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.36] - 2026-12-14
+
+**System Logs no longer blames your filters for a list a cancelled load left empty.**
+
+### Fixed
+- System Logs kept saying "No events match your filters" after a load that was cancelled or failed, as when you turned
+  a severity switch back on and pressed Escape before its events came, over an empty list the filters had nothing to
+  do with, and could show no message over a partial list the filters hid completely. The message now always describes
+  the list as it is when a load ends, however it ends (#3256).
+
 ## [1.137.35] - 2026-12-14
 
 **Three fixes: New App Alerts announces an install once even when its uninstaller's path holds an & or a ;, Windows

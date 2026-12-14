@@ -268,20 +268,40 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
         List<(PathEntry Entry, Task<bool> Check)> waiting = [];
         foreach (var entry in PathEntries)
         {
-            var key = entry.Directory.TrimEnd('\\', '/');
-            entry.IsDuplicate = !seen.Add(key);
-            if (!checkMissing || string.IsNullOrWhiteSpace(entry.Directory) || IsOnTheNetwork(entry.Directory))
+            var folder = FolderOf(entry.Directory);
+            entry.IsDuplicate = !seen.Add(folder.TrimEnd('\\', '/'));
+            if (!checkMissing || string.IsNullOrWhiteSpace(folder) || IsUnexpanded(folder) || IsOnTheNetwork(folder))
             {
                 entry.IsMissing = false;
                 continue;
             }
 
-            var check = _folderChecks.GetOrAdd(entry.Directory, folder => Task.Run(() => _folderExists(folder)));
+            var check = _folderChecks.GetOrAdd(folder, f => Task.Run(() => _folderExists(f)));
             if (check.IsCompletedSuccessfully) entry.IsMissing = !check.Result;
             else waiting.Add((entry, check));
         }
 
         if (waiting.Count > 0) FolderCheck = FlagWhenCheckedAsync(waiting);
+    }
+
+    /// <summary>
+    /// The folder <paramref name="entry"/> names: its variables expanded and any quotes around it taken off, as Windows
+    /// reads it when it looks a command up.
+    /// </summary>
+    /// <remarks>
+    /// The entries are kept as Windows stores them, variables and all, and the check looked for a folder literally named
+    /// <c>%SystemRoot%\system32</c>, so Windows' own entries were tagged missing, inviting their removal (#3262).
+    /// </remarks>
+    internal static string FolderOf(string entry) => Environment.ExpandEnvironmentVariables(entry.Trim().Trim('"'));
+
+    /// <summary>
+    /// Whether <paramref name="folder"/> still names a variable once expanded: one that is not set, so the folder it
+    /// stands for cannot be known, and is not called missing.
+    /// </summary>
+    private static bool IsUnexpanded(string folder)
+    {
+        var start = folder.IndexOf('%', StringComparison.Ordinal);
+        return start >= 0 && folder.IndexOf('%', start + 1) > start + 1;
     }
 
     /// <summary>Flags each entry as its folder's check answers.</summary>

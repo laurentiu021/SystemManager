@@ -681,7 +681,7 @@ jobs:
               throw $msg
           }
 
-          # Normalize the entry's DATE to the day this release actually publishes (#1806).
+          # Normalize the entry's DATE to the day this release was tagged (#1806, #3271).
           #
           # The header date is written by hand while a pull request is being prepared, but the release it
           # describes publishes when that PR merges. A merge that crosses midnight UTC therefore ships
@@ -698,10 +698,24 @@ jobs:
           # a commit to main, which is a bigger decision than a date fix and is deliberately left out.
           # The consequence is bounded and visible: the file may read one day earlier than the release it
           # describes, while every public surface reads correctly.
-          $today = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+          #
+          # The day is the tag's, not this step's clock (#3271). Auto-release tags only when the entry is dated
+          # today in UTC, and this step runs ten minutes or more after the tag, so a merge in the last minutes of
+          # a UTC day was published with the next day's date while the file kept the one auto-release accepted.
+          # A release dispatched again later was dated the day of the new run. The tag is fetched by name, since
+          # a dispatch checks out the commit, and an annotated tag's date is the moment auto-release made it. A
+          # tag with no tagger date (one pushed by hand without -a) dates the release by its commit, which says so.
+          $tag = "${{ steps.version.outputs.tag }}"
+          git fetch --quiet --no-tags origin "refs/tags/${tag}:refs/tags/${tag}"
+          $stamp = git for-each-ref --format='%(taggerdate:iso-strict)' "refs/tags/$tag"
+          if (-not $stamp) {
+              $stamp = git log -1 --format=%cI HEAD
+              Write-Host "::warning::$tag carries no tagger date here, so the release is dated by its commit, $stamp."
+          }
+          $releaseDay = [DateTimeOffset]::Parse($stamp, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime.ToString('yyyy-MM-dd')
           $headerPattern = "^## \[$([regex]::Escape($version))\].*$"
-          $body = [regex]::Replace($body, $headerPattern, "## [$version] - $today", 'Multiline')
-          "date=$today" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          $body = [regex]::Replace($body, $headerPattern, "## [$version] - $releaseDay", 'Multiline')
+          "date=$releaseDay" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
           $body | Out-File -FilePath $notesPath -Encoding utf8
           "path=$notesPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append

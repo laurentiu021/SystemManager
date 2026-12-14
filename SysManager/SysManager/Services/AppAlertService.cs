@@ -263,19 +263,22 @@ public sealed partial class AppAlertService : IDisposable
     private static partial Regex Spaces();
 
     /// <summary>
-    /// The folders an uninstall entry's uninstaller and icon are in. Its command is read by the rule the Uninstaller
-    /// runs it with, so <c>MsiExec.exe /X{…}</c> names no folder. An icon's index (<c>,0</c>), and the quote before
-    /// it, follow the file's name, so they never reach its folder.
+    /// The folders an uninstall entry's uninstaller and icon are in. Its command is split by the rules the Uninstaller
+    /// runs it with (<see cref="UninstallerService.SplitUninstallCommand"/>), so <c>MsiExec.exe /X{…}</c> names no
+    /// folder. An icon's index (<c>,0</c>), and the quote before it, follow the file's name, so they never reach its
+    /// folder.
     /// </summary>
+    /// <remarks>
+    /// Not the parse that starts an uninstaller, which refuses a command holding <c>&amp;</c>, <c>|</c> or <c>;</c>:
+    /// read that way, an install whose uninstaller sits in <c>C:\Program Files\AT&amp;T Connect</c> claimed no folder
+    /// and was announced twice (#3242). Nothing here is run.
+    /// </remarks>
     internal static IReadOnlyList<string> FoldersOf(string? uninstallCommand, string? displayIcon)
     {
         List<string> folders = [];
-        if (!string.IsNullOrWhiteSpace(uninstallCommand))
-        {
-            try { AddFolderOf(UninstallerService.ParseUninstallCommand(uninstallCommand).Exe); }
-            catch (InvalidOperationException) { /* a command the Uninstaller refuses to read names no folder here */ }
-            catch (ArgumentException) { /* ditto */ }
-        }
+        if (!string.IsNullOrWhiteSpace(uninstallCommand)
+            && UninstallerService.SplitUninstallCommand(uninstallCommand) is { } split)
+            AddFolderOf(split.Exe);
 
         if (!string.IsNullOrWhiteSpace(displayIcon)) AddFolderOf(displayIcon.Trim().Trim('"'));
 

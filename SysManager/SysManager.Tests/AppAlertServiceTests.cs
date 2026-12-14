@@ -442,7 +442,7 @@ public class AppAlertServiceTests
     [InlineData(@"C:\Program Files\Contoso Notes\unins000.exe", null, @"C:\Program Files\Contoso Notes")]
     // A path the Uninstaller refuses to run still names where its uninstaller is (#3242).
     [InlineData(@"C:\Program Files\AT&T Connect\uninstall.exe", null, @"C:\Program Files\AT&T Connect")]
-    [InlineData(@"""C:\Program Files\Contoso|Tools\uninstall.exe"" /S", null, @"C:\Program Files\Contoso|Tools")]
+    [InlineData(@"""C:\Program Files\Contoso;Tools\uninstall.exe"" /S", null, @"C:\Program Files\Contoso;Tools")]
     [InlineData(null, @"C:\Program Files\Contoso\bin\contoso.exe,0", @"C:\Program Files\Contoso\bin")]
     [InlineData(null, @"""C:\Program Files\Contoso\contoso.exe"",-101", @"C:\Program Files\Contoso")]
     public void FoldersOf_ReadsTheUninstallersAndTheIconsFolder(string? command, string? icon, string expected)

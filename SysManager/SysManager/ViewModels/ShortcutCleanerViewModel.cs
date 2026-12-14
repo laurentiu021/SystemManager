@@ -125,9 +125,11 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
             Log.Information("Shortcut scan completed: {Count} broken shortcuts found", BrokenCount);
             ToastService.Instance.Show("Shortcut scan complete", $"{BrokenCount} broken shortcut{(BrokenCount == 1 ? "" : "s")} found");
         }
-        catch (OperationCanceledException) { ScanStatus = "Scan cancelled."; }
-        catch (System.IO.IOException ex) { ScanStatus = $"Scan failed: {ex.Message}"; }
-        catch (UnauthorizedAccessException ex) { ScanStatus = $"Scan failed: {ex.Message}"; }
+        // A scan that did not finish puts the list back as it was: left empty, the next scan started from nothing and
+        // ticked every broken shortcut again, the ones the user had unticked to keep among them (#3258).
+        catch (OperationCanceledException) { Restore(previous); ScanStatus = "Scan cancelled."; }
+        catch (System.IO.IOException ex) { Restore(previous); ScanStatus = $"Scan failed: {ex.Message}"; }
+        catch (UnauthorizedAccessException ex) { Restore(previous); ScanStatus = $"Scan failed: {ex.Message}"; }
         finally
         {
             IsScanning = false;
@@ -139,6 +141,9 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
     [RelayCommand]
     private async Task DeleteSelectedAsync()
     {
+        // Read once, for the question, the delete and the log line: the tab is not busy while it deletes and the box
+        // stays live, so reading it three times let a click meanwhile change what was done and what was recorded (#3258).
+        var toRecycleBin = MoveToRecycleBin;
         var selected = BrokenShortcuts.Where(x => x.IsSelected).ToList();
         if (selected.Count == 0)
         {
@@ -146,7 +151,7 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
             return;
         }
 
-        var action = MoveToRecycleBin ? "move to Recycle Bin" : "permanently delete";
+        var action = toRecycleBin ? "move to Recycle Bin" : "permanently delete";
         if (!DialogService.Instance.Confirm(
             $"Are you sure you want to {action} {selected.Count} broken shortcut{(selected.Count == 1 ? "" : "s")}?",
             "Delete Broken Shortcuts — Confirm")) return;
@@ -162,7 +167,7 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
 
         // The shell delete (SHFileOperation) is synchronous and can take a while for
         // many items — run it off the UI thread so the window stays responsive.
-        var result = await Task.Run(() => _delete(selected, MoveToRecycleBin));
+        var result = await Task.Run(() => _delete(selected, toRecycleBin));
         var deleted = result.Deleted;
 
         // Remove deleted items from the list, and the ones that work again: they are not broken any more. The ones
@@ -180,7 +185,7 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
                      + DescribeRefused(result.Refused, IsElevated, AllUsersFolders())
                      + $" {BrokenCount} remaining.";
         Log.Information("Deleted {Count} broken shortcuts (recycle bin: {RecycleBin}); {Unchecked} not checked again, "
-            + "{Refused} not removed", deleted, MoveToRecycleBin, result.Unchecked.Count, result.Refused.Count);
+            + "{Refused} not removed", deleted, toRecycleBin, result.Unchecked.Count, result.Refused.Count);
 
         // A delete that removed nothing is neither announced nor recorded: a "deleted 0" line in Recent activity
         // was counted as a change by Recent Changes (#3336).
@@ -190,8 +195,18 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
         // later wonders where one went. Counts only, no shortcut names.
         ActivityLogService.Instance.Log("Shortcut Cleaner",
             string.Create(CultureInfo.InvariantCulture,
-                $"{(MoveToRecycleBin ? "Moved" : "Permanently deleted")} {deleted:N0} broken shortcut{(deleted == 1 ? "" : "s")}") +
-            (MoveToRecycleBin ? " to the Recycle Bin" : ""));
+                $"{(toRecycleBin ? "Moved" : "Permanently deleted")} {deleted:N0} broken shortcut{(deleted == 1 ? "" : "s")}") +
+            (toRecycleBin ? " to the Recycle Bin" : ""));
+    }
+
+    /// <summary>Lists <paramref name="rows"/> again, as they were before a scan that did not finish.</summary>
+    private void Restore(List<BrokenShortcut> rows)
+    {
+        foreach (var s in rows)
+            s.PropertyChanged += OnShortcutPropertyChanged;
+        BrokenShortcuts.ReplaceWith(rows);
+        BrokenCount = BrokenShortcuts.Count;
+        SelectedCount = BrokenShortcuts.Count(x => x.IsSelected);
     }
 
     /// <summary>

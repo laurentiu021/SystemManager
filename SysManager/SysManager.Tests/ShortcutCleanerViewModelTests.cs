@@ -162,7 +162,8 @@ public class ShortcutCleanerViewModelTests
             {
                 toRecycleBin = recycle;
                 return new ShortcutDeletion(1, [], [], []);
-            }) { MoveToRecycleBin = true };
+            });
+        vm.MoveToRecycleBin = true;
         vm.BrokenShortcuts.Add(row);
         var previous = DialogService.Instance;
         var dialog = Substitute.For<IDialogService>();

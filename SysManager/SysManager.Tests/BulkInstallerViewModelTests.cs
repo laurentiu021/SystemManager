@@ -35,6 +35,33 @@ public class BulkInstallerViewModelTests
             Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
     }
 
+    /// <summary>
+    /// A cached icon is read and decoded with no wait, so the load ran on the window's thread from the constructor and
+    /// the window froze while every cached icon was decoded (#3426). The constructor now returns before any is read.
+    /// </summary>
+    [Fact]
+    public async Task TheConstructor_ReturnsBeforeAnyIconIsRead()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var timedOut = false;
+        var read = 0;
+        var vm = new BulkInstallerViewModel(new BulkInstallerService(Substitute.For<IPowerShellRunner>()),
+            new AppIconService(null, Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"))),
+            getIcon: _ =>
+            {
+                // One bounded wait: a read made inside the constructor cannot be let go by the test, which is still in it.
+                if (!Volatile.Read(ref timedOut) && !gate.Wait(TimeSpan.FromSeconds(1))) Volatile.Write(ref timedOut, true);
+                Interlocked.Increment(ref read);
+                return Task.FromResult<System.Windows.Media.Imaging.BitmapImage?>(null);
+            });
+        var readDuringTheConstructor = Volatile.Read(ref read);
+        gate.Set();
+        await vm.InitializationComplete.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(0, readDuringTheConstructor);
+        Assert.True(Volatile.Read(ref read) > 0, "no icon was read at all");
+    }
+
     [Fact]
     public void TurningWebIconsOn_WhenTheChoiceCannotBeSaved_SaysSo()
     {
@@ -148,6 +175,14 @@ public class BulkInstallerViewModelTests
     }
 
     // ── no-results state for the winget search ──
+
+    /// <summary>
+    /// Waits for the first load on the thread that built <paramref name="vm"/>, which is the one its list's view belongs
+    /// to. The icons load on the thread pool (#3426), so an await resumed there, and the view refused a change to the
+    /// list from it, as it would from any thread but the window's.
+    /// </summary>
+    private static void Initialized(BulkInstallerViewModel vm) =>
+        Assert.True(vm.InitializationComplete.Wait(TimeSpan.FromSeconds(30)), "the first load did not finish");
 
     /// <summary>
     /// A view-model whose winget search reaches a substituted runner, so no process is started.
@@ -384,7 +419,7 @@ public class BulkInstallerViewModelTests
                   return Task.FromResult(0);
               });
         var vm = VmWithSubstitutedRunner(runner);
-        await vm.InitializationComplete;
+        Initialized(vm);
         vm.DeselectAllCommand.Execute(null);
         var result = new InstallableApp { Name = "Inkscape", WingetId = "Inkscape.Inkscape", Category = "Custom" };
 

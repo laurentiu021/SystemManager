@@ -175,14 +175,14 @@ public sealed class FormattedLabelViewUiTests
     // ── Bulk Installer ─────────────────────────────────────────────────────
 
     [Fact]
-    public async Task BulkInstaller_SelectCategoryButton_NamesTheCategory()
+    public void BulkInstaller_SelectCategoryButton_NamesTheCategory()
     {
         var icons = Directory.CreateTempSubdirectory("FormattedLabels_Icons_");
         try
         {
             var vm = new BulkInstallerViewModel(new BulkInstallerService(new NothingRunner()),
                                                 new AppIconService(null, icons.FullName));
-            await vm.InitializationComplete;
+            Initialized(vm);
             vm.SelectedCategory = vm.Categories.First(c => c != "All");
 
             StaHelper.Run(() =>
@@ -193,6 +193,13 @@ public sealed class FormattedLabelViewUiTests
             icons.Delete(recursive: true);
         }
     }
+
+    /// <summary>
+    /// Waits for the tab's first load on the thread that built it, which its list's view belongs to: the icons load on
+    /// the thread pool (#3426), so an await resumed there, and a change to the category from it was refused.
+    /// </summary>
+    private static void Initialized(BulkInstallerViewModel vm) =>
+        Assert.True(vm.InitializationComplete.Wait(TimeSpan.FromSeconds(30)), "the first load did not finish");
 
     // ── System Logs ────────────────────────────────────────────────────────
 

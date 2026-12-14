@@ -188,6 +188,9 @@ public sealed partial class EdgeOneDriveViewModel : ElevatedViewModelBase
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task DisableEdgeAsync()
     {
+        // Machine-wide policies: asking first, then trying a restore point, for a change that cannot run without
+        // administrator rights wasted both (#3255).
+        if (!RequireElevation("Changing Microsoft Edge")) return;
         if (StatusRead && !EdgeInstalled)
         {
             StatusMessage = "Microsoft Edge is not installed — nothing to change.";
@@ -213,6 +216,7 @@ public sealed partial class EdgeOneDriveViewModel : ElevatedViewModelBase
     [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task RestoreEdgeAsync()
     {
+        if (!RequireElevation("Changing Microsoft Edge")) return;
         if (!Confirm(
                 "Restore Microsoft Edge to its Windows defaults?\n\n" +
                 "This clears the background-mode and startup-boost policies, which also ends Edge's \"" +

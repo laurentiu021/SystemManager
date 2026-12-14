@@ -235,6 +235,38 @@ public class LargeFilesViewModelTests
         public void Finish() => _result.TrySetResult([]);
     }
 
+    /// <summary>
+    /// The known folders were checked on the window's thread each time the tab was shown, so one on a share that could
+    /// not be reached froze the window until the check gave up (#3411). Showing the tab now returns at once.
+    /// </summary>
+    [Fact]
+    public async Task ShowingTheTab_DoesNotWaitForTheFolderChecks()
+    {
+        using var gate = new ManualResetEventSlim(true);
+        var checksDone = 0;
+        var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+            enumerateDrives: () => Task.FromResult<IReadOnlyList<Services.FixedDriveService.FixedDrive>>([]),
+            folderExists: folder =>
+            {
+                gate.Wait(TimeSpan.FromSeconds(10));
+                Interlocked.Increment(ref checksDone);
+                return Directory.Exists(folder);
+            });
+        await vm.InitializationComplete;
+        gate.Reset();
+        var before = Volatile.Read(ref checksDone);
+
+        vm.IsActive = true;
+        // A show that checks on the calling thread cannot return while the check is held; one that does not returns
+        // with none of this show's checks done, so the bound only decides how long a wrong run takes.
+        var doneWhenItReturned = Volatile.Read(ref checksDone) - before;
+        gate.Set();
+        await vm.ShownLocations.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(0, doneWhenItReturned);
+        Assert.True(Volatile.Read(ref checksDone) > before, "the show checked no folder at all");
+    }
+
     // ── The list and its empty card while and after a scan (#3272) ──
     // The list was emptied as a scan started, so "No large files listed yet ... press Scan" sat under the running bar,
     // and a cancelled scan had already thrown the previous results away.

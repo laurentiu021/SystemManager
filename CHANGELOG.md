@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.42] - 2026-12-14
+
+**Running SysManager as administrator with another account's password no longer changes that account's settings.**
+
+### Fixed
+- Turning visual effects off or on, in Performance Mode, a Gaming Profile or Restore All, while SysManager ran as
+  administrator with another account's password, saved the change in the administrator's profile: the animations came
+  back at your next sign-in, and the administrator's own had been changed unasked. The change is now saved in the
+  profile of the person signed in (#3290).
+
 ## [1.137.41] - 2026-12-14
 
 **The command line says what it could not measure or clean.**

@@ -994,6 +994,57 @@ public class PerformanceServiceTests : IDisposable
             PerformanceService.FindRecordedPlan("381b4222-f694-41f0-9685-ff5bb260df2e", plans: null));
     }
 
+    /// <summary>
+    /// Elevated with another administrator's password, the write saved the change in the administrator's profile, so it
+    /// was lost at the signed-in person's next sign-in and changed the administrator's own (#3290).
+    /// </summary>
+    [Fact]
+    public void ElevatedAsAnotherAccount_TheVisualEffectsWrite_ChangesOnlyTheSession()
+    {
+        const uint sendChange = 0x02;
+        Assert.Equal(sendChange, PerformanceService.UiEffectsWriteFor(elevatedAsAnotherUser: true));
+        Assert.Equal(PerformanceService.UiEffectsWrite, PerformanceService.UiEffectsWriteFor(elevatedAsAnotherUser: false));
+    }
+
+    [Fact]
+    public void TurningEffectsOff_ClearsOnlyTheirBit_InTheSignedInAccountsProfile()
+        => PersistsAs(enabled: false, [0x9E, 0x1E, 0x07, 0x80, 0x12, 0, 0, 0], [0x9E, 0x1E, 0x07, 0x00, 0x12, 0, 0, 0]);
+
+    [Fact]
+    public void TurningEffectsOn_SetsOnlyTheirBit_InTheSignedInAccountsProfile()
+        => PersistsAs(enabled: true, [0x9E, 0x1E, 0x07, 0x00, 0x12, 0, 0, 0], [0x9E, 0x1E, 0x07, 0x80, 0x12, 0, 0, 0]);
+
+    /// <summary>Persists <paramref name="enabled"/> over a throwaway profile holding <paramref name="before"/>.</summary>
+    private static void PersistsAs(bool enabled, byte[] before, byte[] after)
+    {
+        var name = @"Software\SysManagerTests\UiEffects_" + Guid.NewGuid().ToString("N");
+        using var root = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(name, writable: true);
+        try
+        {
+            using (var desktop = root.CreateSubKey(@"Control Panel\Desktop", writable: true))
+                desktop.SetValue("UserPreferencesMask", before, Microsoft.Win32.RegistryValueKind.Binary);
+
+            Assert.True(PerformanceService.PersistUiEffects(root, enabled));
+
+            using var read = root.OpenSubKey(@"Control Panel\Desktop");
+            Assert.Equal(after, (byte[])read!.GetValue("UserPreferencesMask")!);
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(name, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public void AProfileWithNoMask_IsNotWritten()
+    {
+        var name = @"Software\SysManagerTests\UiEffects_" + Guid.NewGuid().ToString("N");
+        using var root = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(name, writable: true);
+        try
+        {
+            Assert.False(PerformanceService.PersistUiEffects(root, enabled: false));
+            Assert.Null(root.OpenSubKey(@"Control Panel\Desktop"));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(name, throwOnMissingSubKey: false); }
+    }
+
     [Fact]
     public void TheVisualEffectsWrite_KeepsTheChangeInTheProfile_AndAnnouncesIt()
     {

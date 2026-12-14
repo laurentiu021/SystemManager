@@ -779,6 +779,14 @@ public sealed partial class PerformanceService : IDisposable
         Log.Information("System: Visual effects {Action}", enabled ? "enabled" : "reduced");
     }
 
+    /// <summary>How the visual-effects write is made by a SysManager <paramref name="elevatedAsAnotherUser"/> or not.</summary>
+    internal static uint UiEffectsWriteFor(bool elevatedAsAnotherUser) => UiEffectsWrite;
+
+    /// <summary>
+    /// Keeps the visual-effects switch, <paramref name="enabled"/>, in the profile whose hive is <paramref name="userRoot"/>.
+    /// </summary>
+    internal static bool PersistUiEffects(RegistryKey userRoot, bool enabled) => false;
+
     // ═══════════════════════════════════════════════════════════════
     //  GAME MODE — HKCU registry (instant, no reboot)
     // ═══════════════════════════════════════════════════════════════

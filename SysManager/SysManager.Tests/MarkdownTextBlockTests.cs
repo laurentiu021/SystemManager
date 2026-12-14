@@ -101,16 +101,51 @@ public class MarkdownTextBlockTests
         Assert.Equal("Consolas", codeRun.FontFamily.Source);
     }
 
+    /// <summary>
+    /// The lines of one paragraph are one line of text, as Markdown reads them, wrapped by the window. Each line of the
+    /// changelog, which is wrapped at a fixed width, drew on a line of its own (#3257).
+    /// </summary>
     [StaFact]
-    public void MultipleLines_ProducesLineBreaks()
+    public void TheLinesOfOneParagraph_FlowAsOne()
     {
         var tb = new TextBlock();
-        MarkdownTextBlock.SetMarkdown(tb, "Line 1\nLine 2\nLine 3");
-        // Should produce: Run + LineBreak + Run + LineBreak + Run
-        Assert.Equal(5, tb.Inlines.Count);
-        var inlines = tb.Inlines.ToList();
-        Assert.IsType<LineBreak>(inlines[1]);
-        Assert.IsType<LineBreak>(inlines[3]);
+        MarkdownTextBlock.SetMarkdown(tb, "Line 1\nLine 2\r\nLine 3");
+        var run = Assert.IsType<Run>(Assert.Single(tb.Inlines));
+        Assert.Equal("Line 1 Line 2 Line 3", run.Text);
+    }
+
+    /// <summary>
+    /// A bold summary the changelog wrapped onto a second line is bold. Each line was read on its own, so neither held
+    /// both of its <c>**</c> and the asterisks showed (#3257).
+    /// </summary>
+    [StaFact]
+    public void ABoldSummaryWrappedOntoASecondLine_IsBold()
+    {
+        var tb = new TextBlock();
+        MarkdownTextBlock.SetMarkdown(tb, "**A description no longer stops\nWindows from making the point.**");
+        var bold = Assert.IsType<Bold>(Assert.Single(tb.Inlines));
+        Assert.Equal("A description no longer stops Windows from making the point.",
+            Assert.IsType<Run>(bold.Inlines.FirstInline).Text);
+    }
+
+    /// <summary>
+    /// The indented lines under a bullet are part of it, and a new bullet, a heading and a blank line still start a new
+    /// line (#3257).
+    /// </summary>
+    [StaFact]
+    public void TheIndentedLinesUnderABullet_AreItsText_AndANewBulletStartsANewLine()
+    {
+        var tb = new TextBlock();
+        MarkdownTextBlock.SetMarkdown(tb,
+            "### Fixed\n- The first change, which runs\n  onto a **second\n  line**.\n- The second.\n\nAfter.");
+        var drawn = string.Concat(tb.Inlines.Select(i => i switch
+        {
+            LineBreak => "|",
+            Bold b => $"<{((Run)b.Inlines.FirstInline).Text}>",
+            Run r => r.Text,
+            _ => "?",
+        }));
+        Assert.Equal("<Fixed>|  \u2022 The first change, which runs onto a <second line>.|  \u2022 The second.||After.", drawn);
     }
 
     [StaFact]

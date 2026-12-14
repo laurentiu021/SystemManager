@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.47] - 2026-12-14
+
+**About's release notes show bold text as bold, and their paragraphs flow with the window.**
+
+### Fixed
+- The release notes on About drew every line of the changelog on a line of its own and read bold text one line at
+  a time. The changelog is wrapped at a fixed width, so a bold summary that ran onto a second line showed its
+  asterisks, as in 7 of the 10 releases listed, and every paragraph broke at that width instead of the window's.
+  The lines of a paragraph, and the indented lines under a bullet, are now read as one, as GitHub reads them; a new
+  line starts only at a blank line, a heading or a new bullet (#3257).
+
 ## [1.137.46] - 2026-12-14
 
 **Recent Changes lists what Services, Startup Manager, Task Scheduler, Windows Features and System Fixes changed.**

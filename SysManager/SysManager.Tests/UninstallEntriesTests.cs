@@ -100,8 +100,11 @@ public sealed class UninstallEntriesTests : IDisposable
     [InlineData("ReleaseType", "hotfix")]
     public void AnUpdate_IsNotAProgram(string value, string data)
     {
-        Entry("Machine64", "KB1", ("DisplayName", "Update for Acme Notes"), (value, data));
-        Entry("Machine64", "Program", ("DisplayName", "Acme Notes"), ("ReleaseType", "Release"));
+        // Both with an uninstall command, as Windows lists a program only with one (#3353): the update is left out for
+        // being an update.
+        Entry("Machine64", "KB1", ("DisplayName", "Update for Acme Notes"), (value, data), ("UninstallString", "kb1.exe"));
+        Entry("Machine64", "Program", ("DisplayName", "Acme Notes"), ("ReleaseType", "Release"),
+            ("UninstallString", "uninst.exe"));
 
         var entries = UninstallEntries.ReadAll(Lists).Entries.ToDictionary(e => e.Name);
 
@@ -136,6 +139,18 @@ public sealed class UninstallEntriesTests : IDisposable
 
         Assert.False(list.Complete);
         Assert.Equal(["Acme Notes"], list.Entries.Select(e => e.Name));
+    }
+
+    /// <summary>
+    /// Windows' Installed apps list shows an entry only when it has an uninstall command, the rule Uninstaller applies;
+    /// one with a name and no command, usually an older version's leftover, was counted as an installed program by New
+    /// App Alerts and Recent Changes (#3353).
+    /// </summary>
+    [Fact]
+    public void AnEntryWithNoUninstallCommand_IsNotListed()
+    {
+        Assert.False(new UninstallEntry("Acme Notes", "Acme", "", "", IsSystemComponent: false, IsUpdate: false).IsListed);
+        Assert.True(new UninstallEntry("Acme Notes", "Acme", "", "uninst.exe", IsSystemComponent: false, IsUpdate: false).IsListed);
     }
 
     [Fact]

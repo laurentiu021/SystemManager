@@ -137,7 +137,7 @@ public class AppAlertServiceTests
 
     private static UninstallEntry Entry(string key, string name, string publisher = "Contoso", bool component = false,
                                         bool update = false, string icon = "") =>
-        new(name, publisher, "", "", component, update, Key: key, DisplayIcon: icon);
+        new(name, publisher, "", "MsiExec.exe /X{00000000-0000-0000-0000-000000000001}", component, update, Key: key, DisplayIcon: icon);
 
     private static AppInstallEntry Installed(string key, string name, string publisher) =>
         new() { Name = name, Publisher = publisher, Source = "Registry", UninstallKey = key };

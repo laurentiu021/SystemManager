@@ -21,9 +21,15 @@ public sealed record UninstallEntry(string Name, string Publisher, string Instal
                                     bool IsSystemComponent, bool IsUpdate, string Key = "", string DisplayIcon = "")
 {
     /// <summary>
-    /// Whether Windows' own Installed apps list shows it: it has a name, and is neither a hidden component nor an update.
+    /// Whether Windows' own Installed apps list shows it: it has a name and an uninstall command, and is neither a hidden
+    /// component nor an update.
     /// </summary>
-    public bool IsListed => Name.Length > 0 && !IsSystemComponent && !IsUpdate;
+    /// <remarks>
+    /// The command is Uninstaller's rule too: Windows hides an entry without one, which is more often an older version's
+    /// leftover than the app (#2741). Without it here New App Alerts announced such an entry and Recent Changes counted
+    /// it, so the real program's removal went unrecorded while the leftover stayed (#3353).
+    /// </remarks>
+    public bool IsListed => Name.Length > 0 && UninstallCommand.Length > 0 && !IsSystemComponent && !IsUpdate;
 }
 
 /// <summary>Windows' list of installed programs, as one read found it.</summary>

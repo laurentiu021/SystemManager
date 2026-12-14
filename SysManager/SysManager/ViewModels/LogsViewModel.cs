@@ -367,6 +367,10 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
             ( > 0, EventLogService.ReadOutcome.Unavailable) =>
                 $"Loaded {count} events from {logName}, then the log stopped responding — this list is "
                 + "incomplete. Try again to see the rest.",
+            // The reader stops at the maximum, newest first, so a full list may leave older events out (#3409).
+            ( > 0, EventLogService.ReadOutcome.Ok) when count >= limit =>
+                $"Loaded the newest {count} events from {logName}, the most the maximum lists. Older ones are not "
+                + "shown: choose a larger maximum or a shorter time range to see them.",
             _ => $"Loaded {count} events from {logName}"
         };
 
@@ -399,7 +403,7 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
     /// which starts on the System log over 24 hours and reads nothing until Refresh: an empty grid, and after Refresh
     /// still not what either had counted. The search box is cleared too, because text typed earlier would hide what the
     /// link counted. A load already running reads what was chosen before, so it is stopped, and the arrival's list
-    /// loads as soon as it has.
+    /// loads as soon as it has. The maximum goes to its largest, so the period is read as far back as the tab reads.
     /// </remarks>
     public void Arrive(NavigationArrival arrival)
     {
@@ -416,6 +420,9 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
             ShowInfo = logs.Severities.Contains(EventSeverity.Info);
             ShowVerbose = logs.Severities.Contains(EventSeverity.Verbose);
             FilterText = "";
+            // As far back as the tab reads: at the default 500, a log holding more over the period never loaded the
+            // older events the link had counted (#3409).
+            SelectedMaxResults = MaxResultOptions[^1];
         }
         finally
         {
@@ -508,7 +515,7 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
 
             // The log read, not the one in the box: the box stays open during a load and changing it loads nothing
             // (#2764).
-            StatusMessage = DescribeLoad(Entries.Count, _eventLogs.LastOutcome, opt.LogName);
+            StatusMessage = DescribeLoad(Entries.Count, _eventLogs.LastOutcome, opt.LogName, opt.MaxResults);
             LoadWasRefused = Entries.Count == 0 && _eventLogs.LastOutcome != EventLogService.ReadOutcome.Ok;
             UpdateVisibleCount();
             _readRange = SelectedTimeRange;

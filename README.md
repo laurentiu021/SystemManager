@@ -594,12 +594,13 @@ Edit Windows environment variables without the cramped built-in dialog:
   The log, the time range, the maximum number of results and the severity boxes decide what
   Refresh reads. Unticking a severity or typing in the search box filters what is loaded straight
   away. Ticking a severity the list was loaded without — Information and Verbose start unticked —
-  loads the list again with it
+  loads the list again with it. A list that reaches the maximum says only the newest events are
+  shown, since older ones in the range were not read
 - **Opens on what sent you here.** The Dashboard's critical-events alert opens the tab on the
   critical events in the System log over the last 7 days, and Recent Changes' problems line on
   the errors in the Application log over its 7, 30 or 90 days, where Windows records the crashes
-  it counted. The list is loaded straight away, and the search box is cleared so nothing typed
-  earlier hides those events
+  it counted. The list is loaded straight away, at the largest maximum so the whole period is read,
+  and the search box is cleared so nothing typed earlier hides those events
 - Mark any event with the flag button to keep it findable while you keep scrolling or
   change filters. "Clear 2 marks", which counts them, removes them all, including any a
   filter is hiding. A load keeps the marks, and the event open on the right, for every

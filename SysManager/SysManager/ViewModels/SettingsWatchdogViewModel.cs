@@ -43,7 +43,9 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
     /// </remarks>
     public BulkObservableCollection<WatchedRow> Watched { get; } = new();
 
-    [ObservableProperty] private bool _hasBaseline;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DriftEmptyTitle), nameof(DriftEmptyMessage), nameof(DriftEmptyGlyph))]
+    private bool _hasBaseline;
     [ObservableProperty] private string _baselineTaken = "";
     [ObservableProperty] private bool _hasDrift;
 
@@ -58,8 +60,30 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
     /// </remarks>
     [ObservableProperty] private bool _isActive;
 
+    /// <summary>The drift card's empty title: no baseline yet, nothing compared, or no changes.</summary>
+    /// <remarks>
+    /// It said "No changes detected", with a check mark, also when there was no baseline to compare with and when the
+    /// saved one could not be read, while the line under it said nothing was compared (#3384).
+    /// </remarks>
+    public string DriftEmptyTitle => BaselineUnusable ? "Nothing compared"
+        : HasBaseline ? "No changes detected"
+        : "No baseline yet";
+
+    /// <summary>The line under <see cref="DriftEmptyTitle"/>.</summary>
+    public string DriftEmptyMessage => BaselineUnusable
+        ? "Your saved baseline could not be read. Save a new baseline to start comparing again."
+        : HasBaseline
+            ? "Every watched setting still matches your baseline."
+            : "Save a baseline, then check back after a Windows update. Any setting that drifted from your baseline "
+              + "will appear here, ready to restore.";
+
+    /// <summary>The drift card's empty glyph: a check mark only after a comparison, otherwise the information mark.</summary>
+    public string DriftEmptyGlyph => HasBaseline && !BaselineUnusable ? "\uE73E" : "\uE946";
+
     // True when a baseline file is there and could not be read or used. It is not "no baseline yet": saving
     // over it without asking replaced a baseline the user could not see (#2521).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DriftEmptyTitle), nameof(DriftEmptyMessage), nameof(DriftEmptyGlyph))]
     private bool _baselineUnusable;
 
     /// <summary>Builds the Settings Watchdog tab over the baseline the service already holds.</summary>
@@ -85,7 +109,7 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
     {
         var baseline = _service.LoadBaseline();
         HasBaseline = baseline is not null;
-        _baselineUnusable = baseline is null && _service.BaselineFileExists;
+        BaselineUnusable = baseline is null && _service.BaselineFileExists;
         BaselineTaken = baseline is not null ? $"Baseline saved {baseline.TakenAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}" : "";
 
         // ONE read of the live values, feeding BOTH lists. It used to be two — DetectDrift() read
@@ -109,7 +133,7 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
 
         var notSet = NotSetCount();
         var unknown = UnknownValueCount();
-        StatusMessage = _baselineUnusable
+        StatusMessage = BaselineUnusable
             ? "Your saved baseline could not be read, so nothing is compared with it. Save a new baseline to replace it."
             : !HasBaseline
                 ? "No baseline yet — save your current settings to start watching for changes."
@@ -153,7 +177,7 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
                 "Save Baseline — Confirm"))
             return;
 
-        if (_baselineUnusable && !DialogService.Instance.Confirm(
+        if (BaselineUnusable && !DialogService.Instance.Confirm(
                 "Your saved baseline could not be read. Replace it with the current settings?\n\n" +
                 "SysManager keeps the old file aside rather than deleting it.",
                 "Save Baseline — Confirm"))

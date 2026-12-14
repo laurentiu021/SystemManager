@@ -375,7 +375,8 @@ A list with nothing in it says why. When a search or a filter has hidden everyth
 and how to bring the rest back, rather than asking for a scan, which would keep the search. When its advice names a
 button or a switch, it uses the label shown on the tab. A tab that reads its list as it opens, such as Task Scheduler,
 Restore Points, Services and Startup Manager, says it is still reading until Windows answers, and "Not listed yet"
-when no read has finished, rather than that there is nothing.
+when no read has finished, rather than that there is nothing. A scan says it is running while it does, as Browser
+Cleaner, Deep Cleanup and Display Profiles' resolution list do.
 
 ### Drop-downs, menus, tooltips and fields
 A drop-down opens from a click anywhere on it, not only on its arrow, and an editable one, such as Ping's target,
@@ -1442,7 +1443,9 @@ Answers "what is actually using my space?" by listing the biggest files in one p
 - **Check now** re-reads the live values and lists any drift in plain language, one row per
   setting with its category and **Was** / **Now** columns — e.g. *Diagnostic data (telemetry):
   Was "Off (Security)", Now "Full"*. The tab also checks each time you open it, so following a
-  link from Undo Changes or Recent Changes shows the change that sent you here
+  link from Undo Changes or Recent Changes shows the change that sent you here. With nothing
+  changed it says so with a check mark, but only after a comparison: with no baseline yet, or one
+  that could not be read, it says that instead
 - **Export CSV** saves the list of changes before you restore them. Restore overwrites the
   "now" column, so this file is the only record of what Windows changed — which is why the
   button sits to the left of Restore. Its "Can restore" column says what Restore will do: "no"

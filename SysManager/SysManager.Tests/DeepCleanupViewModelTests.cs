@@ -883,6 +883,22 @@ public class DeepCleanupViewModelTests : IDisposable
 
     // ---------- a cancelled clean (#2736) ----------
 
+    /// <summary>
+    /// The empty card says a scan is running while it is. "Nothing scanned yet", with its prompt to press Scan, stayed
+    /// under the live progress of the first scan (#3384).
+    /// </summary>
+    [Fact]
+    public void TheEmptyCard_SaysAScanIsRunning_WhileItIs()
+    {
+        var vm = new DeepCleanupViewModel(new Services.DeepCleanupService(_roots, Substitute.For<IPowerShellRunner>()));
+        Assert.Equal("Nothing scanned yet", vm.EmptyTitle);
+
+        vm.IsScanning = true;
+
+        Assert.Equal("Scanning…", vm.EmptyTitle);
+        Assert.DoesNotContain("Press Scan", vm.EmptyMessage, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ACleanCancelledPartWay_SaysAndRecordsWhatItFreed_AndScansAgain()
     {

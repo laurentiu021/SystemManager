@@ -85,6 +85,8 @@ public sealed partial class DeepCleanupViewModel : ElevatedViewModelBase
     // Forward any running state to IsBusy so the sidebar progress indicator works
     partial void OnIsScanningChanged(bool value)
     {
+        OnPropertyChanged(nameof(EmptyTitle));
+        OnPropertyChanged(nameof(EmptyMessage));
         IsBusy = IsScanning || IsCleaning;
         CleanCommand.NotifyCanExecuteChanged();
         ScanCommand.NotifyCanExecuteChanged();
@@ -99,6 +101,15 @@ public sealed partial class DeepCleanupViewModel : ElevatedViewModelBase
 
     // Not during a clean either: a scan started then was refused by the tab's own lock (#3417).
     private bool CanScan => !IsScanning && !IsCleaning;
+
+    /// <summary>The empty card's title: a scan running, or none listed yet.</summary>
+    /// <remarks>"Nothing scanned yet", with its prompt to press Scan, stayed under a scan's live progress (#3384).</remarks>
+    public string EmptyTitle => IsScanning ? "Scanning…" : "Nothing scanned yet";
+
+    /// <summary>The line under <see cref="EmptyTitle"/>.</summary>
+    public string EmptyMessage => IsScanning
+        ? "SysManager is measuring the safe cleanup locations. What it finds is listed here, with sizes."
+        : "Press Scan above and SysManager will list what it found, with sizes, so you can pick what goes.";
 
     // The taskbar button follows Progress, and this tab's two bars bind figures of their own (#2596).
     partial void OnScanProgressChanged(int value) => ShowOnTaskbar(value);

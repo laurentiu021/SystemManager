@@ -84,6 +84,35 @@ public class BrowserCleanerViewModelTests
 
     // ── The Extensions half (#1526) ─────────────────────────────────────────
 
+    /// <summary>
+    /// The empty list says the browsers are being scanned while the first scan runs, and "Not scanned yet" until a scan
+    /// has finished. It said "No browser data found. Press Scan…" for the whole first scan, with Scan greyed out (#3384).
+    /// </summary>
+    [Fact]
+    public async Task TheEmptyList_FollowsTheScan()
+    {
+        var first = new TaskCompletionSource<IReadOnlyList<BrowserCleanupItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scans = 0;
+        var root = Path.Combine(Path.GetTempPath(), "smtest_browsercleaner_" + Guid.NewGuid().ToString("N"));
+        var vm = new BrowserCleanerViewModel(
+            new BrowserCleanerService(Path.Combine(root, "Local"), Path.Combine(root, "Roaming")),
+            Substitute.For<IBrowserExtensionService>(),
+            scan: ct => Interlocked.Increment(ref scans) == 1
+                ? first.Task.WaitAsync(TimeSpan.FromSeconds(10), ct)
+                : Task.FromResult<IReadOnlyList<BrowserCleanupItem>>([]),
+            runsAsTheSignedInAccount: () => true);
+        Assert.Equal("Scanning browsers…", vm.EmptyTitle);
+
+        first.SetCanceled();
+        await vm.InitializationComplete;
+        Assert.Equal("Not scanned yet", vm.EmptyTitle);
+        Assert.StartsWith("Press Scan ", vm.EmptyMessage, StringComparison.Ordinal);
+
+        await vm.ScanCommand.ExecuteAsync(null);
+        Assert.Equal("No browser data found", vm.EmptyTitle);
+        Assert.DoesNotContain("Press Scan", vm.EmptyMessage, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheTab_OpensOnTheBrowsingData_AndThePillsSwitchHalves()
     {

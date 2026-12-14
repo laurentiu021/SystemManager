@@ -65,6 +65,20 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
     public BulkObservableCollection<DisplayDevice> Displays { get; } = new();
     public BulkObservableCollection<DisplayMode> Modes { get; } = new();
 
+    // Whether the selected display's modes are being read: the empty list said none were reported while they were
+    // still loading (#3384).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ModesEmptyTitle), nameof(ModesEmptyMessage))]
+    private bool _isReadingModes;
+
+    /// <summary>The empty mode list's title: still reading, or none reported.</summary>
+    public string ModesEmptyTitle => IsReadingModes ? "Reading display modes…" : "No display modes found";
+
+    /// <summary>The line under <see cref="ModesEmptyTitle"/>.</summary>
+    public string ModesEmptyMessage => IsReadingModes
+        ? "Windows is listing the resolutions this display supports."
+        : "No supported resolutions were reported for this display.";
+
     [ObservableProperty] private DisplayDevice? _selectedDisplay;
     [ObservableProperty] private DisplayMode? _selectedMode;
     [ObservableProperty] private DisplayMode? _currentMode;
@@ -209,6 +223,7 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
         // one: an older load finishing must not clear the bar while the newer one is still working.
         int generation = ++_modeLoadGeneration;
         IsBusy = true;
+        IsReadingModes = true;
         IsProgressIndeterminate = true;
         try
         {
@@ -228,7 +243,7 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
         }
         finally
         {
-            if (generation == _modeLoadGeneration) { IsBusy = false; IsProgressIndeterminate = false; }
+            if (generation == _modeLoadGeneration) { IsBusy = false; IsReadingModes = false; IsProgressIndeterminate = false; }
         }
     }
 

@@ -58,7 +58,10 @@ public sealed partial class DuplicateFileGroup : ObservableObject
             .FirstOrDefault();
 
         foreach (var f in Files)
+        {
             f.IsSelected = ReferenceEquals(f, keeper);
+            f.IsChosen = false;
+        }
     }
 
     /// <summary>
@@ -71,7 +74,10 @@ public sealed partial class DuplicateFileGroup : ObservableObject
         if (!Files.Contains(entry)) return;
 
         foreach (var f in Files)
+        {
             f.IsSelected = ReferenceEquals(f, entry);
+            f.IsChosen = f.IsSelected;
+        }
     }
 }
 
@@ -94,8 +100,16 @@ public sealed partial class DuplicateFileEntry : ObservableObject
     /// <summary>Badge text — empty for non-keepers so the badge collapses.</summary>
     public string KeepLabel => IsSelected ? "Keep" : "";
 
-    /// <summary>Why the Keep badge is on this copy: the badge's tooltip.</summary>
-    public string KeepReason => SuggestedReason;
+    /// <summary>Whether the user chose this copy with Keep this one, rather than it being the scan's suggestion.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(KeepReason))]
+    private bool _isChosen;
+
+    /// <summary>
+    /// Why the Keep badge is on this copy: the badge's tooltip. It always gave the suggestion's reason, so a copy chosen
+    /// instead, maybe the newest, was said to be the oldest (#3279).
+    /// </summary>
+    public string KeepReason => IsChosen ? ChosenReason : SuggestedReason;
 
     /// <summary>The tooltip of the copy the scan suggests keeping.</summary>
     internal const string SuggestedReason = "Oldest copy in this group — usually the original";

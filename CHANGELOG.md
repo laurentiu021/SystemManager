@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.40] - 2026-12-14
 
-**Drivers lists your devices by name again.**
+**Three fixes: Drivers lists your devices by name again, Duplicate Finder's Keep badge says when the copy is your
+choice, and F5 and Large Files' empty card follow what you typed and what the scan did.**
 
 ### Fixed
 - Drivers listed the devices in the order Windows happened to give them, since the Sort box was replaced, although the

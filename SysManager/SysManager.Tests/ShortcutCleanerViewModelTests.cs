@@ -115,6 +115,77 @@ public class ShortcutCleanerViewModelTests
     }
 
     /// <summary>
+    /// A scan that did not finish left the list empty, and the next scan started from nothing, so every broken shortcut
+    /// came back ticked, the ones the user unticked to keep among them (#3258).
+    /// </summary>
+    [Fact]
+    public async Task AScanThatDoesNotFinish_KeepsTheListAndItsTicks_ForTheNextScan()
+    {
+        var kept = new BrokenShortcut { Name = "Kept", ShortcutPath = @"C:\Kept.lnk", IsSelected = false };
+        var scans = new Queue<Func<Task<ShortcutScanReport>>>();
+        scans.Enqueue(() => Task.FromException<ShortcutScanReport>(new OperationCanceledException()));
+        scans.Enqueue(() => Task.FromResult(new ShortcutScanReport
+        {
+            Broken =
+            [
+                new BrokenShortcut { Name = "Kept", ShortcutPath = @"C:\Kept.lnk" },
+                new BrokenShortcut { Name = "New", ShortcutPath = @"C:\New.lnk" },
+            ],
+        }));
+        var vm = new ShortcutCleanerViewModel(new ShortcutCleanerService(), dialog: null,
+            scan: (_, _) => scans.Dequeue()(), delete: null);
+        vm.BrokenShortcuts.Add(kept);
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.Equal([kept], vm.BrokenShortcuts);
+        Assert.False(kept.IsSelected);
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.False(Assert.Single(vm.BrokenShortcuts, s => s.Name == "Kept").IsSelected);
+        Assert.True(Assert.Single(vm.BrokenShortcuts, s => s.Name == "New").IsSelected);
+    }
+
+    /// <summary>
+    /// The Recycle Bin box was read for the question, again for the delete and again for the log line, and the tab is
+    /// not busy while it deletes, so a click on it meanwhile changed what was done and what Recent activity said (#3258).
+    /// </summary>
+    [Fact]
+    public async Task DeleteSelected_UsesTheRecycleBinChoiceTheQuestionNamed()
+    {
+        using var activity = new ActivityLogScope();
+        bool? toRecycleBin = null;
+        var row = new BrokenShortcut { Name = "Gone", ShortcutPath = @"C:\NotThere\Gone.lnk", IsSelected = true };
+        var vm = new ShortcutCleanerViewModel(new ShortcutCleanerService(), dialog: null, scan: null,
+            delete: (_, recycle) =>
+            {
+                toRecycleBin = recycle;
+                return new ShortcutDeletion(1, [], [], []);
+            });
+        vm.MoveToRecycleBin = true;
+        vm.BrokenShortcuts.Add(row);
+        var previous = DialogService.Instance;
+        var dialog = Substitute.For<IDialogService>();
+        dialog.Confirm(Arg.Any<string>(), Arg.Any<string>()).Returns(_ =>
+        {
+            vm.MoveToRecycleBin = false;   // the box, clicked while the question is up
+            return true;
+        });
+        DialogService.Instance = dialog;
+        try
+        {
+            await vm.DeleteSelectedCommand.ExecuteAsync(null);
+        }
+        finally { DialogService.Instance = previous; }
+
+        dialog.Received(1).Confirm(Arg.Is<string>(m => m.Contains("Recycle Bin")), Arg.Any<string>());
+        Assert.True(toRecycleBin);
+        Assert.Contains(ActivityLogService.Instance.GetRecent(10),
+            e => e.Action == "Shortcut Cleaner" && e.Detail.Contains("Recycle Bin", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// A shortcut Windows will not remove stays listed and is counted as not removed. Outside the folders for all users
     /// the status does not send a standard user to Run as administrator, and nothing is recorded (#3336).
     /// </summary>

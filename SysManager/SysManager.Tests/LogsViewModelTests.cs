@@ -732,6 +732,35 @@ public class LogsViewModelTests
         });
     }
 
+    /// <summary>
+    /// "No events match your filters" was worked out only when a load succeeded, so a cancelled one left it over a list
+    /// it had emptied, sending the user to switches that were not the problem (#3256).
+    /// </summary>
+    [Fact]
+    public void ACancelledLoad_DoesNotLeaveTheFiltersHideEverythingMessage()
+    {
+        var log = new FakeLog { Events = [(EventSeverity.Error, 1, 1), (EventSeverity.Info, 2, 2)] };
+        OnADispatcher(queue =>
+        {
+            var vm = new LogsViewModel(new EventLogService(), log.ReadAsync);
+            PumpUntilDone(queue, vm.RefreshCommand.ExecuteAsync(null));
+            vm.ShowCritical = false;
+            vm.ShowError = false;
+            vm.ShowWarning = false;
+            Assert.True(vm.HasNoResults, "precondition: the filters hide every row");
+
+            log.Gate = new TaskCompletionSource();
+            vm.ShowInfo = true;
+            var reload = Assert.IsAssignableFrom<Task>(vm.RefreshCommand.ExecutionTask);
+            vm.CancelCommand.Execute(null);
+            PumpUntilDone(queue, reload);
+
+            Assert.Equal("Cancelled", vm.StatusMessage);
+            Assert.Empty(vm.Entries);
+            Assert.False(vm.HasNoResults);
+        });
+    }
+
     // ---------- a link that counted events opens the tab on them (#2887) ----------
     //
     // The Dashboard's Event Log alert and Recent Changes' problems line sent the user here with nothing but the tab,

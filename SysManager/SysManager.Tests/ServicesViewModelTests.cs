@@ -51,7 +51,7 @@ public class ServicesViewModelTests
         new(ps ?? Substitute.For<IPowerShellRunner>(),
             ledger ?? new ServiceStartupLedgerService(UnwrittenLedgerDir(), machineRoot: null),
             readServices: () => [.. services ?? TestServices],
-            startService: startService, stopService: stopService, refreshStatus: refreshStatus,
+            startService: startService, stopService: stopService, refreshStatus: refreshStatus ?? (_ => { }),
             readStatuses: readStatuses ?? (() => new Dictionary<string, string>()));
 
     /// <summary>A folder of the test's own that nothing creates unless a change is remembered in it.</summary>
@@ -1308,6 +1308,75 @@ public class ServicesViewModelTests
 
         Assert.Equal(0, dialog.Calls);
         await runner.DidNotReceiveWithAnyArgs().RunProcessAsync(default!, default!, default, default);
+    }
+
+    // ── Disable and Enable read the service again first (#3259) ──
+    // They decided from the row the last scan made, and the app sits in the notification area for days: a startup type
+    // changed since outside SysManager was refused the wrong way round, or recorded wrong as the one to put back.
+
+    private static List<ServiceEntry> OneService(string startType) =>
+    [
+        new()
+        {
+            Name = FakeServiceName, DisplayName = "Changed Since", Status = "Stopped", StartType = startType,
+            SafetyLevel = Models.SafetyLevel.Safe,
+        },
+    ];
+
+    [Fact]
+    public async Task DisableService_RecordsTheStartupTypeWindowsHasNow_NotTheOneTheScanSaw()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var temp = new TempLedgerDir();
+        var ledger = temp.NewLedger();
+        var scanned = OneService("Automatic");
+        using var vm = NewVm(RunnerReturning(0), ledger, scanned, refreshStatus: e => e.StartType = "Manual");
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.DisableServiceCommand.ExecuteAsync(scanned[0]);
+
+        Assert.Equal("Manual", ledger.PreviousStartTypeFor(FakeServiceName));
+    }
+
+    [Fact]
+    public async Task EnableService_OnAServiceEnabledSinceTheScan_SaysSo_AndAsksNothing()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var temp = new TempLedgerDir();
+        var scanned = OneService("Disabled");
+        var runner = RunnerReturning(0);
+        using var vm = NewVm(runner, temp.NewLedger(), scanned, refreshStatus: e => e.StartType = "Manual");
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.EnableServiceCommand.ExecuteAsync(scanned[0]);
+
+        Assert.Equal(0, dialog.Calls);
+        Assert.Contains("already enabled", vm.StatusMessage, StringComparison.Ordinal);
+        await runner.DidNotReceiveWithAnyArgs().RunProcessAsync(default!, default!, default, default);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisableAndEnable_OfAServiceThatCannotBeReadNow_ChangeNothing(bool disable)
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var temp = new TempLedgerDir();
+        var ledger = temp.NewLedger();
+        var scanned = OneService(disable ? "Automatic" : "Disabled");
+        var runner = RunnerReturning(0);
+        using var vm = NewVm(runner, ledger, scanned, refreshStatus: e => e.Status = "Unknown");
+        await vm.InitializationComplete;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await (disable ? vm.DisableServiceCommand : vm.EnableServiceCommand).ExecuteAsync(scanned[0]);
+
+        Assert.Equal(0, dialog.Calls);
+        Assert.Contains("could not read", vm.StatusMessage, StringComparison.Ordinal);
+        await runner.DidNotReceiveWithAnyArgs().RunProcessAsync(default!, default!, default, default);
+        Assert.Null(ledger.PreviousStartTypeFor(FakeServiceName));
     }
 
     [Fact]

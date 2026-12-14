@@ -521,6 +521,9 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
         catch (InvalidOperationException ex) { StatusMessage = "Error: " + ex.Message; }
         finally
         {
+            // However the load ended: worked out only on success, "No events match your filters" outlived a cancelled
+            // or failed load over the list it had emptied (#3256).
+            UpdateVisibleCount();
             UpdateHighlightCount();
             Reopen(open);
             IsBusy = false;

@@ -10,6 +10,27 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.36] - 2026-12-14
+
+**Three fixes: System Logs no longer blames your filters for a list a cancelled load left empty, Services reads a
+service again before it disables or enables it, and Shortcut Cleaner keeps the shortcuts you unticked.**
+
+### Fixed
+- System Logs kept saying "No events match your filters" after a load that was cancelled or failed, as when you turned
+  a severity switch back on and pressed Escape before its events came, over an empty list the filters had nothing to
+  do with, and could show no message over a partial list the filters hid completely. The message now always describes
+  the list as it is when a load ends, however it ends (#3256).
+- Services decided Disable and Enable from the list as it was at the last scan, and the app can sit in the
+  notification area for days. A service whose startup type changed since, by Windows Update, services.msc or another
+  tool, could be refused as "already disabled" or "already enabled" when it was the other way round, and Disable
+  recorded the old type as the one to put back, so Enable and Undo Changes set it back to the wrong one. Both now read
+  the service again first, record the type Windows has now, and change nothing when it cannot be read (#3259).
+- Shortcut Cleaner emptied its list when a scan started, and a scan that was cancelled or failed left it empty, so
+  the next scan ticked every broken shortcut again, the ones you had unticked to keep among them, ready for Delete
+  Selected. The list as it was now comes back when a scan does not finish. And the Recycle Bin choice is read once,
+  before the question, so a click on it while a delete runs no longer changes what is done or what Recent activity
+  says was done (#3258).
+
 ## [1.137.35] - 2026-12-14
 
 **Three fixes: New App Alerts announces an install once even when its uninstaller's path holds an & or a ;, Windows

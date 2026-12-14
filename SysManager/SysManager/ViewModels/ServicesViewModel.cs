@@ -438,6 +438,8 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
             return;
         }
 
+        if (!ReadAgain(entry)) return;
+
         // Nothing to do — and taking the snapshot below from a Disabled service would make the next Enable
         // promise to set it "back to Disabled" while setting it to Manual (#2432). Like the Critical refusal and
         // the name check, this cannot change with elevation, so it is answered before that gate.
@@ -510,6 +512,25 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
     }
 
     /// <summary>
+    /// Reads <paramref name="entry"/>'s service again, before Disable or Enable decides anything from it, or says it
+    /// could not and answers false.
+    /// </summary>
+    /// <remarks>
+    /// They decided from the row the last scan made, and the app sits in the notification area for days: a startup type
+    /// changed since, by Windows Update, services.msc or another tool, was refused the wrong way round, and Disable
+    /// recorded the scan's type as the one Enable and Undo Changes put back (#3259). A service that cannot be read now
+    /// is left alone rather than judged from the old row.
+    /// </remarks>
+    private bool ReadAgain(ServiceEntry entry)
+    {
+        _refreshStatus(entry);
+        if (entry.Status != "Unknown") return true;
+        StatusMessage = $"⚠ {entry.DisplayName} was not changed: SysManager could not read how it starts now. "
+            + "Press Refresh and try again.";
+        return false;
+    }
+
+    /// <summary>
     /// What Disable says when the record of how the service was set could not be kept, or null when it was. Pure, so
     /// the wording can be pinned.
     /// </summary>
@@ -556,6 +577,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
     private async Task EnableServiceAsync(ServiceEntry? entry)
     {
         if (entry is null) return;
+        if (!ReadAgain(entry)) return;
 
         // Enable undoes Disabled, and nothing else (#2432). On any other service it used to fall through to the
         // "set to Manual" branch below, so a button called Enable could stop an Automatic service starting at

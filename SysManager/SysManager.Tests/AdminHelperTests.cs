@@ -317,6 +317,7 @@ public class AdminHelperTests
     [InlineData("Services", "PerformanceService.cs", "AdminHelper.PerUserRegistryRoot()")]
     [InlineData("Services", "DefenderService.cs", "AdminHelper.OwnSessionSid()")]
     [InlineData("Services", "StartupService.cs", "AdminHelper.PerUserRegistryRoot()")]
+    [InlineData("Services", "WindowsThemeService.cs", "AdminHelper.PerUserRegistryRoot")]
     public void EachPerUserService_ActuallyConsultsTheSignedInAccount(string folder, string file, string mustContain)
     {
         // Asserted against the source, not behaviourally: the real redirect needs a second real signed-in

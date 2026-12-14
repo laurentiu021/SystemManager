@@ -24,6 +24,9 @@ right-click menu settings in that account's profile.**
   and hid protected entries in the administrator's profile: Explorer restarted, the tab said the classic menu was on,
   and your right-click menu had not changed. Its per-user parts now read and write the profile of the person signed
   in, as Privacy & Telemetry and Notification Blocker already do (#3289).
+- Dark Mode, run as administrator with another account's password, switched the administrator's theme and said
+  "Switched to dark" while your own stayed light, and its schedule did the same. It now reads and switches the theme
+  of the person signed in (#3248).
 
 ## [1.137.41] - 2026-12-14
 

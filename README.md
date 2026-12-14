@@ -3014,8 +3014,8 @@ winget install laurentiu021.SysManager
 ```
 
 Each release is submitted to winget automatically and arrives there once the winget
-maintainers accept it, usually within a few hours — run `winget upgrade` to stay on the
-latest version.
+maintainers accept it, usually within a few hours — run `winget upgrade laurentiu021.SysManager`
+to stay on the latest version (plain `winget upgrade` only lists what has an update).
 
 ### Direct download
 
@@ -3296,7 +3296,10 @@ To remove it completely:
 
 ## Build from source
 
-Prerequisites: Windows 10 or newer and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+Prerequisites: Windows 10 or newer and the exact [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+version that `global.json` pins: it allows no other (`"rollForward": "disable"`), so every `dotnet` command below stops
+with "A compatible .NET SDK was not found" until that one is installed. `dotnet --list-sdks` shows what you have, and
+`dotnet-install.ps1 -JsonFile global.json` installs the pinned one.
 
 ```powershell
 git clone https://github.com/laurentiu021/SystemManager.git
@@ -3415,7 +3418,8 @@ SysManager could not log itself into one zip you can attach; nothing is sent.
   Speed Test and Battery Health
 - H.NotifyIcon.Wpf for system tray integration
 - LibreHardwareMonitor and NvAPIWrapper for CPU/GPU/disk temperature sensors
-- System.Management.Automation (PowerShell 7) for the PowerShell-driven tabs, System.Management for
+- System.Management.Automation for the PowerShell-driven tabs, whose scripts run in an out-of-process Windows
+  PowerShell 5.1, so they use 5.1 syntax, System.Management for
   WMI, ServiceController for services, and TraceEvent for Bandwidth Monitor's precise mode
 - Serilog with its file sink for the local rolling log
 - xUnit v3 on Microsoft Testing Platform, Xunit.StaFact, NSubstitute, NetArchTest and FlaUI for the

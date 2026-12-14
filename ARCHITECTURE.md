@@ -35,7 +35,7 @@ SystemManager/                      # the repository
 │   │   ├── Resources/              # icons and assets
 │   │   ├── App.xaml(.cs), MainWindow.xaml(.cs)
 │   │   ├── ServiceRegistration.cs  # DI container configuration
-│   │   ├── AssemblyInfo.cs         # InternalsVisibleTo for the two test projects that need it
+│   │   ├── AssemblyInfo.cs         # InternalsVisibleTo for the three test projects
 │   │   ├── app.manifest
 │   │   └── SysManager.csproj
 │   ├── SysManager.Tests/           # xUnit unit tests (CI-safe, no system deps)
@@ -71,8 +71,8 @@ properties, none of which touches `Content`.
 `NavItem` also mirrors the tab's `IsBusy`, `Progress` and `IsProgressIndeterminate` out of its view-model,
 and `MainWindowViewModel.MapTaskbarProgress` turns the selected tab's two progress signals into the Windows
 taskbar button's `ProgressState`/`ProgressValue` (bound in `MainWindow.xaml`), only while the tab is busy, so
-the button goes blank when a job ends whatever figure it left. Both progress signals are read, not one: 42
-view-models set the indeterminate flag and 12 set a percentage. A tab whose own bar binds a figure of its own,
+the button goes blank when a job ends whatever figure it left. Both progress signals are read, not one: a tab sets
+the indeterminate flag, a percentage, or one then the other. A tab whose own bar binds a figure of its own,
 or that draws no bar, feeds the taskbar through `ViewModelBase.ShowOnTaskbar`: Deep Cleanup, Speed Test, File
 Shredder, the update download and the Dashboard's Quick Tune-Up and quick actions (#2596).
 `ArchitectureTests.EveryJobsProgressBar_AlsoFillsTheTaskbarButton` fails on a job's bar whose figure does not
@@ -937,7 +937,7 @@ Key services:
   for itself whether something is waiting: its pending count on the three with Apply, and on DNS & Hosts
   the list compared with the file as last read, through the fingerprint Save already checks.
 - `Helpers/SettlingProgress` — the `IProgress<T>` a tab hands to a service it awaits, defined once
-  for the eleven sites across nine view models whose callback writes a property their own post-await
+  for every site whose callback writes a property its own post-await
   code writes again as its final value. `Progress<T>` captures the `SynchronizationContext` in its
   own constructor and delivers each report by POSTING to it, so the caller's terminal write wins
   only by queue order — an ordering nothing states, and one `ConfigureAwait(false)`, one `Task.Run`
@@ -1508,7 +1508,7 @@ Key services:
 - `PrivacyService` (`IPrivacyService`) — reads and writes Windows privacy and telemetry
   registry toggles (activity history, advertising ID, diagnostics, etc.). Each toggle carries a
   stable `Key` that a privacy profile names it by; the list is pinned by a test, because renaming a
-  key would make every profile already exported drop that choice. The six registry paths it shares
+  key would make every profile already exported drop that choice. The registry paths it shares
   with `SettingsWatchdogService` — which re-reads the same policy keys to notice Windows reverting
   them — are declared once, in `Helpers.RegistryPaths`, which also owns the hive-parsing and
   open/create logic both services used to carry as byte-identical private copies (#2860), and
@@ -1847,8 +1847,8 @@ Key services:
   that was all. A failed check is null rather than an empty list, and a path that does not
   exist throws `FileNotFoundException`. It uses classic `[DllImport]` (not `[LibraryImport]`):
   `RM_PROCESS_INFO` has inline `ByValTStr` buffers and `RmStartSession` needs a `StringBuilder`,
-  neither supported by the source generator. Six other files use it too — 13 declarations in
-  all, against 48 `[LibraryImport]` elsewhere.
+  neither supported by the source generator. A few other files use it too; every other import
+  is a `[LibraryImport]`.
 - `DisplayProfileService` — `user32` display APIs (`EnumDisplayDevicesW` /
   `EnumDisplaySettingsW` / `ChangeDisplaySettingsExW`) to read and switch resolution +
   refresh rate. Session-only apply (reverts on reboot); validated with `CDS_TEST` first.
@@ -2204,8 +2204,8 @@ Key services:
   for the session and the drive temperatures it reads without elevation for 30 s, each only from a read
   Windows answered in full (#2782).
 - `ActivityLogService` — persists the last 200 user actions (60 before Recent Changes read them over as
-  long as 90 days, #1507) to a JSON file for the Dashboard's recent-activity card and Recent Changes: 22
-  kinds of action, from 29 call sites. The six destructive operations (deep cleanup, browser clean,
+  long as 90 days, #1507) to a JSON file for the Dashboard's recent-activity card and Recent Changes, one entry
+  for each action a tab writes. The six destructive operations (deep cleanup, browser clean,
   privacy write, uninstall, shred, shortcut delete) are recorded as counts and sizes only, never file
   names; the others say what changed, and Undo Changes records each put-back that changed something
   (#1525). Takes a `configDir` seam so tests never write to the user's real history. The file is shared
@@ -2777,15 +2777,15 @@ Four keys are handled at the shell. Two of them ask the OPEN TAB what to do, thr
   stop. One property rather than a flag beside a command, because the app answers "is
   something running?" five different ways (`IsBusy` on most tabs, plus `IsShredding`,
   `IsScanning`, `IsHttpTesting`, `IsOoklaTesting`), so a shell testing `IsBusy` would skip
-  four tabs. 25 tabs override it: every tab with a Cancel button but System Fixes, whether the
+  four tabs. The tabs that override it are every tab with a Cancel button but System Fixes, whether the
   button hides while nothing runs or stays on screen, and Display Profiles, whose Escape is
   Revert now while a new mode waits to be kept. One that stays states no flag in the view, so its
   override still returns null while nothing runs, on its Cancel command's `CanExecute` flag
   where it has one (#2597).
 - `RefreshOnF5` — the command F5 runs. A property per view model because the tabs do not
   agree on a name: 15 distinct spellings bind to a refresh-shaped button, and two views bind
-  two candidates each, so a convention-matching shell would have to guess. 46 tabs override
-  it — Browser Cleaner's returns the read of whichever half is on screen — and every command
+  two candidates each, so a convention-matching shell would have to guess. Every tab that reads something
+  again overrides it — Browser Cleaner's returns the read of whichever half is on screen — and every command
   it can return must begin with Refresh/Rescan/Reload/Scan/Load/List/Analyze, which
   mechanically keeps Clean, Delete, Apply and Uninstall off a bare keypress. Before it runs the
   command, the shell hands over what the focused box shows (`Helpers/PendingEdit`): a box commits

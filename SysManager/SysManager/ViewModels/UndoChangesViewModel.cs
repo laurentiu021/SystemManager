@@ -68,6 +68,11 @@ public sealed partial class UndoChangesViewModel : ElevatedViewModelBase
         new("App Blocker", "programs blocked from running", "nav-app-blocker"),
         new("Notification Blocker", "muted notifications", "nav-notification-blocker"),
         new("DNS & Hosts", "DNS back to automatic", "nav-dns-hosts"),
+        // Four more whose changes stay in Windows after SysManager is gone, each put back on its own tab (#3334).
+        new("Task Scheduler", "scheduled tasks turned off", "nav-task-scheduler"),
+        new("Windows Features", "optional features turned on or off", "nav-windows-features"),
+        new("Edge/OneDrive Remover", "Edge's policies and update tasks", "nav-edge-onedrive"),
+        new("Defender Tweaks", "PUA protection, Controlled Folder Access and scan exclusions", "nav-defender-tweaks"),
     ];
 
     /// <summary>The changes found when the tab last looked.</summary>

@@ -712,8 +712,8 @@ Edit Windows environment variables without the cramped built-in dialog:
   still different. Each change put back shows in the Dashboard's Recent activity
 - **Only what SysManager has a record of.** A switch that is on may have been set by Windows, by an
   organisation or by you long ago, so the tabs whose switches are their own undo — Privacy & Telemetry,
-  Right-Click Menu, Startup Manager, App Blocker, Notification Blocker, and DNS & Hosts for DNS — are links,
-  never rows
+  Right-Click Menu, Startup Manager, App Blocker, Notification Blocker, DNS & Hosts for DNS, Task Scheduler,
+  Windows Features, Edge/OneDrive Remover and Defender Tweaks — are links, never rows
 - **The whole PC at once** points to Restore Points and names the newest restore point when SysManager
   runs as administrator. If Windows has not answered about its restore points within a minute, the card
   says so, and Refresh asks again. **What cannot be put back** — files deleted for good, removed
@@ -3254,11 +3254,13 @@ To remove it completely:
    it lists what SysManager can still put back — Performance Mode, the services it turned off (those
    turned off by a version before 1.136.176 go back with **Enable** on the **Services** tab), the
    hosts file, the environment variables, game mode, and the settings you saved in Settings Watchdog —
-   and links the tabs whose switches are their own undo. Two tabs are in neither list: the scan
-   exclusions you added on **Defender Tweaks** stay until you press **Remove** beside each, and a
-   feature-update deferral set on **Windows Update** stays until you press **Restore default** there (a
-   pause ends on its own, on the day it was set to). Files deleted for good, removed preinstalled apps
-   and uninstalled programs cannot be put back.
+   and links the tabs whose switches are their own undo: **Privacy & Telemetry**, **Right-Click Menu**,
+   **Startup Manager**, **App Blocker**, **Notification Blocker**, **DNS & Hosts**, **Task Scheduler**,
+   **Windows Features**, **Edge/OneDrive Remover** (Restore puts Edge's policies and update tasks back)
+   and **Defender Tweaks** (PUA protection, Controlled Folder Access, and **Remove** beside each scan
+   exclusion you added). One tab is in neither list: a feature-update deferral set on **Windows Update**
+   stays until you press **Restore default** there (a pause ends on its own, on the day it was set to).
+   Files deleted for good, removed preinstalled apps and uninstalled programs cannot be put back.
 2. **Remove the scheduled task, if you created one.** Only applies if you used **Scheduled
    Maintenance**: open that tab and press **Remove schedule**, and the app unregisters the task
    (`SysManager Scheduled Maintenance-` followed by your account's security ID, in the Task

@@ -10,6 +10,20 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.44] - 2026-12-14
+
+**Environment Variables says why a change was not made, and Run as administrator asks before it drops your changes.**
+
+### Fixed
+- Environment Variables said every change Apply could not make needed administrator rights, also a variable whose
+  name has a space, which SysManager does not write and which Run as administrator could not help with. It now names
+  the variables it left and says when Windows refused a write (#3311).
+- Run as administrator, from Environment Variables, Privacy & Telemetry or DNS & Hosts, threw away the changes you had
+  not applied yet without asking, including the ones that never needed administrator rights. It now asks first (#3311).
+- The editor for CLASSPATH and other list variables except PATH marked an entry that names a file, such as a .jar or
+  .zip, as a missing folder. A file counts now, and an entry that is not a full path, such as `.`, is not called
+  missing (#3311).
+
 ## [1.137.43] - 2026-12-14
 
 **Three fixes: Edge/OneDrive Remover says at once when a change needs administrator rights, and Large Files and

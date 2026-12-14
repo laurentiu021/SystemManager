@@ -374,6 +374,49 @@ public class EnvironmentVariablesViewModelTests : IDisposable
         Assert.Equal([false, true], vm.PathEntries.Select(e => e.IsDuplicate));
     }
 
+    // ---------- list variables that name files, and Apply's wording (#3311) ----------
+
+    [Fact]
+    public async Task ACLASSPATHEntryThatIsAFile_OrNotAFullPath_IsNotCalledMissing()
+    {
+        using var env = new RedirectedEnvironment();
+        env.SetUser("CLASSPATH", @".;C:\Contoso\lib\tools.jar;C:\Contoso\gone.jar");
+        var vm = new EnvironmentVariablesViewModel(env.Service, null, _ => false,
+            fileExists: f => f == @"C:\Contoso\lib\tools.jar");
+        await vm.InitializationComplete.WaitAsync(Bound);
+
+        vm.SelectedVariable = vm.Variables.Single(v => v.Scope == EnvVarScope.User && v.Name == "CLASSPATH");
+        await vm.FolderCheck.WaitAsync(Bound);
+
+        Assert.Equal([false, false, true], vm.PathEntries.Select(e => e.IsMissing));
+    }
+
+    [Fact]
+    public void AppliedStatus_NamesWhatWasLeft_AndNeverBlamesAdministratorRights()
+    {
+        var status = EnvironmentVariablesViewModel.AppliedStatus(applied: 2, refused: 1, skipped: ["MY VAR"]);
+
+        Assert.Contains("Windows refused 1", status, StringComparison.Ordinal);
+        Assert.Contains("MY VAR", status, StringComparison.Ordinal);
+        Assert.DoesNotContain("administrator", status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsAdministrator_WithChangesNotApplied_AsksFirst_AndKeepsThemOnNo()
+    {
+        using var env = new RedirectedEnvironment();
+        var vm = await WithUserPath(env, @"C:\A", _ => true);
+        UserPath(vm).Value = @"C:\A;C:\B";
+        Assert.True(vm.PendingChangeCount > 0);
+        using var dialog = new DialogAnswer(confirm: false);
+
+        vm.RelaunchAsAdminCommand.Execute(null);
+
+        Assert.Equal(UnappliedChanges.RelaunchQuestion("Apply"), Assert.Single(dialog.Messages));
+        Assert.Equal(UnappliedChanges.RelaunchKept("Apply"), vm.StatusMessage);
+        Assert.True(vm.PendingChangeCount > 0);
+    }
+
     [Fact]
     public async Task EditingTheList_ChecksOnlyNewFolders_AndANewLookChecksThemAllAgain()
     {

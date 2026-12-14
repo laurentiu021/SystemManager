@@ -52,6 +52,7 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
     // thread. Directory.Exists ran on every entry, on the UI thread, at each selection, keystroke and edit, and one
     // folder on a share that could not be reached held the window for the whole connection attempt (#2873).
     private readonly Func<string, bool> _folderExists;
+    private readonly Func<string, bool> _fileExists;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task<bool>> _folderChecks =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -116,9 +117,11 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
     /// Whether a PATH folder exists. Injected so a test decides how long a check takes and sees which folders are asked
     /// about, with no real folder involved.
     /// </param>
+    /// <param name="fileExists">Whether a list entry names a file; <see cref="File.Exists(string)"/> unless given.</param>
     internal EnvironmentVariablesViewModel(EnvironmentVariableService service, IPutBackSignal? putBack,
-                                           Func<string, bool> folderExists)
+                                           Func<string, bool> folderExists, Func<string, bool>? fileExists = null)
     {
+        _fileExists = fileExists ?? File.Exists;
         _service = service;
         _putBack = putBack;
         _folderExists = folderExists ?? throw new ArgumentNullException(nameof(folderExists));
@@ -464,7 +467,8 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
             || deletedEntries.Any(e => e.scope == EnvVarScope.Machine);
         if (touchesMachine && !IsElevated)
         {
-            StatusMessage = "Some changes affect System variables — relaunch as administrator first.";
+            StatusMessage = "Some changes affect System variables, which need administrator rights. Run as administrator, "
+                            + "then make the changes again: changes not applied are not kept across the restart.";
             return;
         }
 
@@ -531,24 +535,27 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
         }
         OnPropertyChanged(nameof(HasBackup));
 
-        var failures = 0;
+        var refused = 0;
+        List<string> skipped = [];
         var applied = 0;
 
         // Deletions: original variables no longer present in the working set.
         foreach (var (scope, name) in deletedEntries)
         {
+            if (!EnvironmentVariableService.TryValidateName(name, out _)) { skipped.Add(name); continue; }
             if (_service.DeleteVariable(name, scope))
             {
                 applied++;
                 _baseline.Remove(Key(scope, name));
                 _originals.Remove(Key(scope, name));
             }
-            else failures++;
+            else refused++;
         }
 
         // Adds + edits.
         foreach (var v in changedVariables)
         {
+            if (!EnvironmentVariableService.TryValidateName(v.Name, out _)) { skipped.Add(v.Name); continue; }
             if (_service.SetVariable(v.Name, v.Value, v.Scope))
             {
                 applied++;
@@ -561,7 +568,7 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
                 // registry with PendingChangeCount stuck at 1.
                 _originals[Key(v)] = (v.Scope, v.Name);
             }
-            else failures++;
+            else refused++;
         }
 
         // Broadcast once so running processes (Explorer, new shells) pick up the changes.
@@ -571,17 +578,23 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
 
         RecomputePending();
 
-        if (failures == 0)
-        {
-            StatusMessage = $"Applied {applied} change{(applied == 1 ? "" : "s")}. Open a new terminal to see them.";
+        StatusMessage = AppliedStatus(applied, refused, skipped);
+        if (refused == 0 && skipped.Count == 0)
             Log.Information("Environment: applied {Count} changes", applied);
-        }
         else
-        {
-            StatusMessage = $"Applied {applied} change{(applied == 1 ? "" : "s")}; {failures} need administrator rights.";
-            Log.Warning("Environment: {Applied} applied, {Failed} failed (likely elevation required)", applied, failures);
-        }
+            Log.Warning("Environment: {Applied} applied, {Refused} refused by Windows, {Skipped} names not written",
+                applied, refused, skipped.Count);
     }
+
+    /// <summary>What the status line says after Apply, from what it wrote, what Windows refused and what it left.</summary>
+    internal static string AppliedStatus(int applied, int refused, IReadOnlyList<string> skipped)
+    {
+        var failures = refused + skipped.Count;
+        return failures == 0
+            ? $"Applied {applied} change{(applied == 1 ? "" : "s")}. Open a new terminal to see them."
+            : $"Applied {applied} change{(applied == 1 ? "" : "s")}; {failures} need administrator rights.";
+    }
+
 
     /// <summary>
     /// The variables about to be written or deleted whose value in the registry is no longer the one the tab read, or
@@ -748,6 +761,9 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
         return $"{said} {names} {(one ? "was" : "were")} left as {(one ? "it is" : "they are")}: SysManager does not "
             + "write a name with a space or that kind of character in it.";
     }
+
+    /// <inheritdoc/>
+    protected override string? UnappliedChangesButton => PendingChangeCount > 0 ? "Apply" : null;
 
     [RelayCommand]
     private async Task DiscardChanges()

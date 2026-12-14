@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.52] - 2026-12-14
+
+**Undo Changes, and the README's guide to removing SysManager, name the four other tabs whose changes stay in
+Windows.**
+
+### Fixed
+- Task Scheduler turns tasks off, Windows Features turns optional features on or off, Edge/OneDrive Remover sets
+  Edge's policies and turns its update tasks off, and Defender Tweaks can turn PUA protection and Controlled Folder
+  Access off. None of them was listed on Undo Changes or named in the removal guide, so someone who put back
+  everything the page showed and deleted SysManager kept those changes with nothing telling them to look. Undo
+  Changes now links those four tabs beside the six it already linked, and the guide and the Undo Changes section of
+  the README name all ten (#3334).
+
 ## [1.137.51] - 2026-12-14
 
 **Browser Cleaner, Deep Cleanup and Display Profiles say they are still looking while they are, and Settings Watchdog

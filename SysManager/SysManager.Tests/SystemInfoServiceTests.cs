@@ -419,6 +419,22 @@ public class SystemInfoServiceTests
         Assert.Null(none);
     }
 
+    /// <summary>
+    /// Access denied from WMI arrives as an <see cref="UnauthorizedAccessException"/>, which the reads did not catch, so
+    /// a refused Storage read skipped the fallback and left the capture with no answer at all (#3237).
+    /// </summary>
+    [Fact]
+    public void AStorageReadThatIsRefused_TakesTheFallback_AndBothRefusedIsNoAnswer()
+    {
+        static void Refused(List<DiskInfo> _) => throw new UnauthorizedAccessException("Access is denied.");
+
+        var fallback = SystemInfoService.QueryDisksFrom(Refused, Lists(NamedDisk("WD External", "OK")));
+        var none = SystemInfoService.QueryDisksFrom(Refused, Refused);
+
+        Assert.Equal(["WD External"], fallback!.Select(d => d.FriendlyName));
+        Assert.Null(none);
+    }
+
     [Fact]
     public void AStorageReadThatAnswers_IsTheList_AndTheFallbackIsNotRead()
     {
@@ -542,6 +558,32 @@ public class SystemInfoServiceTests
         await service.CaptureAsync();
 
         Assert.Equal(2, queries);   // the fault is not retried on the very next capture
+    }
+
+    /// <summary>
+    /// A read of the disks again that threw, as a refused query did, left the claim on the refresh in place, so the
+    /// disks were never read again that session and a disk that turned unhealthy was never seen (#3237).
+    /// </summary>
+    [Fact]
+    public async Task ARefreshThatThrows_DoesNotStopTheDisksBeingReadAgain()
+    {
+        var queries = 0;
+        var clock = new ManualClock();
+        var service = ServiceOverDisks(() => ++queries switch
+        {
+            1 => [Disk("Healthy")],
+            2 => throw new UnauthorizedAccessException("Access is denied."),
+            _ => [Disk("Unhealthy")],
+        }, clock);
+        await service.CaptureAsync();
+
+        clock.Advance(SystemInfoService.DiskRefreshInterval);
+        await Record.ExceptionAsync(() => service.CaptureAsync());
+        clock.Advance(SystemInfoService.DiskRefreshInterval);
+        var snapshot = await service.CaptureAsync();
+
+        Assert.Equal(3, queries);
+        Assert.Equal("Unhealthy", Assert.Single(snapshot.Disks).HealthStatus);
     }
 
     /// <summary>A query that faults once is retried on the next call, rather than caching "Unknown" forever.</summary>

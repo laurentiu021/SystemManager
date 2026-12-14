@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.38] - 2026-12-14
+
+**The Dashboard, System Health, System Report and the tray's disk warning keep reading the disks when Windows refuses
+a query.**
+
+### Fixed
+- When Windows refused one of the queries for the PC's details with access denied, instead of the WMI errors those
+  reads expect, the disks were not read again for the rest of the session, so a disk that turned unhealthy was never
+  noticed by the tray's warning or System Health. A refused disk query also skipped the second way of listing the
+  disks. A refused query is now treated like any other failed one: what it would have read is tried again on a later
+  poll, and the disks are listed the second way (#3237).
+
 ## [1.137.37] - 2026-12-14
 
 **Four fixes: Services says why Windows refused to start or stop a service, Uninstaller no longer calls an app removed

@@ -982,6 +982,38 @@ public class AudioMixerViewModelTests
         Assert.False(vm.HasSessions);
     }
 
+    /// <summary>
+    /// Switching the output device reads the apps again at once, beside the pass the loop runs every second, and both
+    /// read the sessions on pool threads at the same time, writing the service's cache of app names together and
+    /// merging their results in whichever order they finished (#3241). A pass started while one runs now waits.
+    /// </summary>
+    [Fact]
+    public async Task APassStartedWhileOneRuns_WaitsForIt_InsteadOfReadingTheSessionsBesideIt()
+    {
+        var service = ServiceWith(Session("s1"));
+        var vm = NewVm(service);
+        using var entered = new SemaphoreSlim(0);
+        using var release = new ManualResetEventSlim();
+        service.GetSessions().Returns(_ =>
+        {
+            entered.Release();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new List<AudioSessionInfo> { Session("s1") };
+        });
+
+        var first = vm.ReconcileAsync();
+        Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(5)), "the first pass never read the sessions");
+        var second = vm.ReconcileAsync();
+        // A second pass that does not wait reads the sessions at once; one that waits cannot while the first is held,
+        // so the bound only decides how long a correct run takes, never whether it passes.
+        var readBesideIt = await entered.WaitAsync(TimeSpan.FromMilliseconds(500));
+        release.Set();
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(readBesideIt, "a second pass read the sessions while the first was still reading them");
+        Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(5)), "the second pass never ran once the first ended");
+    }
+
     // ── Contract at the seam: system-sounds flagged, expired never surfaces ─
 
     /// <summary>

@@ -21,6 +21,11 @@ a query.**
   noticed by the tray's warning or System Health. A refused disk query also skipped the second way of listing the
   disks. A refused query is now treated like any other failed one: what it would have read is tried again on a later
   poll, and the disks are listed the second way (#3237).
+- Volume Control could stop following new apps after you switched the output device in the This PC card. The
+  switch reads the apps again straight away, beside the read that runs every second, and the two could both write
+  the list of app names at once, which can leave it broken for the rest of the session. They also merged their
+  results in whichever order they finished. Reads now run one at a time, and the list of names is safe to share
+  (#3241).
 
 ## [1.137.37] - 2026-12-14
 

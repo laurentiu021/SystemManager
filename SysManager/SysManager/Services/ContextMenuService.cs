@@ -102,7 +102,9 @@ public sealed partial class ContextMenuService : IContextMenuService
     /// <param name="runner">The one way this app runs a program (#2766).</param>
     /// <param name="classesRoot">Stands in for <c>HKEY_CLASSES_ROOT</c>.</param>
     /// <param name="localMachine">Stands in for <c>HKEY_LOCAL_MACHINE</c>.</param>
-    /// <param name="currentUser">Stands in for <c>HKEY_CURRENT_USER</c>.</param>
+    /// <param name="currentUser">
+    /// Stands in for <c>HKEY_CURRENT_USER</c>; the signed-in account's own hive when not given (#3289).
+    /// </param>
     /// <param name="backupDir">
     /// Where the exports go. A test's own folder: every run of the suite exported the real Blocked list into the
     /// user's backups, and pruned what was there (#2766).
@@ -114,7 +116,9 @@ public sealed partial class ContextMenuService : IContextMenuService
         _runner = runner ?? throw new ArgumentNullException(nameof(runner));
         _classesRoot = classesRoot ?? Registry.ClassesRoot;
         _localMachine = localMachine ?? Registry.LocalMachine;
-        _currentUser = currentUser ?? Registry.CurrentUser;
+        // The signed-in account's own hive: elevated with another administrator's password, HKEY_CURRENT_USER is the
+        // administrator's, and the menu style, the Blocked list and the overrides went there (#3289).
+        _currentUser = currentUser ?? AdminHelper.PerUserRegistryRoot();
         _backupDir = backupDir ?? Path.Combine(AppDataFolders.Backups, "ContextMenu");
         _time = time ?? TimeProvider.System;
     }

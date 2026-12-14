@@ -30,8 +30,8 @@ public sealed record WatchedSetting(
 
 /// <summary>
 /// One detected difference between the saved baseline and the current system state.
-/// CanRestore is false for read-only watched values (e.g. default browser), which are
-/// surfaced for awareness but cannot be written back safely.
+/// CanRestore says whether Restore may write the baseline value back. It is true for every setting the catalog
+/// watches today; a drift built with it false is listed but not written back, the branch a test reaches by setting it.
 /// </summary>
 public sealed record SettingDrift(
     WatchedSetting Setting,

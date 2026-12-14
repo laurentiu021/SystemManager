@@ -24,9 +24,9 @@ namespace SysManager.Services;
 /// channel is the safe, supported way Windows itself offers; everything is per-user
 /// (no admin) and reversible by flipping the same switch back.
 ///
-/// The registry root is injectable (defaulting to <see cref="Registry.CurrentUser"/>) so the
-/// logic is unit-testable against a redirected subkey (mirrors <see cref="AppBlockerService"/>,
-/// <see cref="WindowsUpdatePolicyService"/>).
+/// The registry root is injectable, defaulting to the signed-in account's own hive through
+/// <see cref="AdminHelper.PerUserRegistryRoot"/> (#2826), so the logic is unit-testable against a redirected
+/// subkey (mirrors <see cref="AppBlockerService"/>, <see cref="WindowsUpdatePolicyService"/>).
 /// </summary>
 public sealed class NotificationBlockerService : INotificationBlockerService
 {
@@ -92,9 +92,11 @@ public sealed class NotificationBlockerService : INotificationBlockerService
     private readonly Lock _ledgerLock = new();
 
     /// <summary>
-    /// Creates the service over a registry root. Defaults to <see cref="Registry.CurrentUser"/>
-    /// (the real per-user notification settings); tests pass a redirected root (a disposable
-    /// HKCU subkey) so reads/writes never touch the machine's real configuration.
+    /// Creates the service over a registry root. <paramref name="baseKey"/> defaults to the signed-in account's own
+    /// hive via <see cref="AdminHelper.PerUserRegistryRoot"/> — <see cref="Registry.CurrentUser"/> itself when
+    /// SysManager runs as that account, and the account signed in to the console when elevated as a different
+    /// administrator (#2826). Tests pass a redirected root (a disposable HKCU subkey) so reads/writes never touch the
+    /// machine's real configuration.
     /// </summary>
     public NotificationBlockerService(RegistryKey? baseKey = null, string? configDir = null)
         : this(baseKey, configDir, KnownFolders.TryGetPath)

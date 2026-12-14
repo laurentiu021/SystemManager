@@ -11,7 +11,7 @@ namespace SysManager.Services;
 /// <summary>
 /// RAM health diagnostics:
 ///  - Scans the System event log for hardware-error events (WHEA) in the last 30 days.
-///  - Schedules Windows Memory Diagnostic (mdsched.exe) for the next boot.
+///  - Opens Windows Memory Diagnostic (mdsched.exe), where the user picks when the test runs.
 /// </summary>
 public sealed class MemoryTestService
 {
@@ -98,16 +98,20 @@ public sealed class MemoryTestService
     }
 
     /// <summary>
-    /// Schedules Windows Memory Diagnostic to run at the next reboot.
-    /// Does NOT force a reboot. Requires admin to actually apply.
+    /// Opens Windows Memory Diagnostic, which asks for administrator rights and then offers to restart now and check,
+    /// or to check at the next start. Nothing is scheduled here: the user's choice in that window decides, and its
+    /// first choice, "Restart now and check for problems", restarts the PC at once (#3243). Returns whether it opened.
     /// </summary>
+    /// <remarks>
+    /// Its one caller, System Health's Schedule memory test, says that the window opened and to choose a schedule
+    /// option. A new caller should say as much, since the window's first choice restarts without asking to save work.
+    /// </remarks>
     public bool ScheduleAtNextBoot()
     {
         try
         {
-            // mdsched.exe prompts interactively. Use the schedule flag to avoid UI.
-            // On Win10/11, the easiest way without UI is the "bcdedit" toggle used
-            // behind the scenes, but safest portable option is to launch mdsched.
+            // mdsched.exe takes no arguments: it always asks, in its own window, whether to restart now or check at the
+            // next start.
             using var proc = Process.Start(new ProcessStartInfo
             {
                 FileName = SysManager.Helpers.SystemPaths.ResolveSystemTool("mdsched.exe"),

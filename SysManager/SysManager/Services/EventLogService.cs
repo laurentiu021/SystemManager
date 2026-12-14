@@ -13,8 +13,9 @@ namespace SysManager.Services;
 /// <summary>
 /// Reads entries from the Windows event logs (System/Application/Security/Setup)
 /// via the modern EventLogReader API and projects them into our friendly
-/// FriendlyEventEntry model. Filtering is done with XPath to keep the OS-side
-/// query fast and avoid pulling millions of rows into memory.
+/// FriendlyEventEntry model. The XPath query narrows the records by time, provider and event ID, so millions of rows
+/// are never pulled into memory; severity is filtered record by record in managed code by <see cref="Matches"/>,
+/// for the reason given in <see cref="BuildXPath"/>.
 /// </summary>
 public sealed partial class EventLogService
 {
@@ -89,7 +90,10 @@ public sealed partial class EventLogService
     /// <summary>
     /// The read loop, over a caller-supplied record source.
     /// </summary>
-    /// <param name="opt">Query options; only <see cref="EventLogQueryOptions.MaxResults"/> and the log name are used here.</param>
+    /// <param name="opt">
+    /// Query options. The loop uses <see cref="EventLogQueryOptions.MaxResults"/>, and
+    /// <see cref="EventLogQueryOptions.Severities"/> through <see cref="Matches"/>; the query had the rest.
+    /// </param>
     /// <param name="readNext">
     /// Produces the next record, or null at the end of the result set. Separated from
     /// <see cref="EventLogReader"/> so the failure and cancellation paths can be tested: there is no way to
@@ -402,8 +406,8 @@ public sealed partial class EventLogService
     };
 
     /// <summary>
-    /// Builds an XPath query string for EventLogQuery. Severity filter maps
-    /// to Level numbers understood by the Event Log service.
+    /// Builds the XPath query string for EventLogQuery: the time, provider and event ID clauses. Severity is not one,
+    /// on purpose, and is filtered per record by <see cref="Matches"/>; the comment in the body says why.
     /// </summary>
     private static string BuildXPath(EventLogQueryOptions opt)
     {

@@ -12,7 +12,7 @@ using SysManager.Services;
 namespace SysManager.ViewModels;
 
 /// <summary>
-/// Volume Control tab — a per-application volume mixer over the default render endpoint.
+/// Volume Control tab — a per-application volume mixer over every active output device, the default one first.
 /// Lists each app that is playing audio with a volume slider, mute toggle, and a live peak
 /// meter. Two loops drive it, both idle while the tab is hidden and both sampling off the UI
 /// thread: membership + volume/mute reconcile on a ~1&#160;s cadence (mirroring

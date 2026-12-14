@@ -15184,9 +15184,9 @@ public partial class ArchitectureTests
             @"@""SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run""",
             source, StringComparison.Ordinal);
 
-        // Both hives: the key exists under HKCU and HKLM, and bundleware writes whichever it can. The per-user one is
-        // the signed-in account's hive, which the scan is handed (#3367).
-        foreach (var hive in new[] { "currentUser, \"HKCU\"", "Registry.LocalMachine, \"HKLM\"" })
+        // Both hives: the key exists under HKCU and HKLM, and bundleware writes whichever it can. The scan is handed
+        // both, the signed-in account's (#3367) and the machine's (#3270).
+        foreach (var hive in new[] { "currentUser, \"HKCU\"", "localMachine, \"HKLM\"" })
         {
             Assert.Contains(
                 $"ReadRunKey({hive}, PolicyRunKey, StartupSource.PolicyRun, results)",
@@ -17923,12 +17923,13 @@ public partial class ArchitectureTests
         // And that the pipeline actually runs the post-pass. Every VerifySignatures test calls it directly,
         // so deleting the call from Scan() would leave all of them green while the column rendered nothing
         // on a real machine — the same shape of gap as an unbound property, one level up.
-        // The overload that is handed the signed-in account's hive and Startup folder does the work (#3367).
+        // The overload that is handed the signed-in account's hive and Startup folder (#3367), and the machine's hive
+        // and all-users folder (#3270), does the work.
         var scan = SliceMethod(service,
-            "internal static StartupScan Scan(Func<List<StartupEntry>, bool> readScheduledTasks, RegistryKey currentUser,");
+            "string userStartupFolder, RegistryKey localMachine, string commonStartupFolder)");
         foreach (var pass in new[]
                  {
-                     "EnrichWithDescriptions(results)", "ApplyApprovedState(results, currentUser, Registry.LocalMachine)",
+                     "EnrichWithDescriptions(results)", "ApplyApprovedState(results, currentUser, localMachine)",
                      "VerifySignatures(results)",
                  })
         {

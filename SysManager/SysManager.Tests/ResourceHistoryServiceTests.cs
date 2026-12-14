@@ -344,19 +344,21 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    // skipHardwareInit: none of these tests read a sensor, and probing real hardware in a unit
-    // test would make it environment-dependent.
-    private ResourceHistoryService NewService() => new(
-        new SystemInfoService(),
-        new TemperatureService(new DiskHealthService(), skipHardwareInit: true),
-        _dir);
+    /// <summary>A service on a clock stopped at <see cref="Noon"/>, which the samples are seeded from too.</summary>
+    /// <remarks>
+    /// Seeded from the local clock and loaded against the real one, "30 minutes ago" was really 90 minutes old in the
+    /// half hour after the autumn clock change and fell out of a one-hour range: CI runs in UTC and never showed it,
+    /// a local run at that time failed (#3270). skipHardwareInit: none of these tests read a sensor, and probing real
+    /// hardware in a unit test would make it environment-dependent.
+    /// </remarks>
+    private ResourceHistoryService NewService() => ServiceAt(Noon);
 
     private string DataPath => Path.Combine(_dir, "resource-history.ndjson");
 
     private void Seed(params ResourceSample[] samples)
         => File.WriteAllLines(DataPath, samples.Select(ResourceHistoryService.Serialize));
 
-    private static ResourceSample At(DateTime t, double cpu = 10)
+    private static ResourceSample At(DateTimeOffset t, double cpu = 10)
         => new(t, cpu, 20, null, null, null);
 
     // ── The seam itself ─────────────────────────────────────────────────────
@@ -397,7 +399,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
     [Fact]
     public async Task LoadAsync_ReadsOnlyItsOwnDirectory()
     {
-        var now = DateTime.Now;
+        var now = Noon;
         Seed(At(now.AddMinutes(-1)));
 
         using var mine = NewService();
@@ -419,7 +421,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
     [Fact]
     public async Task LoadAsync_ExcludesSamplesOlderThanTheRange()
     {
-        var now = DateTime.Now;
+        var now = Noon;
         Seed(
             At(now.AddDays(-3)),      // outside a 1-hour range
             At(now.AddMinutes(-30)),  // inside
@@ -436,7 +438,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
     {
         // The file is append-only and time-ordered, and LoadAsync walks it backwards then reverses.
         // Chart code depends on this order, so it is asserted rather than assumed.
-        var now = DateTime.Now;
+        var now = Noon;
         Seed(At(now.AddMinutes(-30), cpu: 1), At(now.AddMinutes(-20), cpu: 2), At(now.AddMinutes(-10), cpu: 3));
 
         using var service = NewService();
@@ -448,7 +450,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
     [Fact]
     public async Task LoadAsync_SkipsMalformedLinesWithoutFailing()
     {
-        var now = DateTime.Now;
+        var now = Noon;
         File.WriteAllLines(DataPath,
         [
             "not json at all",
@@ -470,7 +472,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         // read by a background sampler the user never invoked: an unhandled throw there is a crash
         // with no action that caused it. A deny-read ACL is what actually produces it — a directory
         // in the file's place does not, because File.Exists returns false and the guard short-circuits.
-        Seed(At(DateTime.Now.AddMinutes(-1)));
+        Seed(At(Noon.AddMinutes(-1)));
 
         var identity = WindowsIdentity.GetCurrent().User;
         // Asserted rather than returned on. The property is nullable only because an anonymous token has no
@@ -527,7 +529,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
 
     private void SeedAcrossTheOptions()
     {
-        var now = DateTime.Now;
+        var now = Noon;
         Seed(At(now.AddDays(-40)), At(now.AddDays(-20)), At(now.AddMinutes(-5)));
     }
 
@@ -622,8 +624,8 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         using var service = NewService();
         Assert.Null(await service.OldestSampleOutsideAsync(7));   // no history yet
 
-        var oldest = DateTime.Now.AddDays(-20);
-        Seed(At(oldest), At(DateTime.Now.AddMinutes(-5)));
+        var oldest = Noon.AddDays(-20);
+        Seed(At(oldest), At(Noon.AddMinutes(-5)));
 
         Assert.Equal(oldest, await service.OldestSampleOutsideAsync(7));
         Assert.Null(await service.OldestSampleOutsideAsync(30));

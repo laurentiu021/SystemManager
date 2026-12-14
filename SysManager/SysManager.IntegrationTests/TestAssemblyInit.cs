@@ -7,6 +7,8 @@ using System.Runtime.CompilerServices;
 using SysManager.Helpers;
 using SysManager.Services;
 
+[assembly: AssemblyFixture(typeof(SysManager.IntegrationTests.TestRunFolder))]
+
 namespace SysManager.IntegrationTests;
 
 /// <summary>
@@ -43,19 +45,56 @@ namespace SysManager.IntegrationTests;
 /// </summary>
 internal static class TestAssemblyInit
 {
+    /// <summary>The folder each run makes its own folder in.</summary>
+    internal static readonly string RunsFolder = Path.Combine(Path.GetTempPath(), "SysManagerTestRun");
+
+    /// <summary>This run's own folder, which the redirected folders and the activity log are in.</summary>
+    internal static string RunDirectory { get; private set; } = "";
+
     [ModuleInitializer]
     internal static void Init()
     {
-        // Not CreateTempSubdirectory: this directory outlives every test in the assembly and is
-        // deliberately never cleaned up here — the run has no "after all tests" hook, and leaving a
-        // few kilobytes in TEMP is strictly better than a test writing to the real profile.
-        var dir = Path.Combine(
-            Path.GetTempPath(), "SysManagerTestRun", Guid.NewGuid().ToString("N"));
+        // Not CreateTempSubdirectory: this directory outlives every test in the assembly. TestRunFolder,
+        // an assembly fixture, deletes it once the last test has finished (#3270).
+        var dir = Path.Combine(RunsFolder, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
+        RunDirectory = dir;
 
         AppDataFolders.Local = Path.Combine(dir, "Local");
         AppDataFolders.Roaming = Path.Combine(dir, "Roaming");
         ActivityLogService.Instance = new ActivityLogService(dir);
         MachineRegistry.Root = null;
+    }
+}
+
+/// <summary>
+/// Deletes this run's folder once the last test in the assembly has finished.
+/// </summary>
+/// <remarks>
+/// Every run left its <c>%TEMP%\SysManagerTestRun\&lt;guid&gt;</c> folder behind, on the reasoning that the run had no
+/// "after all tests" hook. xUnit v3 has one: an assembly fixture is disposed after the last test (#3270). The delete is
+/// recursive, so it refuses any folder that is not directly inside <see cref="TestAssemblyInit.RunsFolder"/>.
+/// </remarks>
+public sealed class TestRunFolder : IDisposable
+{
+    public void Dispose() => Delete(TestAssemblyInit.RunDirectory);
+
+    /// <summary>Deletes <paramref name="dir"/> and what is in it, when it is a run's own folder; false otherwise.</summary>
+    internal static bool Delete(string dir)
+    {
+        if (string.IsNullOrEmpty(dir)
+            || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(dir)),
+                              Path.TrimEndingDirectorySeparator(Path.GetFullPath(TestAssemblyInit.RunsFolder)),
+                              StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        try
+        {
+            Directory.Delete(dir, recursive: true);
+            return true;
+        }
+        catch (DirectoryNotFoundException) { return true; /* already gone */ }
+        catch (IOException) { return false; /* a file a late writer still holds: the folder stays, as before */ }
+        catch (UnauthorizedAccessException) { return false; /* likewise, a file it may not delete */ }
     }
 }

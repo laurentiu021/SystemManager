@@ -138,6 +138,16 @@ public sealed class StartupService : IDisposable
     /// </summary>
     internal static StartupScan Scan(Func<List<StartupEntry>, bool> readScheduledTasks, RegistryKey currentUser,
         string userStartupFolder)
+        => Scan(readScheduledTasks, currentUser, userStartupFolder, Registry.LocalMachine,
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup));
+
+    /// <summary>
+    /// The scan, with the machine-wide Run keys and StartupApproved state read under <paramref name="localMachine"/>
+    /// and the all-users Startup folder at <paramref name="commonStartupFolder"/>, so a test scans a tree it built
+    /// rather than whatever this PC happens to have, which checked nothing where a kind of entry was missing (#3270).
+    /// </summary>
+    internal static StartupScan Scan(Func<List<StartupEntry>, bool> readScheduledTasks, RegistryKey currentUser,
+        string userStartupFolder, RegistryKey localMachine, string commonStartupFolder)
     {
         List<StartupEntry> results = [];
 
@@ -147,26 +157,24 @@ public sealed class StartupService : IDisposable
 
         // HKLM Run keys
         foreach (var (keyPath, source) in MachineRunKeys)
-            ReadRunKey(Registry.LocalMachine, "HKLM", keyPath, source, results);
+            ReadRunKey(localMachine, "HKLM", keyPath, source, results);
 
         // The policy Run key in both hives. Read last so a program registered in both a normal Run key
         // and the policy key keeps its disableable entry first in the list.
         ReadRunKey(currentUser, "HKCU", PolicyRunKey, StartupSource.PolicyRun, results);
-        ReadRunKey(Registry.LocalMachine, "HKLM", PolicyRunKey, StartupSource.PolicyRun, results);
+        ReadRunKey(localMachine, "HKLM", PolicyRunKey, StartupSource.PolicyRun, results);
 
         // Shell startup folders (user + common). The common (all-users) folder's enabled/disabled
         // state lives under HKLM, not HKCU — flag it so ApplyApprovedState/SetEnabledAsync target
         // the right hive (see #1430).
         ReadStartupFolder(userStartupFolder, "User Startup Folder", isCommon: false, results);
-        ReadStartupFolder(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),
-            "Common Startup Folder", isCommon: true, results);
+        ReadStartupFolder(commonStartupFolder, "Common Startup Folder", isCommon: true, results);
 
         // Task Scheduler logon tasks
         var scheduledTasksListed = readScheduledTasks(results);
 
         // Check StartupApproved to determine enabled/disabled state
-        ApplyApprovedState(results, currentUser, Registry.LocalMachine);
+        ApplyApprovedState(results, currentUser, localMachine);
 
         // Attach the plain-language description + provenance the app already ships in
         // ProcessDescriptions.json. Done once, over the finished list, rather than at each of the three

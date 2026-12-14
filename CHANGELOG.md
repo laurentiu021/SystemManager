@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.54] - 2026-12-14
+
+**System Logs says when a list stopped at its maximum, and the link from Recent Changes reads as far back as it can.**
+
+### Fixed
+- A load that reached the maximum number of events said "Loaded 500 events from Application" like any other, so
+  nothing said that older events were left out. It now says only the newest are shown, and how to see more.
+- Recent Changes' link to the crashes it counted opened System Logs at the default maximum of 500, so over 30 or 90
+  days, on a PC whose Application log holds more errors than that, the older crashes it counted were not loaded at
+  all. An arrival from a link now reads up to the largest maximum (#3409).
+
 ## [1.137.53] - 2026-12-14
 
 **The icon lookup names the Windows function it calls, as every other text-passing call in SysManager does.**

@@ -12,8 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.38] - 2026-12-14
 
-**The Dashboard, System Health, System Report and the tray's disk warning keep reading the disks when Windows refuses
-a query.**
+**Three fixes: the disks keep being read when Windows refuses a query, Volume Control keeps following new apps after
+you switch the output device, and Speed Test's time limits end a stalled test and say so.**
 
 ### Fixed
 - When Windows refused one of the queries for the PC's details with access denied, instead of the WMI errors those

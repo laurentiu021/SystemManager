@@ -524,8 +524,10 @@ public partial class ArchitectureTests
         Assert.Equal("GpuTelemetryService, PowerShellRunner, WingetService",
             string.Join(", ", perConsumer.Order(StringComparer.Ordinal)));
 
-        var graphBuilds = Construction().Matches(graph)
-            .GroupBy(m => m.Groups["type"].Value, StringComparer.Ordinal)
+        // Both spellings: a target-typed new( counts for the type it is declared as (#3421).
+        var graphBuilds = Construction().Matches(graph).Select(m => m.Groups["type"].Value)
+            .Concat(TargetTypedConstruction().Matches(graph).Select(m => m.Groups["type"].Value))
+            .GroupBy(t => t, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         Assert.True(graphBuilds.Values.Sum() >= 100, $"only {graphBuilds.Values.Sum()} constructions were read from "
             + "BuildDesignerGraph. The pattern stopped matching, so this would pass while checking nothing.");
@@ -534,8 +536,10 @@ public partial class ArchitectureTests
             .Where(b => containerBuilds.TryGetValue(b.Key, out var n) && b.Value > n)
             .Select(b => $"{b.Key}: built {b.Value} times here, {containerBuilds[b.Key]} by the container")
             .ToList();
+        // Held in a local however it is declared: var, the type, or an interface it implements (#3421).
         var heldInALocal = perConsumer
-            .Where(t => Regex.IsMatch(graph, @"\bvar\s+\w+\s*=\s*new\s+" + Regex.Escape(t) + @"\s*\("))
+            .Where(t => Regex.IsMatch(graph, @"\b[A-Za-z_]\w*\??\s+\w+\s*=\s*new\s+" + Regex.Escape(t) + @"\s*\(")
+                        || Regex.IsMatch(graph, @"(?<![\w.])" + Regex.Escape(t) + @"\??\s+\w+\s*=\s*new\s*\("))
             .Select(t => $"{t}: held in a local, where the container gives each consumer its own")
             .ToList();
 
@@ -625,6 +629,10 @@ public partial class ArchitectureTests
     /// <summary><c>new T(</c>, with or without a namespace in front of <c>T</c>.</summary>
     [GeneratedRegex(@"\bnew\s+(?:\w+\.)*(?<type>[A-Z]\w*)\s*\(")]
     private static partial Regex Construction();
+
+    /// <summary>A target-typed <c>new(</c>, with the type it is declared as: <c>T name = new(</c> or <c>T name =&gt; new(</c>.</summary>
+    [GeneratedRegex(@"(?<![\w.])(?:\w+\.)*(?<type>[A-Z]\w*)\??\s+[A-Za-z_]\w*\s*(?:=>|=)\s*new\s*\(")]
+    private static partial Regex TargetTypedConstruction();
 
     /// <summary>
     /// Every type in the app with a constructor that takes a <c>configDir</c>, keyed by name, and all of its
@@ -15281,7 +15289,7 @@ public partial class ArchitectureTests
             if (code.Contains("NvAPIWrapper", StringComparison.Ordinal))
                 apiFiles.Add(relative);
 
-            if (NvidiaReaderConstruction().IsMatch(code))
+            if (ConstructionsOf(code, "NvidiaGpuReader") > 0)
             {
                 constructions.Add(relative);
                 if (!mayConstruct.ContainsKey(relative))
@@ -15316,7 +15324,7 @@ public partial class ArchitectureTests
         // It built two, one for each, until the graph was made to share what the container shares; those two tabs read
         // their GPU LOAD through IGpuTelemetry (#2857).
         var designer = WithoutComments(File.ReadAllText(Path.Combine(appDir, "ViewModels", "MainWindowViewModel.cs")));
-        Assert.Single(NvidiaReaderConstruction().Matches(designer));
+        Assert.Equal(1, ConstructionsOf(designer, "NvidiaGpuReader"));
         var temperatureServices = Regex.Matches(designer, @"\bnew\s+TemperatureService\s*\(").Count;
         Assert.True(temperatureServices >= 1 && designer.Split("nvidia: nvidia").Length - 1 == temperatureServices,
             "the designer graph must pass its one reader to every temperature service it builds, or that graph "
@@ -15326,13 +15334,44 @@ public partial class ArchitectureTests
             "NVIDIA's API must have exactly one owner:\n  - " + string.Join("\n  - ", offenders));
     }
 
-    /// <summary>Captures a construction of the concrete reader, which only the wiring sites may do.</summary>
-    [GeneratedRegex(@"new\s+NvidiaGpuReader\s*\(", RegexOptions.Compiled)]
-    private static partial Regex NvidiaReaderConstruction();
+    /// <summary>
+    /// How many times <paramref name="code"/> constructs <paramref name="type"/>, written either way: <c>new T(</c>, with
+    /// or without a namespace, or a target-typed <c>new(</c> where the declared type is <c>T</c>, as a field, a local, a
+    /// <c>using</c> or an expression-bodied member (#3421).
+    /// </summary>
+    /// <remarks>
+    /// The single-owner guards and the designer-graph count matched only <c>new T(</c>, while target-typed <c>new(</c> is
+    /// this code's usual idiom, so a second owner written that way passed all of them.
+    /// </remarks>
+    private static int ConstructionsOf(string code, string type)
+    {
+        var name = Regex.Escape(type);
+        return Regex.Matches(code, @"\bnew\s+(?:[A-Za-z_]\w*\.)*" + name + @"\s*\(").Count
+            + Regex.Matches(code, @"(?<![\w.])(?:[A-Za-z_]\w*\.)*" + name
+                + @"\??\s+[A-Za-z_]\w*\s*(?:=>|=)\s*new\s*\(").Count;
+    }
 
-    /// <summary>Captures a construction of the concrete GPU telemetry service.</summary>
-    [GeneratedRegex(@"new\s+GpuTelemetryService\s*\(", RegexOptions.Compiled)]
-    private static partial Regex GpuTelemetryConstruction();
+    /// <summary>
+    /// <see cref="ConstructionsOf"/> counts both spellings, and nothing that is not one: the controls for the guards
+    /// that read through it (#3421).
+    /// </summary>
+    [Fact]
+    public void ConstructionsOf_CountsBothSpellings_AndNothingElse()
+    {
+        Assert.Equal(1, ConstructionsOf("var s = new ManagementObjectSearcher(query);", "ManagementObjectSearcher"));
+        Assert.Equal(1, ConstructionsOf("var s = new System.Management.ManagementObjectSearcher(q);",
+            "ManagementObjectSearcher"));
+        Assert.Equal(1, ConstructionsOf("using ManagementObjectSearcher s = new(query);", "ManagementObjectSearcher"));
+        Assert.Equal(1, ConstructionsOf("private readonly NvidiaGpuReader _own = new();", "NvidiaGpuReader"));
+        Assert.Equal(1, ConstructionsOf("GpuTelemetryService _gpu = new();", "GpuTelemetryService"));
+        Assert.Equal(1, ConstructionsOf("private GpuTelemetryService? Gpu => new();", "GpuTelemetryService"));
+        Assert.Equal(1, ConstructionsOf("SpeedTestHistoryService h2 = new(lookRecords);", "SpeedTestHistoryService"));
+
+        Assert.Equal(0, ConstructionsOf("IGpuTelemetry gpu = new FakeGpu();", "GpuTelemetryService"));
+        Assert.Equal(0, ConstructionsOf("MyGpuTelemetryService g = new();", "GpuTelemetryService"));
+        Assert.Equal(0, ConstructionsOf("GpuTelemetryService gpu = existing;", "GpuTelemetryService"));
+        Assert.Equal(0, ConstructionsOf("new GpuTelemetryServiceTests()", "GpuTelemetryService"));
+    }
 
     /// <summary>
     /// Each reader of the GPU owns one GPU telemetry service, and nothing else builds one: it holds an OPEN PDH query
@@ -15368,7 +15407,7 @@ public partial class ArchitectureTests
             var relative = Path.GetRelativePath(appDir, file).Replace(Path.DirectorySeparatorChar, '/');
             var code = WithoutComments(File.ReadAllText(file));
 
-            if (GpuTelemetryConstruction().IsMatch(code) && !mayConstruct.ContainsKey(relative))
+            if (ConstructionsOf(code, "GpuTelemetryService") > 0 && !mayConstruct.ContainsKey(relative))
                 offenders.Add($"{relative} builds its own GpuTelemetryService. Take IGpuTelemetry instead, and the "
                     + "container gives the consumer one of its own.");
 
@@ -15389,7 +15428,7 @@ public partial class ArchitectureTests
         // The designer graph builds one for each of the two consumers, the Dashboard and Resource History, as the
         // container does.
         var designer = WithoutComments(File.ReadAllText(Path.Combine(appDir, "ViewModels", "MainWindowViewModel.cs")));
-        Assert.Equal(2, GpuTelemetryConstruction().Matches(designer).Count);
+        Assert.Equal(2, ConstructionsOf(designer, "GpuTelemetryService"));
 
         Assert.True(offenders.Count == 0,
             "the GPU telemetry service is built only for its consumers:\n  - " + string.Join("\n  - ", offenders));
@@ -21526,9 +21565,6 @@ public partial class ArchitectureTests
     [GeneratedRegex(@"_query[A-Z]\w*\(")]
     private static partial Regex QuerySeamCallInLock();
 
-    /// <summary>Constructing a <c>ManagementObjectSearcher</c> directly, by either name it can be written with.</summary>
-    [GeneratedRegex(@"\bnew\s+(?:System\.Management\.)?ManagementObjectSearcher\s*\(")]
-    private static partial Regex RawManagementObjectSearcherConstruction();
 
     /// <summary>
     /// Every <c>ManagementObjectSearcher</c> in the app is built through <c>Helpers/Wmi</c>, with no exception.
@@ -21564,7 +21600,7 @@ public partial class ArchitectureTests
                      .Where(f => !string.Equals(f, wmiHelper, StringComparison.OrdinalIgnoreCase)))
         {
             var code = WithoutComments(File.ReadAllText(file));
-            if (RawManagementObjectSearcherConstruction().IsMatch(code))
+            if (ConstructionsOf(code, "ManagementObjectSearcher") > 0)
                 offenders.Add(Path.GetRelativePath(appDir, file));
         }
 

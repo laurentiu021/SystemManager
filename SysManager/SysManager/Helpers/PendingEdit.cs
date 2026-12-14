@@ -22,5 +22,14 @@ internal static class PendingEdit
     /// <summary>Commits the edit in <paramref name="focused"/>, when it is a box with one.</summary>
     public static void Commit(IInputElement? focused)
     {
+        switch (focused)
+        {
+            case TextBox { TemplatedParent: ComboBox { IsEditable: true } combo }:
+                combo.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+                break;
+            case TextBox box:
+                box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+                break;
+        }
     }
 }

@@ -100,6 +100,13 @@ public sealed partial class DeepCleanupViewModel : ElevatedViewModelBase
     // Not during a clean either: a scan started then was refused by the tab's own lock (#3417).
     private bool CanScan => !IsScanning && !IsCleaning;
 
+    /// <summary>The empty card's title.</summary>
+    public string EmptyTitle => "Nothing scanned yet";
+
+    /// <summary>The line under <see cref="EmptyTitle"/>.</summary>
+    public string EmptyMessage =>
+        "Press Scan above and SysManager will list what it found, with sizes, so you can pick what goes.";
+
     // The taskbar button follows Progress, and this tab's two bars bind figures of their own (#2596).
     partial void OnScanProgressChanged(int value) => ShowOnTaskbar(value);
     partial void OnCleanProgressChanged(int value) => ShowOnTaskbar(value);

@@ -10,6 +10,21 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.51] - 2026-12-14
+
+**Browser Cleaner, Deep Cleanup and Display Profiles say they are still looking while they are, and Settings Watchdog
+no longer shows "No changes detected" when nothing was compared.**
+
+### Fixed
+- Browser Cleaner said "No browser data found. Press Scan…" for the whole first scan, with Scan greyed out; Deep
+  Cleanup kept "Nothing scanned yet" and its prompt to press Scan under a scan's live progress; and Display Profiles
+  said no resolutions were reported while it was still reading them. Each now says it is still looking, and Browser
+  Cleaner says "Not scanned yet" until a scan has finished.
+- Settings Watchdog's drift card showed a check mark and "No changes detected" when there was no baseline yet, and
+  when the saved one could not be read, while the line under it said nothing was compared. It now says there is no
+  baseline yet, or that the saved one could not be read, and shows the check mark only after a real comparison
+  (#3384).
+
 ## [1.137.50] - 2026-12-14
 
 **Task Scheduler, Restore Points, Services and Startup Manager say they are still reading, rather than that there is

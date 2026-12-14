@@ -162,6 +162,33 @@ public class DisplayProfileViewModelTests
         return vm;
     }
 
+    /// <summary>
+    /// The empty mode list says the modes are being read while they are. It said "No supported resolutions were
+    /// reported for this display" while the modes were still loading (#3384).
+    /// </summary>
+    [Fact]
+    public async Task TheEmptyModeList_SaysTheModesAreBeingRead_WhileTheyAre()
+    {
+        using var reading = new ManualResetEventSlim(false);
+        var service = Substitute.For<IDisplayProfileService>();
+        service.GetDisplays().Returns([Laptop]);
+        service.GetSupportedModes(Arg.Any<string>()).Returns(_ =>
+        {
+            // Bounded, so a read nothing releases fails the test instead of hanging the suite.
+            Assert.True(reading.Wait(TimeSpan.FromSeconds(10)));
+            return (IReadOnlyList<DisplayMode>)[];
+        });
+        service.GetCurrentMode(Arg.Any<string>()).Returns(At60);
+        var vm = new DisplayProfileViewModel(service, new HeldTimers());
+        await vm.InitializationComplete;   // the displays are read, and the mode load is held
+
+        Assert.Equal("Reading display modes…", vm.ModesEmptyTitle);
+
+        reading.Set();
+        await vm.InitializationComplete;
+        Assert.Equal("No display modes found", vm.ModesEmptyTitle);
+    }
+
     [Fact]
     public async Task F5_ReadsTheDisplaysAgain()
     {

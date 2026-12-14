@@ -58,6 +58,16 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
     /// </remarks>
     [ObservableProperty] private bool _isActive;
 
+    /// <summary>The drift card's empty title.</summary>
+    public string DriftEmptyTitle => "No changes detected";
+
+    /// <summary>The line under <see cref="DriftEmptyTitle"/>.</summary>
+    public string DriftEmptyMessage => "Save a baseline, then check back after a Windows update. Any setting that "
+        + "drifted from your baseline will appear here, ready to restore.";
+
+    /// <summary>The drift card's empty glyph: a check mark.</summary>
+    public string DriftEmptyGlyph => "\uE73E";
+
     // True when a baseline file is there and could not be read or used. It is not "no baseline yet": saving
     // over it without asking replaced a baseline the user could not see (#2521).
     private bool _baselineUnusable;

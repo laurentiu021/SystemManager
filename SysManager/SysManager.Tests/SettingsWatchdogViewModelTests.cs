@@ -130,6 +130,29 @@ public class SettingsWatchdogViewModelTests
         finally { DialogService.Instance = prev; }
     }
 
+    /// <summary>
+    /// The drift card shows the check mark and "No changes detected" only after a comparison, and otherwise says there is
+    /// no baseline yet or that the saved one could not be read. It said "No changes detected" in all three (#3384).
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, "No baseline yet", false)]
+    [InlineData(false, true, "Nothing compared", false)]
+    [InlineData(true, false, "No changes detected", true)]
+    public async Task TheDriftCard_SaysNoChangesOnlyAfterAComparison(
+        bool hasBaseline, bool fileExists, string title, bool checkMark)
+    {
+        var svc = Substitute.For<ISettingsWatchdogService>();
+        svc.Catalog.Returns([]);
+        svc.LoadBaseline().Returns(hasBaseline ? new BaselineSnapshot(new DateTime(2026, 1, 1), []) : null);
+        svc.BaselineFileExists.Returns(fileExists);
+        svc.DetectDrift(Arg.Any<BaselineSnapshot>(), Arg.Any<IReadOnlyDictionary<string, int?>>()).Returns([]);
+        var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
+
+        Assert.Equal(title, vm.DriftEmptyTitle);
+        Assert.Equal(checkMark, vm.DriftEmptyGlyph == "\uE73E");
+    }
+
     [Fact]
     public async Task SaveBaseline_OverABaselineThatCouldNotBeRead_Asks_AndKeepsItWhenDeclined()
     {

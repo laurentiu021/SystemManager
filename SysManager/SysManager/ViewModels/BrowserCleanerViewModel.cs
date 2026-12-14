@@ -53,6 +53,12 @@ public sealed partial class BrowserCleanerViewModel : ViewModelBase, ISearchDest
     public BulkObservableCollection<BrowserCleanupItem> Items { get; } = new();
 
     [ObservableProperty] private bool _hasItems;
+
+    /// <summary>The empty list's title.</summary>
+    public string EmptyTitle => "No browser data found";
+
+    /// <summary>The line under <see cref="EmptyTitle"/>.</summary>
+    public string EmptyMessage => "Press Scan to look for cleanable cache, history, and cookies.";
     [ObservableProperty] private string _totalSelectedDisplay = "";
 
     /// <summary>The extensions, one group per browser profile that has any or could not be read.</summary>

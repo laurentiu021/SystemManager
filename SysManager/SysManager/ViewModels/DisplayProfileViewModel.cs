@@ -65,6 +65,12 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
     public BulkObservableCollection<DisplayDevice> Displays { get; } = new();
     public BulkObservableCollection<DisplayMode> Modes { get; } = new();
 
+    /// <summary>The empty mode list's title.</summary>
+    public string ModesEmptyTitle => "No display modes found";
+
+    /// <summary>The line under <see cref="ModesEmptyTitle"/>.</summary>
+    public string ModesEmptyMessage => "No supported resolutions were reported for this display.";
+
     [ObservableProperty] private DisplayDevice? _selectedDisplay;
     [ObservableProperty] private DisplayMode? _selectedMode;
     [ObservableProperty] private DisplayMode? _currentMode;

@@ -174,13 +174,18 @@ public sealed partial class BulkInstallerViewModel : ElevatedViewModelBase
 
         InitializeAsync(async () =>
         {
-            await Task.WhenAll(LoadIconsAsync(), MarkInstalledAppsAsync()).ConfigureAwait(false);
+            // The installed check first, so winget's list does not wait for the icons (#3426).
+            await Task.WhenAll(MarkInstalledAppsAsync(), LoadIconsAsync()).ConfigureAwait(false);
         });
     }
 
     private async Task LoadIconsAsync()
     {
-        foreach (var app in Apps.ToList())
+        // Off the caller's thread before the first read: a cached icon is read and decoded with no wait, so the loop
+        // ran on the window's thread from the constructor and froze it for every cached icon (#3426).
+        var apps = Apps.ToList();
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        foreach (var app in apps)
         {
             var icon = await _getIcon(app.WingetId).ConfigureAwait(false);
             if (icon != null)

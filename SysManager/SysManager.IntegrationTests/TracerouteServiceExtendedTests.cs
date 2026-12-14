@@ -28,20 +28,6 @@ public class TracerouteServiceExtendedTests
     }
 
     [Fact]
-    public async Task RunAsync_EmptyHost_ThrowsOrYieldsEmpty()
-    {
-        var svc = new TracerouteService { MaxHops = 1, TimeoutMs = 200, ProbesPerHop = 1 };
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        var ex = await Record.ExceptionAsync(async () =>
-        {
-            var hops = await svc.RunAsync("", cts.Token);
-            Assert.NotNull(hops);
-        });
-        // Either throws (invalid host) or returns — both acceptable.
-        _ = ex;
-    }
-
-    [Fact]
     public async Task RunAsync_MaxHopsLimitsIterations()
     {
         var svc = new TracerouteService { MaxHops = 2, TimeoutMs = 200, ProbesPerHop = 1 };

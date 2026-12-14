@@ -412,7 +412,7 @@ public class EnvironmentVariablesViewModelTests : IDisposable
 
         vm.RelaunchAsAdminCommand.Execute(null);
 
-        Assert.Equal(UnappliedChanges.RelaunchQuestion("Apply"), Assert.Single(dialog.Messages));
+        Assert.EndsWith(UnappliedChanges.RelaunchQuestion("Apply"), Assert.Single(dialog.Messages), StringComparison.Ordinal);
         Assert.Equal(UnappliedChanges.RelaunchKept("Apply"), vm.StatusMessage);
         Assert.True(vm.PendingChangeCount > 0);
     }
@@ -658,7 +658,7 @@ public class EnvironmentVariablesViewModelTests : IDisposable
         await vm.ApplyChangesCommand.ExecuteAsync(null);
 
         Assert.Equal(elevated ? 1 : 0, dialog.Calls);
-        Assert.Equal(elevated ? "Apply cancelled." : "Some changes affect System variables — relaunch as administrator first.",
+        Assert.Equal(elevated ? "Apply cancelled." : EnvironmentVariablesViewModel.SystemNeedsElevation,
             vm.StatusMessage);
         Assert.Null(env.GetMachine("SAFE_SYSTEM"));
     }

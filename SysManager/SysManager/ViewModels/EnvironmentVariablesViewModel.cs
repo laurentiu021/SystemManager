@@ -267,19 +267,26 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
         // directory-existence check is meaningless and would flag every entry as
         // "missing". Only annotate IsMissing for genuine directory lists (PATH/*PATH).
         var checkMissing = SelectedVariable?.IsDirectoryList == true;
+        // PATH holds folders; another list, CLASSPATH say, names files too, a .jar or a .zip, which read as missing
+        // folders (#3311).
+        var filesCount = SelectedVariable is { } list && !list.Name.Equals("Path", StringComparison.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         List<(PathEntry Entry, Task<bool> Check)> waiting = [];
         foreach (var entry in PathEntries)
         {
             var folder = FolderOf(entry.Directory);
             entry.IsDuplicate = !seen.Add(folder.TrimEnd('\\', '/'));
-            if (!checkMissing || string.IsNullOrWhiteSpace(folder) || IsUnexpanded(folder) || IsOnTheNetwork(folder))
+            // Not a full path, "." in CLASSPATH say, is read from a folder that is not known here, and is not called missing.
+            if (!checkMissing || string.IsNullOrWhiteSpace(folder) || IsUnexpanded(folder)
+                || !Path.IsPathFullyQualified(folder) || IsOnTheNetwork(folder))
             {
                 entry.IsMissing = false;
                 continue;
             }
 
-            var check = _folderChecks.GetOrAdd(folder, f => Task.Run(() => _folderExists(f)));
+            var check = filesCount
+                ? _folderChecks.GetOrAdd("file|" + folder, _ => Task.Run(() => _folderExists(folder) || _fileExists(folder)))
+                : _folderChecks.GetOrAdd(folder, f => Task.Run(() => _folderExists(f)));
             if (check.IsCompletedSuccessfully) entry.IsMissing = !check.Result;
             else waiting.Add((entry, check));
         }
@@ -467,8 +474,7 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
             || deletedEntries.Any(e => e.scope == EnvVarScope.Machine);
         if (touchesMachine && !IsElevated)
         {
-            StatusMessage = "Some changes affect System variables, which need administrator rights. Run as administrator, "
-                            + "then make the changes again: changes not applied are not kept across the restart.";
+            StatusMessage = SystemNeedsElevation;
             return;
         }
 
@@ -587,12 +593,26 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
     }
 
     /// <summary>What the status line says after Apply, from what it wrote, what Windows refused and what it left.</summary>
+    /// <remarks>
+    /// Apply stops before its question when a System change needs administrator rights it does not have, so no write
+    /// after that point failed for want of them, and every failure was still said to need them: a name with a space,
+    /// which Windows allows and SysManager does not write, was sent to Run as administrator, which changes nothing
+    /// (#3311). Worded from the cause, as Restore's line is (#2775).
+    /// </remarks>
     internal static string AppliedStatus(int applied, int refused, IReadOnlyList<string> skipped)
     {
-        var failures = refused + skipped.Count;
-        return failures == 0
-            ? $"Applied {applied} change{(applied == 1 ? "" : "s")}. Open a new terminal to see them."
-            : $"Applied {applied} change{(applied == 1 ? "" : "s")}; {failures} need administrator rights.";
+        var plural = applied == 1 ? "" : "s";
+        if (refused == 0 && skipped.Count == 0)
+            return $"Applied {applied} change{plural}. Open a new terminal to see them.";
+
+        var said = $"Applied {applied} change{plural}" + (refused > 0 ? $"; Windows refused {refused}." : ".");
+        if (skipped.Count == 0) return said;
+        var names = skipped.Count <= 3
+            ? FormatHelper.JoinForSentence([.. skipped])
+            : $"{string.Join(", ", skipped.Take(2))} and {skipped.Count - 2} more";
+        var one = skipped.Count == 1;
+        return $"{said} {names} {(one ? "was" : "were")} left as {(one ? "it is" : "they are")}: SysManager does not "
+            + "write a name with a space or that kind of character in it.";
     }
 
 
@@ -764,6 +784,14 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
 
     /// <inheritdoc/>
     protected override string? UnappliedChangesButton => PendingChangeCount > 0 ? "Apply" : null;
+
+    /// <summary>
+    /// What Apply says when a System change needs administrator rights it does not have. It sent the user to restart,
+    /// which dropped every change not applied with no word that they had to be made again (#3311).
+    /// </summary>
+    internal const string SystemNeedsElevation =
+        "Some changes affect System variables, which need administrator rights. Run as administrator, then make the "
+        + "changes again: changes not applied are not kept across the restart.";
 
     [RelayCommand]
     private async Task DiscardChanges()

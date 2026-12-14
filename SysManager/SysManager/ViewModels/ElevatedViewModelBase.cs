@@ -56,6 +56,13 @@ public abstract partial class ElevatedViewModelBase : ViewModelBase
     [RelayCommand]
     protected void RelaunchAsAdmin()
     {
+        // The restart drops what this tab has not applied, and the question about running work does not see it (#3311).
+        if (UnappliedChangesButton is { } button
+            && !Services.DialogService.Instance.Confirm(UnappliedChanges.RelaunchQuestion(button), UnappliedChanges.RelaunchTitle))
+        {
+            StatusMessage = UnappliedChanges.RelaunchKept(button);
+            return;
+        }
         if (AdminHelper.RelaunchAsAdmin())
             App.RequestShutdown();
     }

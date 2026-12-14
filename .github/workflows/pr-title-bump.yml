@@ -61,15 +61,19 @@ jobs:
           MINOR_NEXT="${MAJOR}.$((MINOR + 1)).0"
           MAJOR_NEXT="$((MAJOR + 1)).0.0"
 
-          if [[ "$TITLE" =~ ^(feat|fix)(\(.+\))?!: ]]; then
+          # Read as auto-release reads the merged commit, grep -qiE '^fix(\(.*\))?:': in any case and with an empty
+          # scope. "Fix: ..." passed here as releasing nothing, and auto-release then released it with no entry (#3271).
+          shopt -s nocasematch
+          if [[ "$TITLE" =~ ^(feat|fix)(\(.*\))?!: ]]; then
             REQUIRED="$MAJOR_NEXT"; KIND="a breaking (!) bump"
-          elif [[ "$TITLE" =~ ^feat(\(.+\))?: ]]; then
+          elif [[ "$TITLE" =~ ^feat(\(.*\))?: ]]; then
             REQUIRED="$MINOR_NEXT"; KIND="a feat: bump"
-          elif [[ "$TITLE" =~ ^fix(\(.+\))?: ]]; then
+          elif [[ "$TITLE" =~ ^fix(\(.*\))?: ]]; then
             REQUIRED="$PATCH_NEXT"; KIND="a fix: bump"
           else
             REQUIRED="${BASE_CSPROJ:-${TAG#v}}"; KIND="none"
           fi
+          shopt -u nocasematch
 
           if [ "$CSPROJ" = "$REQUIRED" ]; then
             if [ "$KIND" = "none" ]; then

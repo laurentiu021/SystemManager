@@ -190,6 +190,26 @@ public class AcceleratorRoutingTests
     }
 
     /// <summary>
+    /// F5 hands over what the focused box shows before it runs the tab's command (#3272).
+    /// </summary>
+    /// <remarks>
+    /// <c>PendingEditTests</c> pins what the commit does, and every one of those tests would still pass with the call
+    /// deleted from the handler, or made after the command ran. The handler is code-behind, so a source check is what
+    /// reaches it without a window.
+    /// </remarks>
+    [Fact]
+    public void F5_CommitsTheFocusedBox_BeforeItRunsTheCommand()
+    {
+        var handler = MethodBody(System.IO.File.ReadAllText(TestPaths.AppFile("MainWindow.xaml.cs")), "private void Window_KeyDown");
+
+        var commit = handler.IndexOf("PendingEdit.Commit(Keyboard.FocusedElement)", StringComparison.Ordinal);
+        var run = handler.IndexOf("command.Execute(null)", StringComparison.Ordinal);
+        Assert.True(commit >= 0, "the shell KeyDown handler no longer commits the focused box before F5's command.");
+        Assert.True(run >= 0, "the per-tab command is no longer run as command.Execute(null) — re-derive this guard.");
+        Assert.True(commit < run, "the focused box is committed after F5's command ran, so the command read the old value.");
+    }
+
+    /// <summary>
     /// The shell handler actually asks <c>ShellAcceleratorCommand</c>, and asks it BEFORE the per-tab
     /// lookup.
     /// </summary>

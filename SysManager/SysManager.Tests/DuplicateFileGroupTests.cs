@@ -145,6 +145,27 @@ public class DuplicateFileGroupTests
         Assert.False(middle.IsSelected);
     }
 
+    /// <summary>
+    /// The badge's tooltip said "Oldest copy" whichever copy it was on, so a copy chosen with Keep this one, perhaps the
+    /// newest, was said to be the oldest (#3279).
+    /// </summary>
+    [Fact]
+    public void TheKeepBadge_SaysWhetherTheCopyWasSuggestedOrChosen()
+    {
+        var newest = File(@"C:\photos\copy.jpg", 2026);
+        var oldest = File(@"C:\photos\original.jpg", 2019);
+        var group = GroupOf(newest, oldest);
+
+        group.ApplySuggestedKeeper();
+        Assert.Equal(DuplicateFileEntry.SuggestedReason, oldest.KeepReason);
+
+        group.SetKeeper(newest);
+        Assert.Equal(DuplicateFileEntry.ChosenReason, newest.KeepReason);
+
+        group.ApplySuggestedKeeper();   // a new scan's suggestion is a suggestion again
+        Assert.Equal(DuplicateFileEntry.SuggestedReason, oldest.KeepReason);
+    }
+
     [Fact]
     public void ApplySuggestedKeeper_MarksExactlyOne()
     {

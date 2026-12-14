@@ -168,7 +168,7 @@
                                                         VerticalAlignment="Center"
                                                         Background="{DynamicResource SuccessBgSubtle}"
                                                         BorderBrush="{DynamicResource SuccessBorder}" BorderThickness="1"
-                                                        ToolTip="Oldest copy in this group — usually the original"
+                                                        ToolTip="{Binding KeepReason}"
                                                         Visibility="{Binding IsSelected, Converter={StaticResource FlexVis}}">
                                                     <TextBlock Text="{Binding KeepLabel}" Style="{StaticResource Caption}" FontWeight="SemiBold"
                                                                Foreground="{DynamicResource SuccessText}"/>

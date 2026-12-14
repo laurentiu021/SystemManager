@@ -122,7 +122,9 @@ public sealed partial class DriversViewModel : ViewModelBase
             }
 
             _allDrivers.Clear();
-            _allDrivers.AddRange(scan.Drivers);
+            // By device name, the order the Device Name header's arrow shows: the query gives Windows' own order, and
+            // the arrow sorts nothing (#3277).
+            _allDrivers.AddRange(scan.Drivers.OrderBy(d => d.DeviceName, StringComparer.CurrentCultureIgnoreCase));
             ApplyFilter();
             HasNotScanned = false;
             Summary = $"{_allDrivers.Count} drivers found" +

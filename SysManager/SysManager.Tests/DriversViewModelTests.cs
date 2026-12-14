@@ -288,6 +288,18 @@ public class DriversViewModelTests
     ]
     """;
 
+    /// <summary>
+    /// The Sort box, whose default was Name, was replaced by the grid's header, and the header's arrow sorts nothing, so
+    /// the list came in the order Windows enumerated the devices (#3277).
+    /// </summary>
+    [Fact]
+    public async Task TheList_IsOrderedByDeviceName()
+    {
+        var vm = await ScannedVm(MixedDrivers);
+
+        Assert.Equal(["Generic Monitor", "NVIDIA GPU", "Realtek Audio", "Root Hub"], vm.Drivers.Select(d => d.DeviceName));
+    }
+
     [Fact]
     public async Task HideSystemDrivers_Off_ShowsEveryDriver()
     {

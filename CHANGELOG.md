@@ -10,6 +10,27 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.40] - 2026-12-14
+
+**Three fixes: Drivers lists your devices by name again, Duplicate Finder's Keep badge says when the copy is your
+choice, and F5 and Large Files' empty card follow what you typed and what the scan did.**
+
+### Fixed
+- Drivers listed the devices in the order Windows happened to give them, since the Sort box was replaced, although the
+  Device Name header still showed an arrow for a sort the rows did not have. The list is ordered by device name again
+  (#3277).
+- Duplicate Finder's Keep badge always said "Oldest copy in this group — usually the original", also on a copy you
+  had chosen with "Keep this one", which may be the newest. It now says "You chose to keep this copy" once you have
+  chosen, and keeps the oldest-copy reason for its own suggestion (#3279).
+- F5 ran a tab's scan with the value a box had before you started typing in it: typing 50 over 500 in Large Files'
+  Min size and pressing F5 scanned for files of 500 MB, and Disk Analyzer and Duplicate Finder scanned the previous
+  folder under a box that named the new one. A box hands over what you typed when you leave it, and F5 does not
+  leave it. F5 now hands it over first, on every tab (#3272).
+- Large Files emptied its list as a scan started and showed "No large files listed yet. Pick a location above and
+  press Scan" for the whole scan, after a scan that found nothing over the size, and after a cancelled one, which had
+  already thrown the previous results away. The list now stays until new results arrive, and the empty card says the
+  scan is running, that nothing there is as large as the size asked for, or that the scan stopped (#3272).
+
 ## [1.137.39] - 2026-12-14
 
 **Four fixes: Environment Variables no longer marks Windows' own PATH entries as missing folders, the CLI tab gives

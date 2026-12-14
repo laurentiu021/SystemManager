@@ -55,6 +55,16 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
     [ObservableProperty] private string _currentFolder = string.Empty;
 
     [ObservableProperty] private string _scanStatus = string.Empty;
+
+    /// <summary>The empty card's title, which follows what the last scan did (#3272).</summary>
+    [ObservableProperty] private string _emptyTitle = NotScannedTitle;
+
+    /// <summary>The empty card's message, which follows what the last scan did (#3272).</summary>
+    [ObservableProperty] private string _emptyMessage = NotScannedMessage;
+
+    internal const string NotScannedTitle = "No large files listed yet";
+    internal const string NotScannedMessage = "Pick a location above and press Scan to list the biggest files it holds.";
+    internal const string ScanningTitle = "Scanning…";
     [ObservableProperty] private int _minSizeMB = 500;
     [ObservableProperty] private ScanLocation? _selectedLocation;
     [ObservableProperty] private int _topCount = 100;
@@ -224,8 +234,11 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
             return;
         }
 
+        // The list stays until new results arrive: cleared here, it put "press Scan" under the running bar, and a
+        // cancelled or failed scan had already thrown the previous results away (#3272).
         IsScanning = true;
-        Files.Clear();
+        EmptyTitle = ScanningTitle;
+        EmptyMessage = $"Looking for files of at least {minSizeMb} MB in {location.Label.Trim()}.";
         FilesScanned = 0;
         BytesScanned = 0;
         CurrentFolder = string.Empty;
@@ -247,14 +260,23 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
                 reporter,
                 _cts.Token));
             Files.ReplaceWith(list);
+            EmptyTitle = $"No files of at least {minSizeMb} MB here";
+            EmptyMessage = $"Nothing in {location.Label.Trim()} is {minSizeMb} MB or larger. Lower Min size to list smaller files.";
             ScanStatus = $"Found {list.Count} files ≥ {minSizeMb} MB in {location.Label.Trim()}.";
             ToastService.Instance.Show("Large file scan complete", $"{list.Count} files found ≥ {minSizeMb} MB");
             Log.Information("Large file scan completed: {Count} files ≥ {MinSize} MB", list.Count, minSizeMb);
         }
-        catch (OperationCanceledException) { ScanStatus = "Scan cancelled."; }
-        catch (IOException ex) { ScanStatus = $"Error: {ex.Message}"; }
-        catch (UnauthorizedAccessException ex) { ScanStatus = $"Error: {ex.Message}"; }
+        catch (OperationCanceledException) { ScanStatus = "Scan cancelled."; ScanStopped("The scan was cancelled before it finished."); }
+        catch (IOException ex) { ScanStatus = $"Error: {ex.Message}"; ScanStopped(ex.Message); }
+        catch (UnauthorizedAccessException ex) { ScanStatus = $"Error: {ex.Message}"; ScanStopped(ex.Message); }
         finally { IsScanning = false; CurrentFolder = string.Empty; }
+    }
+
+    /// <summary>The empty card after a scan that did not finish: it says why, and the previous results, if any, stay.</summary>
+    private void ScanStopped(string why)
+    {
+        EmptyTitle = "The scan did not finish";
+        EmptyMessage = $"{why} Press Scan to try again.";
     }
 
     [RelayCommand(CanExecute = nameof(IsScanning))]

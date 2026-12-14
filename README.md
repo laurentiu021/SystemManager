@@ -262,7 +262,8 @@ so it still closes a drop-down or undoes a text edit first.
 **`F5` re-reads the tab you are on**, across all 47 tabs that have something to look at again — the
 process list, the startup entries, the event log, the installed apps. Each tab names its own refresh, so
 F5 runs exactly what its own toolbar button runs and nothing else: nothing that cleans, deletes, applies
-or uninstalls is reachable from a bare keypress. On Drivers, Windows Update and Disk Analyzer that is List
+or uninstalls is reachable from a bare keypress. A number or folder you are still typing counts: F5 hands
+it to the tab before it runs. On Drivers, Windows Update and Disk Analyzer that is List
 drivers, List updates and Analyze. Pressing it during a refresh that is already running does nothing
 rather than starting a second one. Privacy & Telemetry, Notification Blocker, Environment Variables
 and the hosts file on DNS & Hosts keep your changes until you press Apply or Save, so there F5 and
@@ -1170,7 +1171,8 @@ System → System Fixes, where the tab name matches what they do.
   oldest (usually the original). The rule is stated on screen rather than applied
   silently, each row shows its date so you can check it, and "Keep this one" moves the
   badge when you know better — a copy that preserved its timestamp, or a cloud-sync
-  rewrite, will fool the heuristic
+  rewrite, will fool the heuristic. The badge's tooltip then says you chose that copy, rather
+  than calling it the oldest
 - **Read-only** — **Show** (shows the file in Explorer), **Copy** (copies its path) and "Keep this
   one" only. Nothing is
   deleted, moved or renamed; deciding which of five identical photos to remove is done by
@@ -2452,8 +2454,8 @@ offers, "rate us" prompts:
 - Requires admin for all mutations
 
 ### Drivers
-- Sortable DataGrid table of all installed system drivers, listed when you press **List drivers**,
-  with a Cancel button while it runs
+- Sortable DataGrid table of all installed system drivers, listed by device name when you press
+  **List drivers**, with a Cancel button while it runs
 - Columns: Device Name, Manufacturer, Version, Date, Signature — click headers to sort. At either end
   of the list, the mouse wheel scrolls the page instead
 - **Signature** — whether Windows reports the driver as digitally signed. Manufacturer

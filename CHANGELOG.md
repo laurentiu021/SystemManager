@@ -18,6 +18,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 - Drivers listed the devices in the order Windows happened to give them, since the Sort box was replaced, although the
   Device Name header still showed an arrow for a sort the rows did not have. The list is ordered by device name again
   (#3277).
+- Duplicate Finder's Keep badge always said "Oldest copy in this group — usually the original", also on a copy you
+  had chosen with "Keep this one", which may be the newest. It now says "You chose to keep this copy" once you have
+  chosen, and keeps the oldest-copy reason for its own suggestion (#3279).
 
 ## [1.137.39] - 2026-12-14
 

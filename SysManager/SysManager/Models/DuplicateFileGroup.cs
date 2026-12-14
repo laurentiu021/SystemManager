@@ -93,4 +93,13 @@ public sealed partial class DuplicateFileEntry : ObservableObject
 
     /// <summary>Badge text — empty for non-keepers so the badge collapses.</summary>
     public string KeepLabel => IsSelected ? "Keep" : "";
+
+    /// <summary>Why the Keep badge is on this copy: the badge's tooltip.</summary>
+    public string KeepReason => SuggestedReason;
+
+    /// <summary>The tooltip of the copy the scan suggests keeping.</summary>
+    internal const string SuggestedReason = "Oldest copy in this group — usually the original";
+
+    /// <summary>The tooltip of the copy the user chose with Keep this one (#3279).</summary>
+    internal const string ChosenReason = "You chose to keep this copy";
 }

@@ -8168,6 +8168,28 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// The release page's date is the day the release was tagged, the day auto-release checked the CHANGELOG entry
+    /// against, and not the clock of the step that writes the notes (#3271).
+    /// </summary>
+    /// <remarks>
+    /// That step runs ten minutes or more after the tag, behind the tests, the publish, the smoke launches, the SBOM and
+    /// the attestation, and stamped the header with the time it ran. A release merged in the last minutes of a UTC day
+    /// was published with the next day's date while CHANGELOG.md kept the day auto-release accepted, and a release
+    /// dispatched again later was dated the day of the new run. Comments are left out, so a sentence about the old
+    /// clock cannot pass for code.
+    /// </remarks>
+    [Fact]
+    public void TheReleaseDate_IsTheDayTheTagWasMade_NotTheNotesStepsClock()
+    {
+        var release = File.ReadAllLines(Path.Combine(TestPaths.RepoRoot(), ".github", "workflows", "release.yml"));
+        var notes = ReleaseStepCode(release, ReleaseStepLine(release, "Extract release notes from CHANGELOG"));
+
+        Assert.Contains("git for-each-ref --format='%(taggerdate:iso-strict)'", notes, StringComparison.Ordinal);
+        Assert.DoesNotContain("Get-Date", notes, StringComparison.Ordinal);
+        Assert.Contains("\"## [$version] - $releaseDay\"", notes, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// "Merged version is tagged" sends a missing tag back through auto-release, and offers a tag pushed by hand only
     /// as a last resort, on the UTC day its CHANGELOG entry is dated (#3327).
     /// </summary>

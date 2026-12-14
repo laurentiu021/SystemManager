@@ -10,6 +10,29 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.38] - 2026-12-14
+
+**Three fixes: the disks keep being read when Windows refuses a query, Volume Control keeps following new apps after
+you switch the output device, and Speed Test's time limits end a stalled test and say so.**
+
+### Fixed
+- When Windows refused one of the queries for the PC's details with access denied, instead of the WMI errors those
+  reads expect, the disks were not read again for the rest of the session, so a disk that turned unhealthy was never
+  noticed by the tray's warning or System Health. A refused disk query also skipped the second way of listing the
+  disks. A refused query is now treated like any other failed one: what it would have read is tried again on a later
+  poll, and the disks are listed the second way (#3237).
+- Volume Control could stop following new apps after you switched the output device in the This PC card. The
+  switch reads the apps again straight away, beside the read that runs every second, and the two could both write
+  the list of app names at once, which can leave it broken for the rest of the session. They also merged their
+  results in whichever order they finished. Reads now run one at a time, and the list of names is safe to share
+  (#3241).
+- Speed Test said "Cancelled" when an Ookla test was stopped at its 5-minute limit, although nobody pressed Cancel. It
+  now says the test did not finish in time. The HTTP test's download had no time limit at all: on a slow line the bar
+  sat at 5% for minutes, and a connection that stalled without dropping never finished, keeping the other network
+  tools from starting. The download is now measured over 30 seconds, as the upload is, on what arrived by then, and
+  the bar moves while it runs. The first download of the Ookla tool also stops after 2 minutes with the existing
+  "download timed out" message, which it promised and never did (#3238).
+
 ## [1.137.37] - 2026-12-14
 
 **Four fixes: Services says why Windows refused to start or stop a service, Uninstaller no longer calls an app removed

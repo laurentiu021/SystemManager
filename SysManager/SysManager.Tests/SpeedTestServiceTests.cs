@@ -504,12 +504,137 @@ public class SpeedTestServiceTests
         Assert.Equal(104.8576, mbps.Value, precision: 6);
     }
 
+    // ── The download's window and the Ookla zip's limit (#3238) ──
+    // The client's timeout covers only the response headers, so the body had no limit but the Cancel button: a
+    // connection that stalled without being reset never finished, and held the network lock while it waited.
+
+    /// <summary>
+    /// A body that gives <paramref name="bytes"/> bytes, then calls <paramref name="stalled"/> and gives nothing more
+    /// until its read is cancelled, as a stalled connection does.
+    /// </summary>
+    private sealed class StallingBody(int bytes, Action? stalled = null) : Stream
+    {
+        private int _left = bytes;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (_left > 0)
+            {
+                var given = Math.Min(buffer.Length, _left);
+                _left -= given;
+                return given;
+            }
+            if (_left == 0)
+            {
+                _left = -1;
+                stalled?.Invoke();
+            }
+            await new TaskCompletionSource().Task.WaitAsync(ct);
+            return 0;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>Answers every request with a <see cref="StallingBody"/>.</summary>
+    private sealed class StallingServer(int bytes, Action? stalled = null) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new StallingBody(bytes, stalled)),
+                RequestMessage = request,
+            });
+    }
+
+    /// <summary>Called by each stalled stream; the last of the download's eight to stall ends the window.</summary>
+    private static Action EndingTheWindowOnceAllStall(CancellationTokenSource window)
+    {
+        var stalled = 0;
+        return () =>
+        {
+            if (Interlocked.Increment(ref stalled) == 8) _ = window.CancelAsync();
+        };
+    }
+
+    /// <summary>Every report, in the order made.</summary>
+    private sealed class Reports : IProgress<(int, string)>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(int Percent, string Message)> Made { get; } = new();
+
+        public void Report((int, string) value) => Made.Enqueue(value);
+    }
+
+    [Fact]
+    public async Task Download_ThatTheWindowEnds_IsMeasuredOnWhatHadArrived()
+    {
+        using var window = new CancellationTokenSource();
+        using var http = new HttpClient(new StallingServer(128 * 1024, EndingTheWindowOnceAllStall(window)));
+
+        var mbps = await SpeedTestService.MeasureDownloadAsync(http, window.Token, new TenSecondsOn(), null,
+                                                               CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        // 8 streams of 128 KiB in 10 s: 1,048,576 bytes × 8 / 1,000,000 / 10.
+        Assert.Equal(0.8388608, mbps, precision: 6);
+    }
+
+    [Fact]
+    public async Task Download_ThatTheWindowEndsBeforeAnythingArrived_TimesOut()
+    {
+        using var window = new CancellationTokenSource();
+        using var http = new HttpClient(new StallingServer(0, EndingTheWindowOnceAllStall(window)));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SpeedTestService.MeasureDownloadAsync(
+            http, window.Token, new TenSecondsOn(), null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task Download_TheBarMovesWhileItRuns()
+    {
+        // The bar was told only once every stream had finished, so on a slow line it sat at 5% for minutes.
+        using var http = new HttpClient(new Serving(new byte[128 * 1024]));
+        var reports = new Reports();
+
+        await SpeedTestService.MeasureDownloadAsync(http, CancellationToken.None, new TenSecondsOn(), reports,
+                                                    CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Contains(reports.Made, r => r.Percent is > 5 and < 50);
+        Assert.Equal(50, reports.Made.Last().Percent);
+    }
+
+    [Fact]
+    public async Task AnOoklaZipDownloadThatStalls_StopsAtItsLimit_AndSaysItTimedOut()
+    {
+        var dir = NewToolsDir();
+        using var http = new HttpClient(new StallingServer(64 * 1024));
+        var svc = new SpeedTestService(Substitute.For<IPowerShellRunner>(), http, dir, SpeedTestService.OoklaRelease.Pinned,
+                                       isElevated: () => false, ooklaDownloadLimit: TimeSpan.FromMilliseconds(50));
+        try
+        {
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                svc.RunOoklaAsync(null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
+
+            Assert.Equal("Could not prepare Ookla CLI: download timed out.", ex.Message);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     // ── The upload's window (#2721) ──
     // The upload waited for the whole body through a client that gives up at two minutes, so on a slow connection
     // it was cancelled, and the whole test with it: the ping and download already measured were lost.
 
-    /// <summary>The upload's clock: its first reading is the start, and every later one ten seconds on.</summary>
-    private sealed class TenSecondUpload : TimeProvider
+    /// <summary>A transfer's clock: its first reading is the start, and every later one ten seconds on.</summary>
+    private sealed class TenSecondsOn : TimeProvider
     {
         private int _readings;
 
@@ -553,7 +678,7 @@ public class SpeedTestServiceTests
         using var window = new CancellationTokenSource();
         using var http = new HttpClient(new UploadServer(1024 * 1024, EndingTheWindow(window)));
 
-        var mbps = await SpeedTestService.MeasureUploadAsync(http, window.Token, new TenSecondUpload(), null,
+        var mbps = await SpeedTestService.MeasureUploadAsync(http, window.Token, new TenSecondsOn(), null,
                                                              CancellationToken.None);
 
         // 1 MiB in 10 s: 1,048,576 bytes × 8 / 1,000,000 / 10.
@@ -567,7 +692,7 @@ public class SpeedTestServiceTests
         using var window = new CancellationTokenSource();
         using var http = new HttpClient(new UploadServer(0, EndingTheWindow(window)));
 
-        Assert.Null(await SpeedTestService.MeasureUploadAsync(http, window.Token, new TenSecondUpload(), null,
+        Assert.Null(await SpeedTestService.MeasureUploadAsync(http, window.Token, new TenSecondsOn(), null,
                                                               CancellationToken.None));
     }
 
@@ -583,7 +708,7 @@ public class SpeedTestServiceTests
         }));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SpeedTestService.MeasureUploadAsync(
-            http, CancellationToken.None, new TenSecondUpload(), null, user.Token));
+            http, CancellationToken.None, new TenSecondsOn(), null, user.Token));
     }
 
     [Fact]
@@ -592,7 +717,7 @@ public class SpeedTestServiceTests
         using var http = new HttpClient(new UploadServer(long.MaxValue,
             _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK))));
 
-        var mbps = await SpeedTestService.MeasureUploadAsync(http, CancellationToken.None, new TenSecondUpload(), null,
+        var mbps = await SpeedTestService.MeasureUploadAsync(http, CancellationToken.None, new TenSecondsOn(), null,
                                                              CancellationToken.None);
 
         // The whole 50 MiB in 10 s.

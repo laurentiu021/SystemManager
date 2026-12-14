@@ -234,13 +234,18 @@ public sealed partial class SystemInfoService
         if (iAmRefreshingDisks)
         {
             // A fault keeps the disks as last read, and waits the interval like a read that worked, rather than
-            // asking WMI again on every capture.
-            var fresh = _queryDisks();
-            lock (_cacheLock)
+            // asking WMI again on every capture. The claim is given back however the read ends: one that threw kept
+            // it, and the disks were never read again that session (#3237).
+            List<DiskInfo>? fresh = null;
+            try { fresh = _queryDisks(); }
+            finally
             {
-                if (fresh is not null) _cachedDisks = disks = fresh;
-                _disksReadAt = _time.GetTimestamp();
-                _diskRefreshInFlight = false;
+                lock (_cacheLock)
+                {
+                    if (fresh is not null) _cachedDisks = disks = fresh;
+                    _disksReadAt = _time.GetTimestamp();
+                    _diskRefreshInFlight = false;
+                }
             }
         }
 
@@ -373,9 +378,10 @@ public sealed partial class SystemInfoService
                 }
             }
         }
-        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException
+                                       or UnauthorizedAccessException)
         {
-            /* WMI unavailable — return null so the cache retries (Capture supplies a transient default) */
+            /* WMI unavailable or refused — return null so the cache retries (Capture supplies a transient default) */
             return null;
         }
         // Query succeeded but returned no rows — a valid (if unusual) answer; cache it.
@@ -402,9 +408,10 @@ public sealed partial class SystemInfoService
                 }
             }
         }
-        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException
+                                       or UnauthorizedAccessException)
         {
-            /* WMI unavailable — return null so the cache retries (Capture supplies a transient default) */
+            /* WMI unavailable or refused — return null so the cache retries (Capture supplies a transient default) */
             return null;
         }
         // Query succeeded but returned no rows — cache the "unknown" answer.
@@ -442,9 +449,10 @@ public sealed partial class SystemInfoService
                 }
             }
         }
-        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException
+                                       or UnauthorizedAccessException)
         {
-            // WMI unavailable. If NOTHING enumerated, return null so the cache retries next poll
+            // WMI unavailable or refused. If NOTHING enumerated, return null so the cache retries next poll
             // (a first-call fault must not permanently cache an empty DIMM list). If SOME modules
             // enumerated before the fault, that partial list is a usable answer — cache it.
             return modules.Count > 0 ? modules : null;
@@ -460,7 +468,7 @@ public sealed partial class SystemInfoService
     /// The disks, from Windows' Storage provider (<paramref name="readStorageDisks"/>), or from Win32_DiskDrive
     /// (<paramref name="readDiskDrives"/>) when that read faults. Each adds the disks it reads to the list it is
     /// given, and throws <see cref="ManagementException"/> or <see cref="COMException"/> when WMI fails, also
-    /// part-way through the list.
+    /// part-way through the list, or <see cref="UnauthorizedAccessException"/> when it refuses (#3237).
     /// </summary>
     /// <remarks>
     /// The fallback fills a list of its own. It used to add to the one the Storage read had partly filled, so each disk
@@ -477,7 +485,7 @@ public sealed partial class SystemInfoService
             readStorageDisks(storage);
             return storage;
         }
-        catch (Exception ex) when (ex is ManagementException or COMException)
+        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
         {
             Log.Debug("Storage disk read faulted after {Count} disks: {Error}", storage.Count, ex.Message);
         }
@@ -488,7 +496,7 @@ public sealed partial class SystemInfoService
         {
             readDiskDrives(drives);
         }
-        catch (Exception ex) when (ex is ManagementException or COMException)
+        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
         {
             faulted = true;
         }

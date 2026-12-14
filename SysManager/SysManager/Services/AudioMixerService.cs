@@ -88,8 +88,8 @@ public sealed class AudioMixerService : IAudioMixerService, IDisposable
         }
 
         // Identity resolution is pure Process API — touches no audio COM object — so it is
-        // safe (and correct) to run it outside _gate. GetSessions is only ever called from the
-        // single serialized reconcile loop, so _identityCache needs no extra synchronization.
+        // safe (and correct) to run it outside _gate. _identityCache guards itself: the refresh after an output switch
+        // once ran a pass beside the reconcile loop's, so two threads were in here at once (#3241).
         var results = new List<AudioSessionInfo>(groups.Count);
         var routing = new Dictionary<string, (uint, string)>(groups.Count, StringComparer.Ordinal);
         foreach (var g in groups)
@@ -906,18 +906,28 @@ public sealed class AudioMixerService : IAudioMixerService, IDisposable
         private const int Max = 256;
         private readonly Dictionary<string, (string Name, string Path)> _cache = new(StringComparer.Ordinal);
 
+        // Guards _cache, which two threads could write at once, and a Dictionary written by two at once can break for
+        // good (#3241). The lookup itself runs outside it: it can take milliseconds.
+        private readonly Lock _lock = new();
+
         /// <summary>The identity of <paramref name="groupKey"/>, looked up with <paramref name="pid"/> when not held.</summary>
         public (string Name, string Path) Get(string groupKey, uint pid, bool pidKnown)
         {
-            if (_cache.TryGetValue(groupKey, out var cached)) return cached;
+            lock (_lock)
+            {
+                if (_cache.TryGetValue(groupKey, out var cached)) return cached;
+            }
 
             // A lookup that did not find the process is not kept. The key is the program's, so it was kept for every
             // later run of the program, and a run that exited during the listing left "PID n" and the generic icon
             // on it for the rest of the session (#3295).
             var (name, path, found) = resolve(pid, pidKnown);
             if (!found) return (name, path);
-            if (_cache.Count >= Max) _cache.Clear();
-            _cache[groupKey] = (name, path);
+            lock (_lock)
+            {
+                if (_cache.Count >= Max) _cache.Clear();
+                _cache[groupKey] = (name, path);
+            }
             return (name, path);
         }
     }

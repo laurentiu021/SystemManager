@@ -3,7 +3,6 @@
 // License: MIT
 
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -35,6 +34,7 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
     private readonly string? _toolsDir;
     private readonly OoklaRelease _ookla;
     private readonly Func<bool> _isElevated;
+    private readonly TimeSpan _ooklaDownloadLimit;
 
     // One CLI run at a time: what it prints arrives through the runner's one event, so two at once would each read the
     // other's JSON. The tab's operation lock already keeps them apart; this keeps the service right on its own.
@@ -56,9 +56,11 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
     /// <param name="toolsDir">Null for <see cref="AppDataFolders.Tools"/>, read on each run.</param>
     /// <param name="ookla">The release the CLI is checked against.</param>
     /// <param name="isElevated">Whether SysManager runs elevated, when the CLI is refused.</param>
+    /// <param name="ooklaDownloadLimit">The longest the zip's download may take; <see cref="OoklaDownloadLimit"/> when null.</param>
     internal SpeedTestService(IPowerShellRunner runner, HttpClient download, string? toolsDir, OoklaRelease ookla,
-                              Func<bool> isElevated)
+                              Func<bool> isElevated, TimeSpan? ooklaDownloadLimit = null)
     {
+        _ooklaDownloadLimit = ooklaDownloadLimit ?? OoklaDownloadLimit;
         _runner = runner ?? throw new ArgumentNullException(nameof(runner));
         _download = download;
         _toolsDir = toolsDir;
@@ -103,6 +105,12 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
     /// it had sent by then.
     /// </remarks>
     internal static readonly TimeSpan UploadWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>The longest the download is measured for, as <see cref="UploadWindow"/> is for the upload (#3238).</summary>
+    internal static readonly TimeSpan DownloadWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>The longest the Ookla tool's first download may take (#3238).</summary>
+    internal static readonly TimeSpan OoklaDownloadLimit = TimeSpan.FromMinutes(2);
     private const int DownloadConnections = 8; // parallel streams for accurate throughput
 
     public async Task<SpeedTestResult> RunHttpAsync(
@@ -161,35 +169,81 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
         catch (InvalidOperationException) { return null; }
     }
 
-    private static async Task<double> MeasureDownloadAsync(
-        IProgress<(int, string)>? progress, CancellationToken ct)
+    private static async Task<double> MeasureDownloadAsync(IProgress<(int, string)>? progress, CancellationToken ct)
+    {
+        using var window = new CancellationTokenSource(DownloadWindow);
+        return await MeasureDownloadAsync(_http, window.Token, TimeProvider.System, progress, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The download through <paramref name="http"/>, measured until it ends or <paramref name="windowEnd"/> does.
+    /// </summary>
+    /// <param name="http">The client the download goes through.</param>
+    /// <param name="windowEnd">Ends the download's window, <see cref="DownloadWindow"/> after it starts.</param>
+    /// <param name="time">Times the download.</param>
+    /// <param name="progress">Told how far the download has got.</param>
+    /// <param name="ct">The user's cancellation, which still cancels the test.</param>
+    /// <remarks>
+    /// Only the response headers are waited for by the client's timeout, so the body had no limit but the Cancel button:
+    /// on a slow line the 50 MB took minutes with the bar still at 5%, and a connection that stalled without being reset
+    /// never finished, holding the network lock the other network tools wait on (#3238). A download still running when
+    /// the window ends is measured on what had arrived by then; one that got nothing is a test that timed out. The bar
+    /// moves as bytes arrive, or as the window passes on a line too slow to fill it.
+    /// </remarks>
+    internal static async Task<double> MeasureDownloadAsync(HttpClient http, CancellationToken windowEnd,
+        TimeProvider time, IProgress<(int, string)>? progress, CancellationToken ct)
     {
         // Use multiple parallel connections to saturate the link, similar to
         // how Ookla and fast.com measure throughput.
         var perStream = PayloadBytes / DownloadConnections;
         long totalBytes = 0;
-        var sw = Stopwatch.StartNew();
+        var shown = 5;
+        using var download = CancellationTokenSource.CreateLinkedTokenSource(ct, windowEnd);
+        var started = time.GetTimestamp();
+
+        // From any of the streams' threads, so a step is claimed before it is reported, and each is reported once.
+        void Report()
+        {
+            if (progress is null) return;
+            var bytes = Interlocked.Read(ref totalBytes);
+            var done = Math.Max((double)bytes / PayloadBytes, time.GetElapsedTime(started) / DownloadWindow);
+            var percent = 5 + (int)(45 * Math.Min(done, 1));
+            var last = Volatile.Read(ref shown);
+            if (percent > last && Interlocked.CompareExchange(ref shown, percent, last) == last)
+                progress.Report((percent, $"Download: {bytes / 1024 / 1024} MB"));
+        }
 
         var tasks = Enumerable.Range(0, DownloadConnections).Select(async _ =>
         {
             var url = string.Format(CfDownloadUrl, perStream);
-            using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, download.Token)
+                .ConfigureAwait(false);
             resp.EnsureSuccessStatusCode();
             var buffer = new byte[81920];
-            using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var stream = await resp.Content.ReadAsStreamAsync(download.Token).ConfigureAwait(false);
             int read;
-            while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+            while ((read = await stream.ReadAsync(buffer, download.Token).ConfigureAwait(false)) > 0)
             {
                 Interlocked.Add(ref totalBytes, read);
+                Report();
             }
         });
 
-        await Task.WhenAll(tasks).ConfigureAwait(false);
-        sw.Stop();
+        try
+        {
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (windowEnd.IsCancellationRequested && !ct.IsCancellationRequested
+                                                 && Interlocked.Read(ref totalBytes) > 0)
+        {
+            // The window ended it, not the user: measured below on what had arrived. With nothing arrived the filter
+            // lets it through, a test that timed out.
+        }
+        var elapsed = time.GetElapsedTime(started);
 
         var downloaded = Interlocked.Read(ref totalBytes);
         progress?.Report((50, $"Download: {downloaded / 1024 / 1024} MB"));
-        var seconds = Math.Max(sw.Elapsed.TotalSeconds, 0.001);
+        var seconds = Math.Max(elapsed.TotalSeconds, 0.001);
         return downloaded * 8.0 / 1_000_000.0 / seconds;
     }
 
@@ -450,8 +504,8 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
         }
         catch (OperationCanceledException ex)
         {
-            // Cancelled without our token being signalled = HttpClient's own 2-minute
-            // timeout fired during the download — a network failure, not a user cancel.
+            // Cancelled without our token being signalled = the download's 2-minute limit
+            // fired — a network failure, not a user cancel.
             throw new InvalidOperationException("Could not prepare Ookla CLI: download timed out.", ex);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -577,11 +631,17 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
 
         progress?.Report((5, "Downloading Ookla CLI…"));
         var zipPath = Path.Join(toolsDir, "ookla.zip");
-        using (var resp = await _download.GetAsync(_ookla.ZipUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+        // A limit of its own over the body too: the client's timeout stops counting once the headers arrive, so a
+        // download that stalled after them never ended (#3238). It ends as the client's would, and is said to have
+        // timed out.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(_ooklaDownloadLimit);
+        using (var resp = await _download.GetAsync(_ookla.ZipUrl, HttpCompletionOption.ResponseHeadersRead, limit.Token)
+                   .ConfigureAwait(false))
         {
             resp.EnsureSuccessStatusCode();
             await using var fs = File.Create(zipPath);
-            await resp.Content.CopyToAsync(fs, ct).ConfigureAwait(false);
+            await resp.Content.CopyToAsync(fs, limit.Token).ConfigureAwait(false);
         }
 
         // Nothing is extracted from a zip that is not the pinned one, so a changed archive cannot put a file

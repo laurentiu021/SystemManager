@@ -184,25 +184,40 @@ public sealed partial class AudioMixerViewModel : ViewModelBase
     [RelayCommand]
     internal async Task ReconcileAsync()
     {
-        // The PC's volume rides the same worker hop: it is one more read on the endpoint the sessions come from.
-        var (snapshot, pc) = await Task.Run(() => (_service.GetSessions(), _service.GetPcVolume())).ConfigureAwait(true);
-        MergeInto(snapshot);
-        Pc.ApplyUpdate(pc);
-
-        // Re-read the device list on a slower cadence than the sessions. Before this it was read ONCE, in
-        // InitAsync, so a headset plugged in after the tab opened never appeared in any picker for the rest
-        // of the session — and the tab's view model lives as long as the app does.
-        if (++_passesSinceDeviceRefresh >= ReconcilePassesPerDeviceRefresh)
+        // One pass at a time: the loop runs one every second and a switch of the output device runs one at once, and
+        // two together read the sessions on two pool threads and merged in whichever order they finished (#3241).
+        try { await _reconcileGate.WaitAsync().ConfigureAwait(true); }
+        catch (ObjectDisposedException) { return; }   // the tab closed while this pass waited
+        try
         {
-            _passesSinceDeviceRefresh = 0;
-            await RefreshDevicesAsync().ConfigureAwait(true);
-        }
+            // The PC's volume rides the same worker hop: it is one more read on the endpoint the sessions come from.
+            var (snapshot, pc) = await Task.Run(() => (_service.GetSessions(), _service.GetPcVolume())).ConfigureAwait(true);
+            MergeInto(snapshot);
+            Pc.ApplyUpdate(pc);
 
-        HasSessions = Sessions.Count > 0;
-        // Through ShowRefreshStatus: this runs every second, and a saved preset, an applied one or a change
-        // Windows refused must stay on the line until the user does something else (#2532).
-        ShowRefreshStatus(DescribeRefresh(Sessions.Count, Pc.OutputName));
+            // Re-read the device list on a slower cadence than the sessions. Before this it was read ONCE, in
+            // InitAsync, so a headset plugged in after the tab opened never appeared in any picker for the rest
+            // of the session — and the tab's view model lives as long as the app does.
+            if (++_passesSinceDeviceRefresh >= ReconcilePassesPerDeviceRefresh)
+            {
+                _passesSinceDeviceRefresh = 0;
+                await RefreshDevicesAsync().ConfigureAwait(true);
+            }
+
+            HasSessions = Sessions.Count > 0;
+            // Through ShowRefreshStatus: this runs every second, and a saved preset, an applied one or a change
+            // Windows refused must stay on the line until the user does something else (#2532).
+            ShowRefreshStatus(DescribeRefresh(Sessions.Count, Pc.OutputName));
+        }
+        finally
+        {
+            try { _reconcileGate.Release(); }
+            catch (ObjectDisposedException) { /* the tab closed mid-pass; nothing left to release */ }
+        }
     }
+
+    /// <summary>Lets one <see cref="ReconcileAsync"/> pass run at a time (#3241). Disposed with the view model.</summary>
+    private readonly SemaphoreSlim _reconcileGate = new(1, 1);
 
     /// <summary>
     /// The status line a refresh writes: how many apps are playing, and the device all sound plays through when
@@ -500,6 +515,7 @@ public sealed partial class AudioMixerViewModel : ViewModelBase
             _reconcileCts = null; // idempotent: a second Dispose() must not re-Cancel a disposed CTS
             Pc.PeakLevel = 0f;
             foreach (var row in Sessions) row.PeakLevel = 0f; // don't leave stale lit meters
+            _reconcileGate.Dispose();
         }
         base.Dispose(disposing);
     }

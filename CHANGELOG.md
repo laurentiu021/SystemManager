@@ -21,6 +21,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 - Duplicate Finder's Keep badge always said "Oldest copy in this group — usually the original", also on a copy you
   had chosen with "Keep this one", which may be the newest. It now says "You chose to keep this copy" once you have
   chosen, and keeps the oldest-copy reason for its own suggestion (#3279).
+- F5 ran a tab's scan with the value a box had before you started typing in it: typing 50 over 500 in Large Files'
+  Min size and pressing F5 scanned for files of 500 MB, and Disk Analyzer and Duplicate Finder scanned the previous
+  folder under a box that named the new one. A box hands over what you typed when you leave it, and F5 does not
+  leave it. F5 now hands it over first, on every tab (#3272).
 
 ## [1.137.39] - 2026-12-14
 

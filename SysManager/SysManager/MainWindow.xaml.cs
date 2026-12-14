@@ -530,6 +530,8 @@ public partial class MainWindow : Window
         // that reported false while busy would silently stop answering Escape.
         if (e.Key is Key.F5 && !command.CanExecute(null)) return;
 
+        // F5 runs the tab's command with what the focused box shows, not what it held before the edit (#3272).
+        if (e.Key is Key.F5) PendingEdit.Commit(Keyboard.FocusedElement);
         command.Execute(null);
         e.Handled = true;
     }

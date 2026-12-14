@@ -316,6 +316,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
         StatusMessage = $"✓ {entry.DisplayName} started."
             + (alsoStarted.Length > 0 ? $" Windows also started: {alsoStarted}." : "");
         Log.Information("Service started: {ServiceName}", entry.Name);
+        Record($"Started {entry.DisplayName}");
     }
 
     [RelayCommand]
@@ -383,6 +384,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
         StatusMessage = $"✓ {entry.DisplayName} stopped."
             + (alsoStopped.Length > 0 ? $" Windows also stopped: {alsoStopped}." : "");
         Log.Information("Service stopped: {ServiceName}", entry.Name);
+        Record($"Stopped {entry.DisplayName}");
     }
 
     /// <summary>
@@ -502,6 +504,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
             CountServices();
             StatusMessage = $"✓ {entry.DisplayName} set to Disabled.";
             Log.Information("Service disabled: {ServiceName} (was {Previous})", entry.Name, previous);
+            Record($"Set {entry.DisplayName} to Disabled");
         }
         catch (InvalidOperationException ex)
         {
@@ -656,9 +659,17 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
             var now = ServiceManagerService.StartTypeWithDelay(listed);
             StatusMessage = $"✓ {entry.DisplayName} set to {now}.";
             Log.Information("Service enabled: {ServiceName} -> {StartType}", entry.Name, now);
+            Record($"Set {entry.DisplayName} to {now}");
         }
         catch (InvalidOperationException ex) { StatusMessage = $"Enable service failed: {ex.Message}"; }
     }
+
+    /// <summary>
+    /// Writes a change Windows made to the activity log, in the status line's words, so Recent Changes and the
+    /// Dashboard's Recent activity list it. The tab wrote nothing, and Recent Changes said SysManager had changed
+    /// nothing after services were disabled here (#3309). A service's name is Windows' or its program's, never a file's.
+    /// </summary>
+    private static void Record(string detail) => ActivityLogService.Instance.Log("Services", detail);
 
     private void ApplyFilter()
     {

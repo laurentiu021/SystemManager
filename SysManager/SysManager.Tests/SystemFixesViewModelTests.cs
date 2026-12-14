@@ -282,6 +282,67 @@ public class SystemFixesViewModelTests
         }
     }
 
+    // ---------- a repair that ran is written to the activity log (#3309) ----------
+    // The tab wrote nothing, and after a Windows Update reset Recent Changes said SysManager had changed nothing.
+
+    [Fact]
+    public async Task AScriptedRepairThatCompleted_IsWrittenToTheActivityLog()
+    {
+        using var log = new ActivityLogScope();
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var dialog = new DialogAnswer(confirm: true);
+        var vm = NewVm();
+
+        await vm.ReinstallWinGetCommand.ExecuteAsync(null);
+
+        var written = Assert.Single(ActivityLogService.Instance.GetRecent(10));
+        Assert.Equal(("System Fixes", "Reinstall WinGet completed"), (written.Action, written.Detail));
+    }
+
+    [Fact]
+    public async Task AScriptedRepairThatFailed_IsNotWrittenToTheActivityLog()
+    {
+        using var log = new ActivityLogScope();
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var dialog = new DialogAnswer(confirm: true);
+        var serviceRunner = Substitute.For<IPowerShellRunner>();
+        serviceRunner.RunAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+                     .Returns(Task.FromException<Collection<PSObject>>(new RuntimeException("App Installer is missing.")));
+        var vm = NewVm(serviceRunner: serviceRunner);
+
+        await vm.ReinstallWinGetCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("Reinstall WinGet did not complete", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.Empty(ActivityLogService.Instance.GetRecent(10));
+    }
+
+    [Fact]
+    public async Task AnSfcScanAndADismRepairThatRan_AreWrittenToTheActivityLog()
+    {
+        using var log = new ActivityLogScope();
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var dialog = new DialogAnswer(confirm: true);
+        var vm = NewVm();
+
+        await vm.RunSfcCommand.ExecuteAsync(null);
+        await vm.RunDismCommand.ExecuteAsync(null);
+
+        Assert.Equal(["System Fixes: DISM repair finished", "System Fixes: SFC scan finished"],
+            ActivityLogService.Instance.GetRecent(10).Select(e => $"{e.Action}: {e.Detail}"));
+    }
+
+    [Fact]
+    public async Task AShellFixThatRan_IsWrittenToTheActivityLog()
+    {
+        using var log = new ActivityLogScope();
+        var vm = NewVm();
+
+        await vm.RunShellFixAsync("Explorer restart", () => "Explorer restarted.");
+
+        var written = Assert.Single(ActivityLogService.Instance.GetRecent(10));
+        Assert.Equal(("System Fixes", "Explorer restart completed"), (written.Action, written.Detail));
+    }
+
     // ---------- the repairs reach the right command line ----------
 
     [Fact]

@@ -176,7 +176,7 @@ public sealed class RecentChangesViewUiTests
             var shown = ShownTexts(view);
 
             Assert.Contains("No changes in the last 7 days", shown);
-            Assert.Contains("Nothing was installed or updated, SysManager changed nothing, and your saved settings still match. "
+            Assert.Contains("Nothing was installed or updated, SysManager recorded no change, and your saved settings still match. "
                 + "Pick a longer period above to look further back.", shown);
             Assert.False(Shown(Named<ItemsControl>(view, "Recent changes, by day")));
         });

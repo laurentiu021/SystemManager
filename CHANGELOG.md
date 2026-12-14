@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.46] - 2026-12-14
+
+**Recent Changes lists what Services, Startup Manager, Task Scheduler, Windows Features and System Fixes changed.**
+
+### Fixed
+- Those five tabs make lasting changes and wrote none of them to SysManager's activity log, so after disabling services
+  and startup programs Recent Changes said "SysManager changed nothing" and the Dashboard's Recent activity showed
+  nothing either. Each finished change is written now: a service started, stopped, disabled or set back, with its
+  name; a startup item or scheduled task enabled or disabled, counted rather than named, since a name can carry a
+  file or account name; a Windows feature turned on or off; and a System Fixes repair that ran. A change Windows
+  refused is not written. An empty period now says "SysManager recorded no change", which holds for the tabs that
+  still record nothing (#3309).
+
 ## [1.137.45] - 2026-12-14
 
 **New App Alerts, Recent Changes and Uninstaller agree on what Windows lists as installed.**

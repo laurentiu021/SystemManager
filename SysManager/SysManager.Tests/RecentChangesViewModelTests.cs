@@ -556,7 +556,7 @@ public sealed class RecentChangesViewModelTests
     public void NothingInThePeriod_SaysWhatThatMeans()
     {
         Assert.Equal(("No changes in the last 7 days",
-                      "Nothing was installed or updated, SysManager changed nothing, and your saved settings still match. "
+                      "Nothing was installed or updated, SysManager recorded no change, and your saved settings still match. "
                       + "Pick a longer period above to look further back."),
             RecentChangesViewModel.DescribeEmpty(Look(), 7, "All"));
     }
@@ -565,9 +565,9 @@ public sealed class RecentChangesViewModelTests
     public void NothingInThePeriod_ClaimsNothingItCouldNotCheck()
     {
         // With Windows' history unread, "nothing was installed" is not known; with no baseline, nor is the settings line.
-        Assert.Equal("SysManager changed nothing. Pick a longer period above to look further back.",
+        Assert.Equal("SysManager recorded no change. Pick a longer period above to look further back.",
             RecentChangesViewModel.DescribeEmpty(Look(unreadable: [ChangeSource.WindowsHistory], hasBaseline: false), 30, "All").Message);
-        Assert.Equal("Nothing was installed or updated and SysManager changed nothing. Pick a longer period above to look further back.",
+        Assert.Equal("Nothing was installed or updated and SysManager recorded no change. Pick a longer period above to look further back.",
             RecentChangesViewModel.DescribeEmpty(Look(hasBaseline: false), 30, "All").Message);
     }
 

@@ -10,6 +10,15 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.40] - 2026-12-14
+
+**Drivers lists your devices by name again.**
+
+### Fixed
+- Drivers listed the devices in the order Windows happened to give them, since the Sort box was replaced, although the
+  Device Name header still showed an arrow for a sort the rows did not have. The list is ordered by device name again
+  (#3277).
+
 ## [1.137.39] - 2026-12-14
 
 **Four fixes: Environment Variables no longer marks Windows' own PATH entries as missing folders, the CLI tab gives

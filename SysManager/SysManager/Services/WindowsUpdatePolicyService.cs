@@ -5,6 +5,7 @@
 using System.Globalization;
 using Microsoft.Win32;
 using Serilog;
+using SysManager.Helpers;
 using SysManager.Models;
 
 namespace SysManager.Services;
@@ -72,6 +73,13 @@ public sealed class WindowsUpdatePolicyService
     /// </summary>
     public WindowsUpdatePolicyService(RegistryKey? baseKey = null)
         => _baseKey = baseKey ?? Registry.LocalMachine;
+
+    /// <summary>
+    /// Whether this edition of Windows applies a feature-update deferral. Windows Update for Business, which the
+    /// deferral is part of, is for Pro, Enterprise and Education: Home ignores the setting and goes on installing feature
+    /// updates (#3245). True when the edition could not be read, as nothing then says it does not apply.
+    /// </summary>
+    public bool DeferralApplies => !InstalledWindows.Read(_baseKey).IsHome;
 
     /// <summary>
     /// Reads the current deferral and pause, or null when Windows refused the read.

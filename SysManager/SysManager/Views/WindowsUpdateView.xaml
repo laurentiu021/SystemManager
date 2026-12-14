@@ -146,6 +146,10 @@
                                     AutomationProperties.Name="Apply deferral — defer feature updates"
                                     Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
                         </WrapPanel>
+                        <!-- Windows Home ignores the deferral, so it is not offered there, and this says why (#3245). -->
+                        <TextBlock Text="{Binding DeferralUnavailableNote}" Style="{StaticResource Caption}"
+                                   TextWrapping="Wrap" Margin="0,0,0,6"
+                                   Visibility="{Binding DeferralUnavailableNote, Converter={StaticResource FlexVis}}"/>
 
                         <WrapPanel VerticalAlignment="Center" Margin="0,0,0,6">
                             <TextBlock Text="Pause all updates for" Style="{StaticResource Body}" VerticalAlignment="Center" Margin="0,0,8,0"/>

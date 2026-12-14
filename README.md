@@ -912,7 +912,8 @@ Across the tab:
   patches keep flowing, pause all updates for a bounded window (max 35 days, then
   Windows auto-resumes), or restore defaults. The deferral uses the documented Windows
   Update policy, and the pause the same values as Pause updates in Windows Settings,
-  which shows it and can resume it early. Both are fully reversible. No "disable
+  which shows it and can resume it early. Windows Home does not apply the deferral, so
+  on Home it is not offered and the tab says why; pausing works on every edition. Both are fully reversible. No "disable
   updates forever" option by design — the strongest action is a bounded pause, so
   the machine is never left permanently unpatched. If Windows will not let it read
   the current settings, the tab says so rather than showing the defaults.

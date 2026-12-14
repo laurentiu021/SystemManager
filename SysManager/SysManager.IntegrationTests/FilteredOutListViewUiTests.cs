@@ -68,10 +68,6 @@ public sealed class FilteredOutListViewUiTests
             },
         ];
 
-        public Task<bool> DisableEntryAsync(ContextMenuEntry entry) => throw new NotSupportedException("nothing here changes");
-
-        public Task<bool> EnableEntryAsync(ContextMenuEntry entry) => throw new NotSupportedException("nothing here changes");
-
         public Task<bool> WriteStateAsync(ContextMenuEntry entry, bool enabled) =>
             throw new NotSupportedException("nothing here changes");
 

@@ -102,7 +102,7 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
     {
         GivenVerb();
 
-        Assert.True(await Service().DisableEntryAsync(VerbRow(enabled: true)));
+        Assert.True(await Service().WriteStateAsync(VerbRow(enabled: true), enabled: false));
 
         var stamp = _clock.GetLocalNow().ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         var file = Path.Combine(_backups, $"HKCR___shell_TestExample_{stamp}.reg");
@@ -129,7 +129,7 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
                 return hung.Task;
             });
 
-        var hiding = Service().DisableEntryAsync(VerbRow(enabled: true));
+        var hiding = Service().WriteStateAsync(VerbRow(enabled: true), enabled: false);
         Assert.False(hiding.IsCompleted);
         Assert.Equal(ContextMenuService.BackupTimeout, _clock.OnlyDue);
         _clock.FireAll();
@@ -146,9 +146,8 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
         GivenVerb();
         var entry = VerbRow(enabled: true);
 
-        Assert.True(await Service().DisableEntryAsync(entry));
+        Assert.True(await Service().WriteStateAsync(entry, enabled: false));
 
-        Assert.False(entry.IsEnabled);
         using var key = _root.OpenSubKey(Verb);
         Assert.NotNull(key!.GetValue("LegacyDisable"));
         Assert.Null(_user.OpenSubKey(Override));
@@ -167,9 +166,8 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
     {
         var entry = VerbRow(enabled: true);
 
-        Assert.False(await Service().DisableEntryAsync(entry));
+        Assert.False(await Service().WriteStateAsync(entry, enabled: false));
 
-        Assert.True(entry.IsEnabled);
         Assert.Null(_user.OpenSubKey(Override));
         Assert.Null(_root.OpenSubKey(Verb));
     }
@@ -188,9 +186,8 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
         GivenOverride(("LegacyDisable", ""));
         var entry = VerbRow(enabled: false);
 
-        Assert.True(await Service().EnableEntryAsync(entry));
+        Assert.True(await Service().WriteStateAsync(entry, enabled: true));
 
-        Assert.True(entry.IsEnabled);
         using var key = _root.OpenSubKey(Verb);
         Assert.Null(key!.GetValue("LegacyDisable"));
         Assert.Null(_user.OpenSubKey(Override));
@@ -203,7 +200,7 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
         GivenVerb();
         GivenOverride(("LegacyDisable", ""), ("Icon", "app.exe,0"));
 
-        Assert.True(await Service().EnableEntryAsync(VerbRow(enabled: false)));
+        Assert.True(await Service().WriteStateAsync(VerbRow(enabled: false), enabled: true));
 
         using var key = _user.OpenSubKey(Override);
         Assert.NotNull(key);
@@ -221,9 +218,8 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
         GivenOverride(("LegacyDisable", ""));
         var entry = VerbRow(enabled: false);
 
-        Assert.True(await Service().EnableEntryAsync(entry));
+        Assert.True(await Service().WriteStateAsync(entry, enabled: true));
 
-        Assert.True(entry.IsEnabled);
         Assert.Null(_user.OpenSubKey(Override));
     }
 

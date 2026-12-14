@@ -602,27 +602,15 @@ public sealed partial class ContextMenuService : IContextMenuService
         }
     }
 
-    /// <summary>
-    /// Disables a context menu entry by adding the <c>LegacyDisable</c>
-    /// empty string value to the shell subkey. Windows hides the entry
-    /// without deleting any data. Falls back to HKCU override if HKCR
-    /// is not writable (system-owned entries protected by TrustedInstaller).
-    /// </summary>
-    public async Task<bool> DisableEntryAsync(ContextMenuEntry entry)
-        => Applied(entry, await WriteDisabledAsync(entry).ConfigureAwait(false), enabled: false);
-
     /// <inheritdoc/>
     public Task<bool> WriteStateAsync(ContextMenuEntry entry, bool enabled)
         => enabled ? WriteEnabledAsync(entry) : WriteDisabledAsync(entry);
 
-    // The row follows a write Windows accepted, and only then.
-    private static bool Applied(ContextMenuEntry entry, bool written, bool enabled)
-    {
-        if (written) entry.IsEnabled = enabled;
-        return written;
-    }
-
-    /// <summary>The registry half of <see cref="DisableEntryAsync"/>: the entry itself is left alone.</summary>
+    /// <summary>
+    /// Hides a context menu entry by adding the <c>LegacyDisable</c> empty string value to the shell subkey, or blocks an
+    /// add-on by its CLSID. Windows hides the entry without deleting any data. Falls back to an HKCU override if HKCR is
+    /// not writable (system-owned entries protected by TrustedInstaller). The entry itself is left alone.
+    /// </summary>
     private async Task<bool> WriteDisabledAsync(ContextMenuEntry entry)
     {
         if (entry.Kind == ContextMenuEntryKind.Handler)
@@ -661,14 +649,10 @@ public sealed partial class ContextMenuService : IContextMenuService
     }
 
     /// <summary>
-    /// Enables a context menu entry by removing the <c>LegacyDisable</c>
-    /// value from the shell subkey and from any HKCU override over it, and
-    /// removing that override once it holds nothing else.
+    /// Shows a context menu entry by removing the <c>LegacyDisable</c> value from the shell subkey and from any HKCU
+    /// override over it, and removing that override once it holds nothing else, or allows an add-on by its CLSID. The
+    /// entry itself is left alone.
     /// </summary>
-    public async Task<bool> EnableEntryAsync(ContextMenuEntry entry)
-        => Applied(entry, await WriteEnabledAsync(entry).ConfigureAwait(false), enabled: true);
-
-    /// <summary>The registry half of <see cref="EnableEntryAsync"/>: the entry itself is left alone.</summary>
     private async Task<bool> WriteEnabledAsync(ContextMenuEntry entry)
     {
         if (entry.Kind == ContextMenuEntryKind.Handler)

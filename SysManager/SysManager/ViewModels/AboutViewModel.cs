@@ -1528,33 +1528,30 @@ public sealed partial class AboutViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void OpenDownloadFolder()
-    {
-        if (string.IsNullOrWhiteSpace(DownloadedPath)) return;
-        var dir = Path.GetDirectoryName(DownloadedPath);
-        if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
-        {
-            try { Process.Start(new ProcessStartInfo(SysManager.Helpers.SystemPaths.ResolveSystemTool("explorer.exe"), $"/select,\"{DownloadedPath}\"") { UseShellExecute = true })?.Dispose(); }
-            catch (InvalidOperationException) { /* explorer launch is best-effort */ }
-            catch (System.ComponentModel.Win32Exception) { /* explorer launch is best-effort */ }
-        }
-    }
+    private void OpenDownloadFolder() => SelectInExplorer(DownloadedPath);
 
     /// <summary>
     /// Reveals the diagnostics bundle Explorer already selects, so finding the zip to drag into an
     /// issue form's new bundle field (#2861) does not need navigating %TEMP%-style save paths by hand.
     /// </summary>
     [RelayCommand]
-    private void ShowDiagnosticsBundleInFolder()
+    private void ShowDiagnosticsBundleInFolder() => SelectInExplorer(LastDiagnosticsBundlePath);
+
+    /// <summary>
+    /// Opens Explorer on the folder holding <paramref name="path"/>, with the file selected, when that folder is still
+    /// there. Through the tab's launcher, as every other start on this tab is: these two started Explorer themselves,
+    /// so a test that ran them with a real path opened a window on the PC running it, and none could check them
+    /// (#3321).
+    /// </summary>
+    private void SelectInExplorer(string? path)
     {
-        if (string.IsNullOrWhiteSpace(LastDiagnosticsBundlePath)) return;
-        var dir = Path.GetDirectoryName(LastDiagnosticsBundlePath);
-        if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
-        {
-            try { Process.Start(new ProcessStartInfo(SysManager.Helpers.SystemPaths.ResolveSystemTool("explorer.exe"), $"/select,\"{LastDiagnosticsBundlePath}\"") { UseShellExecute = true })?.Dispose(); }
-            catch (InvalidOperationException) { /* explorer launch is best-effort */ }
-            catch (System.ComponentModel.Win32Exception) { /* explorer launch is best-effort */ }
-        }
+        if (string.IsNullOrWhiteSpace(path)) return;
+        var dir = Path.GetDirectoryName(path);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+
+        try { _launch(new ProcessStartInfo(SysManager.Helpers.SystemPaths.ResolveSystemTool("explorer.exe"), $"/select,\"{path}\"") { UseShellExecute = true }); }
+        catch (InvalidOperationException) { /* explorer launch is best-effort */ }
+        catch (System.ComponentModel.Win32Exception) { /* explorer launch is best-effort */ }
     }
 
     private void OpenUrl(string url)

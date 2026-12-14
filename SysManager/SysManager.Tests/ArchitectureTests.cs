@@ -440,7 +440,8 @@ public partial class ArchitectureTests
             + "and 162 were measured. The pattern stopped matching, so this would pass while checking nothing.");
         Assert.Equal(2, containerBuilds.GetValueOrDefault("EventLogService"));
         Assert.Equal(1, containerBuilds.GetValueOrDefault("TemperatureService"));
-        Assert.Equal("PowerShellRunner, WingetService", string.Join(", ", perConsumer.Order(StringComparer.Ordinal)));
+        Assert.Equal("GpuTelemetryService, PowerShellRunner, WingetService",
+            string.Join(", ", perConsumer.Order(StringComparer.Ordinal)));
 
         var graphBuilds = Construction().Matches(graph)
             .GroupBy(m => m.Groups["type"].Value, StringComparer.Ordinal)

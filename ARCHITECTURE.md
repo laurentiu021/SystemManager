@@ -2181,9 +2181,10 @@ Key services:
   then the busiest engine type — Task Manager's own arithmetic, since 3D and video decode run in parallel and
   adding them would report over 100% on a card that is not saturated. A software adapter (Microsoft Basic
   Render Driver) is never listed, and no hardware adapter at all means NO reading rather than a zeroed one, so
-  the Dashboard can say "N/A" instead of a confident 0%. Singleton: the PDH query stays open because each rate
-  reading is measured against the previous collection on it. Both native surfaces sit behind internal seams,
-  so the aggregation is tested without a GPU.
+  the Dashboard can say "N/A" instead of a confident 0%. One per consumer, the Dashboard and Resource History:
+  the PDH query stays open because each rate reading is measured against the previous collection on it, and a
+  shared one measured each reader's interval from the other's last read (#3267). Both native surfaces sit
+  behind internal seams, so the aggregation is tested without a GPU.
 - `NvidiaGpuReader` — the app's only caller of NVIDIA's API, and the GPU TEMPERATURE is all it still answers:
   load and memory moved to `GpuTelemetryService` above, which answers for every vendor. It sets that global API
   up once, holds the GPU handles and reads off them under one lock. A read that fails drops the handles and the

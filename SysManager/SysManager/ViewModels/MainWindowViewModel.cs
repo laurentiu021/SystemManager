@@ -828,7 +828,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
         // no-container path, so it is built here rather than resolved. NVIDIA is the TEMPERATURE reader now;
         // load and VRAM come from the vendor-neutral counters beside it (#2857).
         var nvidia = new NvidiaGpuReader();
-        var gpuTelemetry = new GpuTelemetryService();
         var temperature = new TemperatureService(diskHealth, nvidia: nvidia);
         // One report for System Report and About, as under DI, where About is built with the container's
         // SystemReportService rather than one of its own (#2827).
@@ -841,7 +840,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
             [typeof(DashboardViewModel)] = new DashboardViewModel(sysInfo, tuneUp, healthScore, temperature, new WingetService(new PowerShellRunner()), new CrashMarkerService(lookRecords), memoryTest, designerNavigation, windowsUpdate, speedTest, speedHistory,
                 new UpdateCheckPreferenceService(lookRecords),
                 slowdown: new SlowdownService(processes, sysInfo, startup, bootAnalyzer), gaming: gamingProfiles,
-                gpu: gpuTelemetry),
+                gpu: new GpuTelemetryService()),
             [typeof(AppUpdatesViewModel)] = new AppUpdatesViewModel(new WingetService(new PowerShellRunner())),
             [typeof(WindowsUpdateViewModel)] = new WindowsUpdateViewModel(new PowerShellRunner(), windowsUpdate, new WindowsUpdatePolicyService()),
             [typeof(SystemHealthViewModel)] = new SystemHealthViewModel(sysInfo, diskHealth, memoryTest, fixedDrives, new PowerShellRunner(), new BiosService()),
@@ -896,7 +895,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
             [typeof(TaskSchedulerViewModel)] = new TaskSchedulerViewModel(new TaskSchedulerService(new PowerShellRunner())),
             [typeof(DarkModeViewModel)] = new DarkModeViewModel(new WindowsThemeService(lookRecords)),
             [typeof(StandbyMemoryViewModel)] = new StandbyMemoryViewModel(standby, new StandbyPreferenceService(lookRecords)),
-            [typeof(ResourceHistoryViewModel)] = new ResourceHistoryViewModel(new ResourceHistoryService(sysInfo, temperature, lookRecords, gpu: gpuTelemetry)),
+            [typeof(ResourceHistoryViewModel)] = new ResourceHistoryViewModel(new ResourceHistoryService(sysInfo, temperature, lookRecords, gpu: new GpuTelemetryService())),
             [typeof(BandwidthMonitorViewModel)] = new BandwidthMonitorViewModel(new BandwidthHistoryService(lookRecords)),
             [typeof(SettingsWatchdogViewModel)] = new SettingsWatchdogViewModel(watchdog),
             [typeof(CliInterfaceViewModel)] = new CliInterfaceViewModel(),

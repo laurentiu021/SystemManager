@@ -2785,7 +2785,9 @@ Four keys are handled at the shell. Two of them ask the OPEN TAB what to do, thr
   two candidates each, so a convention-matching shell would have to guess. 46 tabs override
   it — Browser Cleaner's returns the read of whichever half is on screen — and every command
   it can return must begin with Refresh/Rescan/Reload/Scan/Load/List/Analyze, which
-  mechanically keeps Clean, Delete, Apply and Uninstall off a bare keypress.
+  mechanically keeps Clean, Delete, Apply and Uninstall off a bare keypress. Before it runs the
+  command, the shell hands over what the focused box shows (`Helpers/PendingEdit`): a box commits
+  when it loses focus and F5 moves none, so the scan read the value from before the edit (#3272).
 
 `Ctrl+F` is the third, and takes no seam at all: `Helpers/FilterBoxes` walks the visual tree under
 `ContentHost` — the element the shell binds the live tab into — for the first `TextBox` whose `Text`

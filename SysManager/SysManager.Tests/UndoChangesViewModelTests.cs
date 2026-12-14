@@ -2,6 +2,7 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using NSubstitute;
 using SysManager.Helpers;
@@ -719,10 +720,45 @@ public sealed class UndoChangesViewModelTests : IDisposable
         foreach (var link in vm.Switches)
             vm.OpenTabCommand.Execute(link.NavId);
 
-        Assert.Equal(6, vm.Switches.Count);
+        Assert.Equal(10, vm.Switches.Count);
         Assert.Equal(vm.Switches.Count, vm.Switches.Select(s => s.NavId).Distinct().Count());
         foreach (var link in vm.Switches)
             navigation.Received(1).GoTo(link.NavId);
+    }
+
+    /// <summary>
+    /// The tabs whose changes stay in Windows and that keep their own way back are linked: four of them were in no list,
+    /// so someone who put back everything the page showed and removed SysManager kept their changes unawares (#3334).
+    /// </summary>
+    [Fact]
+    public void TheLinks_NameEveryTabWhoseOwnSwitchPutsItsChangeBack()
+    {
+        Assert.Equal(
+            ["nav-privacy-settings", "nav-context-menu", "nav-startup", "nav-app-blocker", "nav-notification-blocker",
+             "nav-dns-hosts", "nav-task-scheduler", "nav-windows-features", "nav-edge-onedrive", "nav-defender-tweaks"],
+            UndoChangesViewModel.SwitchTabs.Select(s => s.NavId));
+    }
+
+    /// <summary>
+    /// The README's Undo Changes section and its guide to removing SysManager name every tab the page links, so following
+    /// the guide reaches each one. The guide named none of them (#3334).
+    /// </summary>
+    [Fact]
+    public void TheReadme_NamesEveryLinkedTab_InTheUndoSectionAndTheRemovalGuide()
+    {
+        var readme = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "README.md"));
+        var undoAt = readme.IndexOf("\n### Undo Changes", StringComparison.Ordinal);
+        Assert.True(undoAt >= 0, "README has no Undo Changes section");
+        var undo = readme[undoAt..readme.IndexOf("\n### ", undoAt + 1, StringComparison.Ordinal)];
+        var guideAt = readme.IndexOf("To remove it completely:", StringComparison.Ordinal);
+        Assert.True(guideAt >= 0, "README has no removal guide");
+        var guide = readme[guideAt..readme.IndexOf("\n2. **", guideAt, StringComparison.Ordinal)];
+
+        Assert.All(UndoChangesViewModel.SwitchTabs, tab =>
+        {
+            Assert.Contains(tab.Title, undo, StringComparison.Ordinal);
+            Assert.Contains(tab.Title, guide, StringComparison.Ordinal);
+        });
     }
 
     [Fact]

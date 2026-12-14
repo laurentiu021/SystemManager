@@ -26,6 +26,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   read. An app listed under two entries also kept the generic icon when only the second one named the app's own: the
   first entry always gave an icon, the generic one, so the second was never tried. The generic icon is now used only
   when no entry gives a real one (#3246).
+- File Lock Detector checked the Path box as it was when you ended a process, not the path the list came from. With
+  the box cleared, the process you had just ended stayed listed; with another path typed in, the list was replaced
+  by that path's and the status line said nothing was using a file you had never checked. It now checks again the
+  path the list came from (#3250).
 
 ## [1.137.36] - 2026-12-14
 

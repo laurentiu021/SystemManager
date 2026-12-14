@@ -247,6 +247,16 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
             return;
         }
 
+        // A location reached through a link: the scanner refuses it and lists nothing, which read as a scan that found
+        // nothing (#3240). Asked here, as the existence check above is, so the scan's own state still shows at once on
+        // the click: the folder was just found, so opening it to read its name does not wait on anything.
+        if (LargeFileScanner.RefusesRoot(location.Path))
+        {
+            ScanStatus = $"{location.Label.Trim()} is reached through a link to another location, so nothing was "
+                         + "scanned. Pick the folder it points to instead.";
+            return;
+        }
+
         // The list stays until new results arrive: cleared here, it put "press Scan" under the running bar, and a
         // cancelled or failed scan had already thrown the previous results away (#3272).
         IsScanning = true;

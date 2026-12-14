@@ -124,6 +124,7 @@ public class DiskAnalyzerViewModelTests
     [InlineData(DiskAnalyzerService.AnalysisFailure.NotFound, false)]
     [InlineData(DiskAnalyzerService.AnalysisFailure.IsLink, false)]
     [InlineData(DiskAnalyzerService.AnalysisFailure.Unreadable, true)]
+    [InlineData(DiskAnalyzerService.AnalysisFailure.Excluded, false)]
     public void CanRelaunchAsAdminForFailure_OnlyTrueWhenWindowsRefusedToListIt(
         DiskAnalyzerService.AnalysisFailure failure, bool expected)
     {
@@ -132,6 +133,16 @@ public class DiskAnalyzerViewModelTests
         var vm = NewVm();
         vm.LastFailure = failure;
         Assert.Equal(expected, vm.CanRelaunchAsAdminForFailure);
+    }
+
+    /// <summary>A folder every analysis leaves out says so, and names the folders, from the service's own list (#3240).</summary>
+    [Fact]
+    public void AFolderEveryAnalysisLeavesOut_SaysSo_AndNamesThem()
+    {
+        var said = DiskAnalyzerViewModel.DescribeFailure(DiskAnalyzerService.AnalysisFailure.Excluded);
+
+        Assert.StartsWith("It is one of the folders Disk Analyzer leaves out of every analysis", said, StringComparison.Ordinal);
+        Assert.All(DiskAnalyzerService.ExcludedFolderNames, name => Assert.Contains(name, said, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -491,11 +502,11 @@ public class DiskAnalyzerViewModelTests
 
             await vm.AnalyzeCommand.ExecuteAsync(null);
 
-            // Ended, with its own outcome on the status line: this long form reads as a link, which the analysis
-            // does not follow, so it says the folder could not be measured.
+            // Ended, with its own outcome on the status line. The long form names the same folder below what its root
+            // names, so it is measured as that folder rather than refused as a link (#3240).
             Assert.False(vm.IsBusy);
             Assert.False(vm.HasDriveInfo);
-            Assert.StartsWith("This folder could not be measured.", vm.StatusMessage, StringComparison.Ordinal);
+            Assert.StartsWith("Analysis complete.", vm.StatusMessage, StringComparison.Ordinal);
         }
         finally
         {

@@ -602,6 +602,27 @@ public class DiskAnalyzerServiceTests : IDisposable
     }
 
     /// <summary>
+    /// A folder every analysis leaves out, picked as the root, is refused. Each folder in it was skipped, so the tab said
+    /// it had no subfolders, said the analysis was complete and kept that as the folder's latest scan (#3240).
+    /// </summary>
+    [Fact]
+    public async Task AnalyzeAsync_AFolderEveryAnalysisLeavesOut_PickedAsTheRoot_IsRefused()
+    {
+        var baseDir = NewRoot();
+        var bin = Path.Combine(baseDir, "$Recycle.Bin");
+        Directory.CreateDirectory(Path.Combine(bin, "S-1-5-21"));
+        await File.WriteAllBytesAsync(Path.Combine(bin, "S-1-5-21", "data.bin"), new byte[100_000]);
+
+        try
+        {
+            var result = await new DiskAnalyzerService().AnalyzeAsync(bin);
+            Assert.Empty(result.Entries);
+            Assert.Equal(DiskAnalyzerService.AnalysisFailure.Excluded, result.Failure);
+        }
+        finally { Directory.Delete(baseDir, recursive: true); }
+    }
+
+    /// <summary>
     /// The gap the plain root check missed: a junction in an ANCESTOR of the picked root, not the root
     /// itself. Windows resolves a parent link before reporting attributes, so the old
     /// <c>IsReparsePoint(rootPath)</c> check saw a root reached this way as an ordinary folder and the

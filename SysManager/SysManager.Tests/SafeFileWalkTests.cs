@@ -497,6 +497,66 @@ public class SafeFileWalkTests
         }
     }
 
+    /// <summary>
+    /// A folder on a mapped network drive or a SUBST drive is the folder its drive names, and only a link below the
+    /// drive's root is one. Every folder there resolved to a name other than the one picked, and the scanners refused
+    /// it as a link (#3240).
+    /// </summary>
+    [Fact]
+    public void LeadsElsewhereBelowItsDrive_TakesAMappedOrSubstDriveAsTheFolderItNames()
+    {
+        // S: is a SUBST drive for C:\Data and Z: a share mapped to a letter, with a junction on S: to another drive. C:
+        // is an ordinary drive with a junction on the way to one folder, and a folder that cannot be opened.
+        var resolved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [@"S:\"] = @"C:\Data",
+            [@"S:\Photos"] = @"C:\Data\Photos",
+            [@"S:\Linked"] = @"D:\Elsewhere",
+            [@"Z:\"] = @"\\nas\share",
+            [@"Z:\Photos\2026"] = @"\\nas\share\Photos\2026",
+            [@"C:\"] = @"C:\",
+            [@"C:\Users\Linked\Photos"] = @"D:\Elsewhere\Photos",
+            [@"C:\Plain"] = @"C:\Plain",
+        };
+
+        (string Path, bool Refused)[] cases =
+        [
+            (@"S:\Photos", false),
+            (@"S:\", false),
+            (@"Z:\Photos\2026", false),
+            (@"S:\Linked", true),
+            (@"C:\Users\Linked\Photos", true),
+            (@"C:\Plain", false),
+            (@"C:\Gone", true),
+        ];
+
+        Assert.Equal(cases, cases.Select(c => (c.Path,
+            SafeFileWalk.LeadsElsewhereBelowItsDrive(c.Path, p => resolved.GetValueOrDefault(p)))));
+    }
+
+    /// <summary>The drive-aware rule still refuses a folder reached through a junction in a parent folder (#3240).</summary>
+    [Fact]
+    public void IsReachedThroughLinkBelowItsDrive_StillRefusesAJunctionInAParent()
+    {
+        var root = NewTempRoot();
+        var real = Path.Combine(root, "real");
+        var bucket = Path.Combine(real, "bucket");
+        Directory.CreateDirectory(bucket);
+        var linkParent = Path.Combine(root, "linkparent");
+        Symlinks.RequireJunction(linkParent, real, () => Directory.Delete(root, recursive: true));
+
+        try
+        {
+            Assert.True(SafeFileWalk.IsReachedThroughLinkBelowItsDrive(Path.Combine(linkParent, "bucket")));
+            Assert.False(SafeFileWalk.IsReachedThroughLinkBelowItsDrive(bucket));
+        }
+        finally
+        {
+            Directory.Delete(linkParent);            // the junction itself, not its target
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>The ordinary path is unaffected: a root with no link in it still walks.</summary>
     /// <remarks>
     /// The half that stops the fix from being a silent off-switch. The canonical path is compared against the

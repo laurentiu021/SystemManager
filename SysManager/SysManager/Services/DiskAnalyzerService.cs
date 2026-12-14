@@ -127,9 +127,15 @@ public sealed class DiskAnalyzerService
         // nothing is destroyed — but a size report about the wrong folder is the only thing this tab does
         // (#2381). IsReachedThroughLink, not IsReparsePoint: Windows resolves a link in an ANCESTOR folder
         // before reporting attributes, so a junction one level above the picked root reported False here and
-        // the walk silently followed it (#3001). Fails closed, the same answer as "do not walk it".
-        if (SafeFileWalk.IsReachedThroughLink(rootPath))
+        // the walk silently followed it (#3001). Drive-aware, so a folder on a mapped or SUBST drive is scanned (#3240).
+        // Fails closed, the same answer as "do not walk it".
+        if (SafeFileWalk.IsReachedThroughLinkBelowItsDrive(rootPath))
             return new Analysis([], AnalysisFailure.IsLink);
+
+        // A folder every analysis leaves out, picked as the root: each folder in it was skipped, and the tab reported a
+        // finished analysis of a folder with no subfolders, kept as its latest scan (#3240).
+        if (ShouldSkip(rootPath))
+            return new Analysis([], AnalysisFailure.Excluded);
 
         string[] topDirs;
         try { topDirs = listDirectories(rootPath); }

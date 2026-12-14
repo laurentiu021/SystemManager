@@ -444,15 +444,32 @@ internal static class SafeFileWalk
     /// <see cref="IsReachedThroughLink"/>, with a mapped network drive or a SUBST drive taken as the folder it names, for
     /// the read-only scanners a user points at a drive letter of their own (#3240).
     /// </summary>
+    /// <remarks>
+    /// Such a drive's root resolves to the share or the folder behind it, so every folder on it resolved to a name other
+    /// than the one picked, and Disk Analyzer, Duplicate Finder and Large Files refused it as a link: a NAS's photo
+    /// folder could not be scanned by its drive letter. A folder there is refused now only when it resolves anywhere but
+    /// below what its drive's root resolves to, as a link on the way to it still makes it. Everything that deletes keeps
+    /// <see cref="IsReachedThroughLink"/>, where what is acted on must be the folder named, by its own name.
+    /// </remarks>
     internal static bool IsReachedThroughLinkBelowItsDrive(string path) =>
         IsReparsePoint(path) || LeadsElsewhereBelowItsDrive(path, FileShredderService.ResolveFinalPath);
 
-    /// <summary>Whether <paramref name="path"/> resolves anywhere but below what its drive's root resolves to.</summary>
+    /// <summary>
+    /// Whether <paramref name="path"/> resolves anywhere but below what its drive's root resolves to, through
+    /// <paramref name="resolve"/>, which names a path as Windows resolves it, or gives null when it cannot be opened.
+    /// </summary>
+    /// <remarks>Fails safe as <see cref="IsReachedThroughLink"/> does: a path or a root that cannot be resolved is refused.</remarks>
     internal static bool LeadsElsewhereBelowItsDrive(string path, Func<string, string?> resolve)
     {
         var asked = NormalizeForCompare(path);
         var canonical = NormalizeForCompare(resolve(path));
-        return asked is null || canonical is null || !string.Equals(canonical, asked, StringComparison.OrdinalIgnoreCase);
+        if (asked is null || canonical is null) return true;
+        if (string.Equals(canonical, asked, StringComparison.OrdinalIgnoreCase)) return false;
+
+        if (Path.GetPathRoot(asked) is not { Length: > 0 } root || NormalizeForCompare(resolve(root)) is not { } resolvedRoot)
+            return true;
+        var expected = NormalizeForCompare(Path.Join(resolvedRoot, Path.GetRelativePath(root, asked)));
+        return !string.Equals(canonical, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>A path in the one form the comparison above can trust, or null when it has no such form.</summary>

@@ -27,7 +27,15 @@ public sealed class LargeFileScanner
         => Task.Run(() => Scan(rootPath, minSizeBytes, top, progress, ct), ct);
 
     /// <summary>Whether a scan of <paramref name="root"/> is refused, and so lists nothing.</summary>
-    internal static bool RefusesRoot(string root) => false;
+    /// <remarks>
+    /// The tab asks before it scans: a refused scan lists nothing, and that read as "Found 0 files" (#3240).
+    /// <para>Guards the traversal ROOT, not just its children. The user picks this folder, so a junction or symlink here
+    /// walks straight into its target and lists files OUTSIDE the folder they chose, and the results carry a "Show in
+    /// Explorer" action, so what is listed is what they act on (#2381). Reached through a link anywhere on the way, not
+    /// only a link itself: Windows resolves a link in an ANCESTOR folder before reporting attributes (#3001). Drive-aware,
+    /// so a folder on a mapped or SUBST drive is scanned (#3240). Fails closed on an unreadable path.</para>
+    /// </remarks>
+    internal static bool RefusesRoot(string root) => SafeFileWalk.IsReachedThroughLinkBelowItsDrive(root);
 
     private static IReadOnlyList<LargeFileEntry> Scan(
         string rootPath,
@@ -41,14 +49,7 @@ public sealed class LargeFileScanner
             return [];
         rootPath = root;
 
-        // Guard the traversal ROOT, not just its children. The user picks this folder, so a junction or
-        // symlink here walks straight into its target and lists files OUTSIDE the folder they chose — and
-        // the results carry a "Show in Explorer" action, so what is listed is what they act on. Every walk
-        // in the cleanup services closes this; this one did not (#2381). IsReachedThroughLink, not
-        // IsReparsePoint: Windows resolves a link in an ANCESTOR folder before reporting attributes, so a
-        // junction one level above the picked root reported False here and the walk silently followed it
-        // (#3001). Fails closed on an unreadable path, which is the same answer as "do not walk it".
-        if (SafeFileWalk.IsReachedThroughLink(rootPath))
+        if (RefusesRoot(rootPath))
             return [];
 
         // A non-positive Top has no meaning (nothing to keep) and would crash the

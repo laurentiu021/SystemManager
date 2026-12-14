@@ -502,11 +502,11 @@ public class DiskAnalyzerViewModelTests
 
             await vm.AnalyzeCommand.ExecuteAsync(null);
 
-            // Ended, with its own outcome on the status line: this long form reads as a link, which the analysis
-            // does not follow, so it says the folder could not be measured.
+            // Ended, with its own outcome on the status line. The long form names the same folder below what its root
+            // names, so it is measured as that folder rather than refused as a link (#3240).
             Assert.False(vm.IsBusy);
             Assert.False(vm.HasDriveInfo);
-            Assert.StartsWith("This folder could not be measured.", vm.StatusMessage, StringComparison.Ordinal);
+            Assert.StartsWith("Analysis complete.", vm.StatusMessage, StringComparison.Ordinal);
         }
         finally
         {

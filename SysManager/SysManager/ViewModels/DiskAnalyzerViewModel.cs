@@ -154,6 +154,10 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
             "It is a link to another location, or its details could not be read, so SysManager does not measure it. "
             + "Pick the folder it points to instead.",
         DiskAnalyzerService.AnalysisFailure.Unreadable => FolderUnreadableReason,
+        DiskAnalyzerService.AnalysisFailure.Excluded =>
+            "It is one of the folders Disk Analyzer leaves out of every analysis, because measuring them is slow or "
+            + $"Windows keeps them for itself: {string.Join(", ", DiskAnalyzerService.ExcludedFolderNames)}. "
+            + "Pick another folder.",
         _ => "",
     };
 

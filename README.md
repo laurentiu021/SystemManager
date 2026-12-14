@@ -1168,7 +1168,9 @@ System → System Fixes, where the tab name matches what they do.
   checked
 - **A folder it could not scan says why**, rather than "No duplicates found": one that no longer
   exists, a link to another location, one Windows would not let it list, or one of the folders
-  Windows keeps for itself, such as the Recycle Bin, which every scan leaves out
+  Windows keeps for itself, such as the Recycle Bin, which every scan leaves out. A folder on a
+  mapped network drive or a SUBST drive is scanned by its drive letter; only a link on the way
+  to it is refused
 - **Two names of one file are not two copies.** A hard link is a second name for the same file,
   and deleting it frees nothing, so a file's other names are left out of its group and of the
   space wasted
@@ -1209,8 +1211,9 @@ System → System Fixes, where the tab name matches what they do.
   no space on the drive, so they are not counted either, and the summary says how much they are
 - Folders Windows wouldn't let it fully read are marked, so a partial figure never looks
   like a complete one
-- A folder it cannot measure at all — one that no longer exists, a link to somewhere else, or
-  one Windows will not let it list — is reported as exactly that, not as an empty folder, and is
+- A folder it cannot measure at all — one that no longer exists, a link to somewhere else, one of
+  the four system areas above, or one Windows will not let it list — is reported as exactly that,
+  not as an empty folder, and is
   not remembered as your last scan of it. When the reason is that Windows refused to list it, a
   "Run as administrator" button sits right there to restart SysManager elevated
 - **Remembers your last scan of each folder** (the 20 most recently scanned) and shows what changed —
@@ -1224,7 +1227,9 @@ System → System Fixes, where the tab name matches what they do.
 Answers "what is actually using my space?" by listing the biggest files in one place.
 - Scan Downloads, Documents, Desktop, Videos, Pictures, Music, Program Files, or a whole drive.
   The list is read again each time the tab is shown, so a drive connected since is listed, and a
-  drive unplugged since, or a folder since removed, is said to be gone rather than scanned as empty
+  drive unplugged since, or a folder since removed, is said to be gone rather than scanned as empty.
+  A location reached through a link is said to be, and not scanned; a mapped network drive or a
+  SUBST drive is scanned by its drive letter
 - Configurable minimum size (default 500 MB) and how many to list (default 100). The result line
   names the location and size the scan read, even if you change them while it runs
 - Click Size or Modified to sort by the size or the date itself: 800 MB before 1.2 GB, and

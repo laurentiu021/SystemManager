@@ -26,6 +26,12 @@ a query.**
   the list of app names at once, which can leave it broken for the rest of the session. They also merged their
   results in whichever order they finished. Reads now run one at a time, and the list of names is safe to share
   (#3241).
+- Speed Test said "Cancelled" when an Ookla test was stopped at its 5-minute limit, although nobody pressed Cancel. It
+  now says the test did not finish in time. The HTTP test's download had no time limit at all: on a slow line the bar
+  sat at 5% for minutes, and a connection that stalled without dropping never finished, keeping the other network
+  tools from starting. The download is now measured over 30 seconds, as the upload is, on what arrived by then, and
+  the bar moves while it runs. The first download of the Ookla tool also stops after 2 minutes with the existing
+  "download timed out" message, which it promised and never did (#3238).
 
 ## [1.137.37] - 2026-12-14
 

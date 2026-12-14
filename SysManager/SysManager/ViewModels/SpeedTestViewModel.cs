@@ -164,6 +164,9 @@ public sealed partial class SpeedTestViewModel : ViewModelBase
     /// <summary>The status line under the HTTP card when the test server stopped answering.</summary>
     internal const string HttpTimedOut = "Error: the test server stopped answering, so the test timed out.";
 
+    /// <summary>The status line under the Ookla card when the test was stopped at its time limit (#3238).</summary>
+    internal const string OoklaTimedOut = "Error: the Ookla test did not finish within 5 minutes, so it was stopped.";
+
     /// <summary>The status line under each card when the saved results could not be read.</summary>
     internal const string HistoryUnreadable =
         "Your saved results could not be read, so none are shown. New results are not saved until they can be.";

@@ -487,6 +487,25 @@ public sealed class SpeedTestViewModelTests : IDisposable
         Assert.Equal(SpeedTestViewModel.HttpTimedOut, vm.HttpStatus);
     }
 
+    /// <summary>
+    /// The Ookla run is stopped at five minutes by a limit of the service's own, and that cancellation read as
+    /// "Cancelled" although nobody pressed Cancel (#3238).
+    /// </summary>
+    [Fact]
+    public async Task AnOoklaRunStoppedAtItsTimeLimit_SaysItDidNotFinish_NotThatItWasCancelled()
+    {
+        using var notElevated = Helpers.AdminHelper.ForceElevation(false);
+        var engine = Substitute.For<Services.ISpeedTestService>();
+        engine.RunOoklaAsync(Arg.Any<IProgress<(int Percent, string Message)>?>(), Arg.Any<CancellationToken>(), Arg.Any<int?>())
+              .Returns(Task.FromException<Models.SpeedTestResult>(new OperationCanceledException()));
+        var vm = new SpeedTestViewModel(NewShared(), NewHistory(), engine);
+        await vm.InitializationComplete;
+
+        await vm.RunOoklaSpeedCommand.ExecuteAsync(null);
+
+        Assert.Equal(SpeedTestViewModel.OoklaTimedOut, vm.OoklaStatus);
+    }
+
     [Fact]
     public async Task AnHttpRunTheUserCancels_SaysCancelled()
     {

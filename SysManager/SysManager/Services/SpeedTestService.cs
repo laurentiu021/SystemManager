@@ -35,6 +35,7 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
     private readonly string? _toolsDir;
     private readonly OoklaRelease _ookla;
     private readonly Func<bool> _isElevated;
+    private readonly TimeSpan _ooklaDownloadLimit;
 
     // One CLI run at a time: what it prints arrives through the runner's one event, so two at once would each read the
     // other's JSON. The tab's operation lock already keeps them apart; this keeps the service right on its own.
@@ -56,9 +57,11 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
     /// <param name="toolsDir">Null for <see cref="AppDataFolders.Tools"/>, read on each run.</param>
     /// <param name="ookla">The release the CLI is checked against.</param>
     /// <param name="isElevated">Whether SysManager runs elevated, when the CLI is refused.</param>
+    /// <param name="ooklaDownloadLimit">The longest the zip's download may take; <see cref="OoklaDownloadLimit"/> when null.</param>
     internal SpeedTestService(IPowerShellRunner runner, HttpClient download, string? toolsDir, OoklaRelease ookla,
-                              Func<bool> isElevated)
+                              Func<bool> isElevated, TimeSpan? ooklaDownloadLimit = null)
     {
+        _ooklaDownloadLimit = ooklaDownloadLimit ?? OoklaDownloadLimit;
         _runner = runner ?? throw new ArgumentNullException(nameof(runner));
         _download = download;
         _toolsDir = toolsDir;
@@ -103,6 +106,12 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
     /// it had sent by then.
     /// </remarks>
     internal static readonly TimeSpan UploadWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>The longest the download is measured for, as <see cref="UploadWindow"/> is for the upload (#3238).</summary>
+    internal static readonly TimeSpan DownloadWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>The longest the Ookla tool's first download may take (#3238).</summary>
+    internal static readonly TimeSpan OoklaDownloadLimit = TimeSpan.FromMinutes(2);
     private const int DownloadConnections = 8; // parallel streams for accurate throughput
 
     public async Task<SpeedTestResult> RunHttpAsync(
@@ -161,19 +170,30 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
         catch (InvalidOperationException) { return null; }
     }
 
-    private static async Task<double> MeasureDownloadAsync(
-        IProgress<(int, string)>? progress, CancellationToken ct)
+    private static Task<double> MeasureDownloadAsync(IProgress<(int, string)>? progress, CancellationToken ct) =>
+        MeasureDownloadAsync(_http, CancellationToken.None, TimeProvider.System, progress, ct);
+
+    /// <summary>
+    /// The download through <paramref name="http"/>, measured until it ends or <paramref name="windowEnd"/> does.
+    /// </summary>
+    /// <param name="http">The client the download goes through.</param>
+    /// <param name="windowEnd">Ends the download's window, <see cref="DownloadWindow"/> after it starts.</param>
+    /// <param name="time">Times the download.</param>
+    /// <param name="progress">Told how far the download has got.</param>
+    /// <param name="ct">The user's cancellation, which still cancels the test.</param>
+    internal static async Task<double> MeasureDownloadAsync(HttpClient http, CancellationToken windowEnd,
+        TimeProvider time, IProgress<(int, string)>? progress, CancellationToken ct)
     {
         // Use multiple parallel connections to saturate the link, similar to
         // how Ookla and fast.com measure throughput.
         var perStream = PayloadBytes / DownloadConnections;
         long totalBytes = 0;
-        var sw = Stopwatch.StartNew();
+        var started = time.GetTimestamp();
 
         var tasks = Enumerable.Range(0, DownloadConnections).Select(async _ =>
         {
             var url = string.Format(CfDownloadUrl, perStream);
-            using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             resp.EnsureSuccessStatusCode();
             var buffer = new byte[81920];
             using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -185,11 +205,11 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
         });
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
-        sw.Stop();
+        var elapsed = time.GetElapsedTime(started);
 
         var downloaded = Interlocked.Read(ref totalBytes);
         progress?.Report((50, $"Download: {downloaded / 1024 / 1024} MB"));
-        var seconds = Math.Max(sw.Elapsed.TotalSeconds, 0.001);
+        var seconds = Math.Max(elapsed.TotalSeconds, 0.001);
         return downloaded * 8.0 / 1_000_000.0 / seconds;
     }
 

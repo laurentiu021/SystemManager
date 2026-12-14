@@ -373,7 +373,9 @@ is left alone so the column still sorts.
 ### Empty lists
 A list with nothing in it says why. When a search or a filter has hidden everything, it says that nothing matches
 and how to bring the rest back, rather than asking for a scan, which would keep the search. When its advice names a
-button or a switch, it uses the label shown on the tab.
+button or a switch, it uses the label shown on the tab. A tab that reads its list as it opens, such as Task Scheduler,
+Restore Points, Services and Startup Manager, says it is still reading until Windows answers, and "Not listed yet"
+when no read has finished, rather than that there is nothing.
 
 ### Drop-downs, menus, tooltips and fields
 A drop-down opens from a click anywhere on it, not only on its arrow, and an editable one, such as Ping's target,

@@ -51,9 +51,25 @@ public sealed partial class StartupViewModel : ViewModelBase
     /// </summary>
     public string HideSystemLabel => "Hide system";
 
-    /// <summary>What the empty list says, naming the switch by <see cref="HideSystemLabel"/>.</summary>
-    public string EmptyMessage =>
-        $"If this looks wrong, use Refresh. \"{HideSystemLabel}\" may also be hiding everything.";
+    // Whether a scan is running, and whether one has listed the programs: the empty list said there were none to show
+    // for as long as the first scan took (#3384).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _isReading;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _hasListed;
+
+    /// <summary>The empty list's title: still reading, not listed yet, or nothing to show.</summary>
+    public string EmptyTitle => IsReading ? "Reading startup programs…"
+        : HasListed ? "No startup programs to show"
+        : "Not listed yet";
+
+    /// <summary>What the empty list says, naming the switch by <see cref="HideSystemLabel"/> once a scan has listed.</summary>
+    public string EmptyMessage => IsReading ? "Windows is listing the programs that start with it."
+        : HasListed ? $"If this looks wrong, use Refresh. \"{HideSystemLabel}\" may also be hiding everything."
+        : "Press Refresh to list the programs that start with Windows.";
 
     public StartupViewModel(StartupService service, BootAnalyzerService boot)
         : this(() => service.ScanAsync(), AdminHelper.IsElevated,
@@ -142,6 +158,7 @@ public sealed partial class StartupViewModel : ViewModelBase
     private async Task ScanAsync()
     {
         IsBusy = true;
+        IsReading = true;
         IsProgressIndeterminate = true;
         StatusMessage = "Scanning startup items…";
         var elevated = _isElevatedProbe();
@@ -174,6 +191,7 @@ public sealed partial class StartupViewModel : ViewModelBase
             _allEntries.Clear();
             _allEntries.AddRange(sorted);
             ApplyFilter();
+            HasListed = true;
 
             StatusMessage = DescribeScan(_allEntries.Count, scan.ScheduledTasksListed, elevated);
             ToastService.Instance.Show("Scan complete", $"{_allEntries.Count} startup items found");
@@ -186,7 +204,7 @@ public sealed partial class StartupViewModel : ViewModelBase
         {
             StatusMessage = $"Scan failed: {ex.Message}";
         }
-        finally { IsBusy = false; IsProgressIndeterminate = false; }
+        finally { IsBusy = false; IsReading = false; IsProgressIndeterminate = false; }
     }
 
     /// <summary>The status line after a scan. Pure, so each answer about the scheduled tasks is testable.</summary>

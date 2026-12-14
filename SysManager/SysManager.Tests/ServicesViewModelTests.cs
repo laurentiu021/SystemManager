@@ -631,6 +631,42 @@ public class ServicesViewModelTests
         Assert.Empty(ActivityLogService.Instance.GetRecent(10));
     }
 
+    /// <summary>
+    /// The empty list says the services are being read while the first read runs, and that they are not listed after a
+    /// first read that failed. It said "No services to show" for as long as the first read took (#3384).
+    /// </summary>
+    [Fact]
+    public async Task TheEmptyList_SaysTheServicesAreBeingRead_ThenThatTheyAreNotListed_WhenTheReadFails()
+    {
+        using var reading = new ManualResetEventSlim(false);
+        using var vm = new ServicesViewModel(Substitute.For<IPowerShellRunner>(),
+            new ServiceStartupLedgerService(UnwrittenLedgerDir(), machineRoot: null),
+            readServices: () =>
+            {
+                // Bounded, so a read nothing releases fails the test instead of hanging the suite.
+                Assert.True(reading.Wait(TimeSpan.FromSeconds(10)));
+                throw new InvalidOperationException("The service list could not be read.");
+            },
+            refreshStatus: _ => { }, readStatuses: () => new Dictionary<string, string>());
+
+        Assert.Equal("Reading services…", vm.EmptyTitle);
+        reading.Set();
+        await vm.InitializationComplete;
+
+        Assert.Equal("Not listed yet", vm.EmptyTitle);
+        Assert.StartsWith("Press Refresh ", vm.EmptyMessage, StringComparison.Ordinal);
+    }
+
+    /// <summary>After a read, the empty list keeps its advice about a filter that hides everything (#3384).</summary>
+    [Fact]
+    public async Task AfterARead_TheEmptyList_SaysAFilterMayBeHidingEverything()
+    {
+        using var vm = await CreateWithDataAsync([]);
+
+        Assert.Equal("No services to show", vm.EmptyTitle);
+        Assert.Contains("filter", vm.EmptyMessage, StringComparison.Ordinal);
+    }
+
     /// <summary>Print Spooler and Fax, both running and both safe to stop.</summary>
     private static List<ServiceEntry> TwoRunning() =>
     [

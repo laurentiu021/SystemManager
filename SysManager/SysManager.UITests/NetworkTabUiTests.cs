@@ -24,7 +24,7 @@ public class NetworkTabUiTests
     public void Header_Visible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("Ping"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Ping"));
     }
 
     [Fact]
@@ -35,21 +35,21 @@ public class NetworkTabUiTests
         // #2272 to lead with what the tab does in plain language, which deleted the "Live ping" this waited
         // for and left the assertion permanently red. A domain term survives that kind of edit, where an
         // opening phrase is exactly what a rewording replaces.
-        Assert.NotNull(_fx.WaitForText("round-trip time"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("round-trip time"));
     }
 
     [Fact]
     public void TargetsCardVisible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("Targets"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Targets"));
     }
 
     [Fact]
     public void PresetSelectorVisible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("Preset"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Preset"));
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class NetworkTabUiTests
         GoTo();
         // Before Start, the health headline is either "Waiting for data…" or a verdict
         // from a previous run. Either way a real headline element must exist.
-        var headline = _fx.WaitForText("data") ?? _fx.WaitForText("healthy") ?? _fx.WaitForText("problem");
+        var headline = _fx.WaitForTextInCurrentTab("data") ?? _fx.WaitForTextInCurrentTab("healthy") ?? _fx.WaitForTextInCurrentTab("problem");
         Assert.True(headline != null, "No health headline visible");
     }
 
@@ -125,21 +125,21 @@ public class NetworkTabUiTests
     public void AvgPingMetric_LabelVisible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("AVG PING"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("AVG PING"));
     }
 
     [Fact]
     public void WorstLossMetric_LabelVisible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("WORST LOSS"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("WORST LOSS"));
     }
 
     [Fact]
     public void WorstJitterMetric_LabelVisible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("WORST JITTER"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("WORST JITTER"));
     }
 
     [Fact]

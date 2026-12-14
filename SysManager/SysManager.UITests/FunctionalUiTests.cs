@@ -263,6 +263,6 @@ public class FunctionalUiTests
             _fx.GoToTab(id);
         }
         Assert.False(_fx.App.HasExited, "App exited during rapid tab switching.");
-        Assert.True(_fx.HasText("Dashboard"), "Dashboard did not recover after rapid tab switching.");
+        Assert.True(_fx.HasTextInCurrentTab("Dashboard"), "Dashboard did not recover after rapid tab switching.");
     }
 }

@@ -46,7 +46,7 @@ public class PerformanceUiTests
         // few seconds. 10s is a generous ceiling for a cold CI runner.
         var sw = Stopwatch.StartNew();
         _fx.GoToTab("nav-logs");
-        var header = _fx.WaitForText("System Logs", timeoutSeconds: 10);
+        var header = _fx.WaitForTextInCurrentTab("System Logs", timeoutSeconds: 10);
         sw.Stop();
 
         Assert.NotNull(header);
@@ -67,7 +67,7 @@ public class PerformanceUiTests
         sw.Stop();
 
         Assert.False(_fx.App.HasExited, "App exited during repeated navigation.");
-        Assert.True(_fx.HasText("Ping") || _fx.HasText("Dashboard"),
+        Assert.True(_fx.HasTextInCurrentTab("Ping") || _fx.HasTextInCurrentTab("Dashboard"),
             "App stopped rendering tab content after repeated navigation.");
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(60),
             $"20 tab switches took {sw.Elapsed.TotalSeconds:F1}s — over the 60s budget (possible degradation).");

@@ -324,6 +324,62 @@ public class CliRunnerTests
         Assert.Equal(2, CliResult.UsageError);
     }
 
+    // ── What the command line could not measure or clean (#3294) ───────────
+
+    [Fact]
+    public void HealthJson_GivesAPartWindowsDidNotAnswerForAsNull_AndListsTheBattery()
+    {
+        var result = new HealthScoreResult
+        {
+            Score = 71,
+            Recommendations = [],
+            DiskScore = 80,
+            FreeSpaceScore = 100,
+            RamScore = 100,
+            UptimeScore = 100,
+            HasBattery = true,
+            BatteryScore = 40,
+            UnavailableComponents = [HealthScoreService.DiskComponent],
+        };
+
+        using var json = System.Text.Json.JsonDocument.Parse(CliRunner.HealthJson(result));
+        var root = json.RootElement;
+
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, root.GetProperty("disk").ValueKind);
+        Assert.Equal(40, root.GetProperty("battery").GetInt32());
+        Assert.Equal([HealthScoreService.DiskComponent], root.GetProperty("unavailable").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(100, root.GetProperty("freeSpace").GetInt32());
+    }
+
+    [Fact]
+    public void HealthJson_ForAPcWithNoBattery_HasNoBatteryField()
+    {
+        var result = new HealthScoreResult { Score = 100, Recommendations = [] };
+
+        using var json = System.Text.Json.JsonDocument.Parse(CliRunner.HealthJson(result));
+
+        Assert.False(json.RootElement.TryGetProperty("battery", out _));
+        Assert.Empty(json.RootElement.GetProperty("unavailable").EnumerateArray());
+    }
+
+    [Fact]
+    public void CleanupOutput_NamesAFolderItCouldNotRead_InTheTextAndTheJson()
+    {
+        var result = new TempCleanResult(2 * 1024 * 1024, 3, 0, Cancelled: false) { Skipped = [@"C:\Windows\Temp"] };
+
+        Assert.Contains(@"C:\Windows\Temp", CliRunner.CleanupOutput(result, json: false), StringComparison.Ordinal);
+        using var json = System.Text.Json.JsonDocument.Parse(CliRunner.CleanupOutput(result, json: true));
+        Assert.Equal([@"C:\Windows\Temp"], json.RootElement.GetProperty("skipped").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
+    public void TheCleanupHelp_SaysWindowsTempNeedsAdministrator()
+    {
+        var help = CliRunner.Commands.Single(c => c.Flags == "--cleanup").Description;
+
+        Assert.Contains("Windows\\Temp when run as administrator", help, StringComparison.Ordinal);
+    }
+
     // ── Headless runs reach the app's own history (#1509) ──────────────────
     //
     // The two mutating verbs are the ones a scheduled task runs while nobody is watching, and

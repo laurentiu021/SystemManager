@@ -10,6 +10,20 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.41] - 2026-12-14
+
+**The command line says what it could not measure or clean.**
+
+### Fixed
+- `--health --json` reported a part Windows gave nothing for as a score of 80, the stand-in the app reads as
+  degrading, so a monitoring script flagged healthy virtual machines, and it left the battery out, so a worn battery's
+  share of a lower score went unexplained. Such a part is now `null`, the battery is listed when there is one, and
+  `unavailable` names what could not be read, as in System Report (#3294).
+- `--cleanup` promised to clean Windows\Temp, which a run without administrator rights cannot list, and said
+  "Cleanup complete" with no error when it had passed over it, so scheduled runs never cleaned it and never said so.
+  The help now says Windows\Temp is cleaned when run as administrator, and a folder that could not be read is named
+  in the output and listed as `skipped` in the JSON (#3294).
+
 ## [1.137.40] - 2026-12-14
 
 **Three fixes: Drivers lists your devices by name again, Duplicate Finder's Keep badge says when the copy is your

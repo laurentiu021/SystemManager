@@ -685,6 +685,21 @@ public class TuneUpServiceTests
         public void Dispose() => Directory.Delete(Root, recursive: true);
     }
 
+    /// <summary>
+    /// A temp folder the account may not list, Windows' own without administrator rights, was passed over with a debug
+    /// line, and the sweep reported a clean run (#3294).
+    /// </summary>
+    [Fact]
+    public void ATempFolderThatCannotBeListed_IsReportedSkipped_AndNothingInItIsTouched()
+    {
+        using var temp = new AgedTemp();
+
+        var result = TuneUpService.CleanTempFiles([temp.Root], Now, CancellationToken.None, canList: _ => false);
+
+        Assert.Equal([temp.Root], result.Skipped);
+        Assert.True(File.Exists(temp.Leftover), "a file in a folder that could not be listed was deleted");
+    }
+
     [Fact]
     public void TheTempSweep_LeavesWhatWasCreatedOrChangedThisWeek_AndCleansTheRest()
     {

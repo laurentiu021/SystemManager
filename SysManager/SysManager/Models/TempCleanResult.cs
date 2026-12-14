@@ -17,4 +17,20 @@ namespace SysManager.Models;
 /// <param name="FilesDeleted">How many files were deleted.</param>
 /// <param name="Errors">How many files were in use or protected, and were left.</param>
 /// <param name="Cancelled">True when the sweep was cancelled before it finished.</param>
-public sealed record TempCleanResult(long BytesFreed, int FilesDeleted, int Errors, bool Cancelled);
+public sealed record TempCleanResult(long BytesFreed, int FilesDeleted, int Errors, bool Cancelled)
+{
+    /// <summary>The temp folders that could not be listed, so nothing in them was cleaned (#3294).</summary>
+    public IReadOnlyList<string> Skipped { get; init; } = [];
+
+    /// <summary>Equal when every count and the folders skipped are: a list compares by its contents, not its reference.</summary>
+    public bool Equals(TempCleanResult? other) =>
+        other is not null
+        && BytesFreed == other.BytesFreed
+        && FilesDeleted == other.FilesDeleted
+        && Errors == other.Errors
+        && Cancelled == other.Cancelled
+        && Skipped.SequenceEqual(other.Skipped, StringComparer.OrdinalIgnoreCase);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(BytesFreed, FilesDeleted, Errors, Cancelled, Skipped.Count);
+}

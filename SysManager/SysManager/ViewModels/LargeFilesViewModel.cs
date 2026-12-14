@@ -2,7 +2,6 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -45,7 +44,7 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
     private CancellationTokenSource? _cts;
 
     public BulkObservableCollection<LargeFileEntry> Files { get; } = new();
-    public ObservableCollection<ScanLocation> ScanLocations { get; } = new();
+    public BulkObservableCollection<ScanLocation> ScanLocations { get; } = new();
 
     [ObservableProperty] private bool _isScanning;
 
@@ -119,29 +118,36 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
     }
 
     /// <summary>Reads the locations again, keeping the one picked while it is still listed.</summary>
+    /// <remarks>
+    /// The whole list is read before the one on screen is touched, then swapped in with the pick put back in the same
+    /// step. The list was cleared first and the drives read after, so the box was empty, and Scan said "Pick a location
+    /// first.", for as long as Windows took to list the drives (#3254).
+    /// </remarks>
     private async Task LoadLocationsAsync()
     {
-        var picked = SelectedLocation?.Path;
         try
         {
-            ScanLocations.Clear();
-
-            AddLocation("📥  Downloads", KnownFolders.GetDownloadsPath());
-            AddLocation("📄  Documents", KnownFolders.GetDocumentsPath());
-            AddLocation("🖥️  Desktop", KnownFolders.GetDesktopPath());
-            AddLocation("🎬  Videos", KnownFolders.GetVideosPath());
-            AddLocation("🖼️  Pictures", KnownFolders.GetPicturesPath());
-            AddLocation("🎵  Music", KnownFolders.GetMusicPath());
+            List<ScanLocation> read = [];
+            AddLocation(read, "📥  Downloads", KnownFolders.GetDownloadsPath());
+            AddLocation(read, "📄  Documents", KnownFolders.GetDocumentsPath());
+            AddLocation(read, "🖥️  Desktop", KnownFolders.GetDesktopPath());
+            AddLocation(read, "🎬  Videos", KnownFolders.GetVideosPath());
+            AddLocation(read, "🖼️  Pictures", KnownFolders.GetPicturesPath());
+            AddLocation(read, "🎵  Music", KnownFolders.GetMusicPath());
 
             var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             var pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-            AddLocation("💼  Program Files", pf);
-            AddLocation("💼  Program Files (x86)", pfx86);
+            AddLocation(read, "💼  Program Files", pf);
+            AddLocation(read, "💼  Program Files (x86)", pfx86);
 
             var drives = await _enumerateDrives();
             foreach (var d in drives)
-                AddLocation($"💾  Whole drive  {d.Letter}  ({d.SizeGB:F0} GB)", d.Letter + @"\");
+                AddLocation(read, $"💾  Whole drive  {d.Letter}  ({d.SizeGB:F0} GB)", d.Letter + @"\");
 
+            // Read only now: the list stayed on screen, and could be picked from, while the drives were read.
+            var picked = SelectedLocation?.Path;
+            if (!read.SequenceEqual(ScanLocations))
+                ScanLocations.ReplaceWith(read);
             SelectedLocation = ScanLocations.FirstOrDefault(l => string.Equals(l.Path, picked, StringComparison.OrdinalIgnoreCase))
                 ?? ScanLocations.FirstOrDefault();
         }
@@ -149,21 +155,22 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
         catch (UnauthorizedAccessException) { /* location enumeration is best-effort */ }
     }
 
-    private void AddLocation(string label, string path)
+    private static void AddLocation(List<ScanLocation> locations, string label, string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
-        ScanLocations.Add(new ScanLocation(label, path));
+        locations.Add(new ScanLocation(label, path));
     }
 
     /// <summary>Shown again: reads the locations again, keeping the one picked.</summary>
     /// <remarks>
     /// The tab is built once and kept for the whole run, so the list read when it was built went stale: a drive connected
-    /// later never appeared, and one unplugged stayed listed with its old size (#2764). Not while the first read or a scan
-    /// runs.
+    /// later never appeared, and one unplugged stayed listed with its old size (#2764). Not while the first read, an
+    /// earlier one or a scan runs: two shows within one read of the drives listed every drive twice (#3254).
     /// </remarks>
     partial void OnIsActiveChanged(bool value)
     {
-        if (value && InitializationComplete.IsCompleted && !IsScanning) ShownLocations = InitAsync();
+        if (value && InitializationComplete.IsCompleted && ShownLocations.IsCompleted && !IsScanning)
+            ShownLocations = InitAsync();
     }
 
     partial void OnBytesScannedChanged(long value) => OnPropertyChanged(nameof(BytesScannedDisplay));

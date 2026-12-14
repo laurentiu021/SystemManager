@@ -172,11 +172,14 @@ public sealed partial class ServiceManagerService
             sc.Start();
             settled = WaitUntilRunningOrStopped(sc, clock, pause);
         }
+        catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception refusal)
+        {
+            // Windows' controller reports a refused start (disabled, access denied, a dependency that failed) as
+            // "Cannot start service X on computer '.'", with Windows' reason inside it (#3239).
+            throw new InvalidOperationException($"Could not start service '{serviceName}': {refusal.Message}", ex);
+        }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            // sc.Start() surfaces the underlying Win32 error (e.g. access denied,
-            // dependency failure) as a Win32Exception. Normalize to the type the
-            // ViewModel layer already handles.
             throw new InvalidOperationException(
                 $"Could not start service '{serviceName}': {ex.Message}", ex);
         }
@@ -256,10 +259,15 @@ public sealed partial class ServiceManagerService
                     + "Services again in a moment.");
             }
         }
+        catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception refusal)
+        {
+            // Windows' controller reports a refused stop (access denied, a state that changed after the CanStop
+            // check) as "Cannot stop X service on computer '.'", with Windows' reason inside it (#3239).
+            throw new InvalidOperationException($"Could not stop service '{serviceName}': {refusal.Message}", ex);
+        }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            // The service state can change between the CanStop check and Stop(),
-            // or the caller may lack rights — sc.Stop() then throws Win32Exception.
+            // Listing the dependent services before the stop can fail on its own.
             throw new InvalidOperationException(
                 $"Could not stop service '{serviceName}': {ex.Message}", ex);
         }

@@ -195,11 +195,20 @@ public sealed partial class UninstallerService
             if (candidates.Select(e => e.WhatActs).Distinct().Count() == 1)
                 TakeWhatActs(app, candidates[0]);
 
-            foreach (var entry in candidates)
+            // Every entry gives an icon, the generic one when it names none of its own, so the generic one is kept
+            // only once no entry gives a real one (#3246).
+            if (app.Icon is null)
             {
-                if (app.Icon is not null) break;
-                app.Icon = IconExtractorService.GetInstalledAppIcon(IconFile(entry.DisplayIcon), entry.InstallLocation,
-                    app.Name);
+                System.Windows.Media.ImageSource? generic = null;
+                foreach (var entry in candidates)
+                {
+                    var icon = IconExtractorService.GetInstalledAppIcon(IconFile(entry.DisplayIcon),
+                        entry.InstallLocation, app.Name);
+                    if (icon is null) continue;
+                    if (!ReferenceEquals(icon, IconExtractorService.FallbackIcon)) { app.Icon = icon; break; }
+                    generic = icon;
+                }
+                app.Icon ??= generic;
             }
         }
     }
@@ -406,7 +415,8 @@ public sealed partial class UninstallerService
     /// just the name, keeps a second installed version of the app from reading as this one.
     /// <para>An unreadable key counts as not registered. The exit code was the only evidence before this
     /// check existed, so when the registry cannot be read the result falls back to it rather than to a new
-    /// guess.</para>
+    /// guess. An entry that cannot be read is skipped and the rest of its list still read, as the list itself is
+    /// read: one such entry ended the whole list, so an app listed after it read as removed (#3246).</para>
     /// </remarks>
     public bool IsStillRegistered(InstalledApp app)
     {
@@ -418,13 +428,18 @@ public sealed partial class UninstallerService
                 if (key is null) continue;
                 foreach (var subName in key.GetSubKeyNames())
                 {
-                    using var sub = key.OpenSubKey(subName);
-                    if (sub is null
-                        || !string.Equals(sub.GetValue("DisplayName") as string, app.Name, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (SameCommand(sub.GetValue("UninstallString") as string, app.UninstallString)
-                        || SameCommand(sub.GetValue("QuietUninstallString") as string, app.QuietUninstallString))
-                        return true;
+                    try
+                    {
+                        using var sub = key.OpenSubKey(subName);
+                        if (sub is null
+                            || !string.Equals(sub.GetValue("DisplayName") as string, app.Name, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (SameCommand(sub.GetValue("UninstallString") as string, app.UninstallString)
+                            || SameCommand(sub.GetValue("QuietUninstallString") as string, app.QuietUninstallString))
+                            return true;
+                    }
+                    catch (System.Security.SecurityException) { /* this entry cannot be read; the others still count */ }
+                    catch (UnauthorizedAccessException) { /* this entry cannot be read; the others still count */ }
                 }
             }
             catch (System.Security.SecurityException ex) { Log.Debug("Uninstall entry check skipped {Path}: {Error}", path, ex.Message); }

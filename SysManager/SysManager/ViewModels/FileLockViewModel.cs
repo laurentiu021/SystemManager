@@ -46,6 +46,12 @@ public sealed partial class FileLockViewModel : ElevatedViewModelBase
 
     [ObservableProperty] private FileLocker? _selectedLocker;
 
+    /// <summary>
+    /// The full path the last check that answered was of, so the list's own path is checked again after a process in
+    /// it is ended, whatever the Path box says by then (#3250).
+    /// </summary>
+    private string? _listedTarget;
+
     /// <summary>Builds the File Lock Detector tab.</summary>
     /// <param name="dialog">Defaults to <see cref="DialogService.Instance"/> (#2860).</param>
     public FileLockViewModel(IFileLockService service, IDialogService? dialog = null)
@@ -80,7 +86,10 @@ public sealed partial class FileLockViewModel : ElevatedViewModelBase
     }
 
     [RelayCommand(CanExecute = nameof(CanScan))]
-    private async Task ScanAsync()
+    private Task ScanAsync() => ScanPathAsync(Path);
+
+    /// <summary>Checks what is using <paramref name="typed"/>, the path as typed, and lists it.</summary>
+    private async Task ScanPathAsync(string typed)
     {
         IsBusy = true;
         IsProgressIndeterminate = true;
@@ -88,7 +97,7 @@ public sealed partial class FileLockViewModel : ElevatedViewModelBase
         try
         {
             // A typed C: is the folder SysManager runs in on drive C, and a relative name is read inside it (#3398).
-            if (SystemPaths.AsFullyQualified(Path.Trim().Trim('"')) is not { } target)
+            if (SystemPaths.AsFullyQualified(typed.Trim().Trim('"')) is not { } target)
             {
                 ShowLockers([]);
                 StatusMessage = NotAFullPathStatus;
@@ -106,6 +115,7 @@ public sealed partial class FileLockViewModel : ElevatedViewModelBase
             }
 
             ShowLockers(scan.Lockers);
+            _listedTarget = target;
             StatusMessage = DescribeScan(scan);
         }
         catch (FileNotFoundException)
@@ -212,8 +222,9 @@ public sealed partial class FileLockViewModel : ElevatedViewModelBase
             : $"{locker.Display} had already closed, so nothing was ended.";
 
         // Re-scanned either way: the row names a process that is not running, and something may still hold the file.
-        // The scan puts its own result on the status line, so what happened to the process goes in front of it.
-        await ScanCommand.ExecuteAsync(null);
+        // The scan puts its own result on the status line, so what happened to the process goes in front of it. The
+        // path the list came from, not the box, which may have been cleared or changed since (#3250).
+        await ScanPathAsync(_listedTarget ?? Path);
         StatusMessage = $"{ended} {StatusMessage}";
     }
 

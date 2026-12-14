@@ -250,6 +250,35 @@ public sealed class UninstallerRegistryDetailsTests : IDisposable
         Assert.Equal(("Git.Git", "The Git Development Community", "git.exe"), (git.Id, git.Publisher, git.UninstallString));
     }
 
+    /// <summary>
+    /// The icon was to come from the first entry of the name that has one, but every entry gives one, the generic icon
+    /// when it names none of its own, so an entry after it that named the app's own icon was never tried (#3246).
+    /// </summary>
+    [Fact]
+    public void AnEntryThatNamesTheAppsIcon_GivesItEvenAfterOneThatNamesNone()
+    {
+        Assert.NotNull(IconExtractorService.FallbackIcon);   // else the generic icon could not be told apart
+        var own = System.IO.Path.Combine(Environment.SystemDirectory, "where.exe");
+        EntryAt(_machine, SixtyFourBit, "A", "Test App", ("UninstallString", "app.exe"));
+        EntryAt(_machine, SixtyFourBit, "B", "Test App", ("UninstallString", "app.exe"), ("DisplayIcon", own + ",0"));
+
+        var app = Enriched();
+
+        Assert.NotNull(app.Icon);
+        Assert.NotSame(IconExtractorService.FallbackIcon, app.Icon);
+        Assert.Same(IconExtractorService.GetIcon(own), app.Icon);
+    }
+
+    /// <summary>With no entry naming an icon of its own, the row still gets the generic one.</summary>
+    [Fact]
+    public void EntriesThatNameNoIcon_GiveTheGenericOne()
+    {
+        EntryAt(_machine, SixtyFourBit, "A", "Test App", ("UninstallString", "app.exe"));
+        EntryAt(_machine, SixtyFourBit, "B", "Test App", ("UninstallString", "app.exe"));
+
+        Assert.Same(IconExtractorService.FallbackIcon, Enriched().Icon);
+    }
+
     [Fact]
     public void ListsThatAreNotThere_GiveNothing_AndDoNotThrow()
     {

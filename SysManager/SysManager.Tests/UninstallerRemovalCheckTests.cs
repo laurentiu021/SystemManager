@@ -3,6 +3,8 @@
 // License: MIT
 
 using System.IO;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.Win32;
 using NSubstitute;
 using SysManager.Models;
@@ -82,6 +84,53 @@ public sealed class UninstallerRemovalCheckTests : IDisposable
         Register("Test App", quiet: quiet);
 
         Assert.True(Service().IsStillRegistered(new InstalledApp { Name = "Test App", QuietUninstallString = quiet }));
+    }
+
+    /// <summary>
+    /// An entry this account may not open ended the reading of its whole list, so the app's own entry, listed after
+    /// it, was never looked at and the app read as removed while Windows still listed it (#3246).
+    /// </summary>
+    [Fact]
+    public void IsStillRegistered_AnEntryThatCannotBeRead_DoesNotHideTheAppsOwn()
+    {
+        RegisterAt("A", "Protected App", uninstall: @"""C:\Program Files\Protected\uninst.exe""");
+        RegisterAt("B", "Test App", uninstall: Uninstaller);
+
+        Assert.True(WhileUnreadable($@"{UninstallPath}\A", () => Service().IsStillRegistered(TestApp())));
+    }
+
+    /// <summary>An uninstall entry under the key <paramref name="keyName"/>, so its place in the list is known.</summary>
+    private void RegisterAt(string keyName, string displayName, string uninstall)
+    {
+        using var key = _root.CreateSubKey($@"{UninstallPath}\{keyName}", writable: true)!;
+        key.SetValue("DisplayName", displayName);
+        key.SetValue("UninstallString", uninstall);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="read"/> while this user is denied reading <paramref name="subKey"/>, and checks the deny
+    /// really applied, so a test of an unreadable entry cannot pass having read it.
+    /// </summary>
+    private T WhileUnreadable<T>(string subKey, Func<T> read)
+    {
+        using var key = _root.OpenSubKey(subKey, RegistryKeyPermissionCheck.ReadWriteSubTree,
+            RegistryRights.ReadKey | RegistryRights.ChangePermissions)!;
+        using var identity = WindowsIdentity.GetCurrent();
+        var deny = new RegistryAccessRule(identity.User!,
+            RegistryRights.QueryValues | RegistryRights.EnumerateSubKeys, AccessControlType.Deny);
+        var security = key.GetAccessControl(AccessControlSections.Access);
+        security.AddAccessRule(deny);
+        key.SetAccessControl(security);
+        try
+        {
+            Assert.Throws<System.Security.SecurityException>(() => _root.OpenSubKey(subKey)?.Dispose());
+            return read();
+        }
+        finally
+        {
+            security.RemoveAccessRuleSpecific(deny);
+            key.SetAccessControl(security);
+        }
     }
 
     // ── The Uninstaller tab ──────────────────────────────────────────────

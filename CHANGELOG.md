@@ -10,6 +10,33 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.37] - 2026-12-14
+
+**Four fixes: Services says why Windows refused to start or stop a service, Uninstaller no longer calls an app removed
+while Windows still lists it, File Lock Detector checks the right file again after ending a process, and Large Files
+keeps its location box filled when the tab is shown.**
+
+### Fixed
+- When Windows refused to start or stop a service, Services showed .NET's own "Cannot start service WSearch on
+  computer '.'" and lost Windows' reason, for example that the service is disabled or that the account may not
+  change it. Windows' controller passes the reason inside a wrapper the check never looked into. The status line now
+  gives Windows' reason (#3239).
+- Uninstaller could call an app removed while Windows still listed it: after an uninstaller returned, the check that
+  the app's entry is really gone stopped reading a list at the first entry this account may not open, so an app
+  listed after it was never looked at. The row read "Removed", left the list and was counted as uninstalled, though
+  nothing was deleted, since the leftover search still saw the entry. The check now skips only the entry it cannot
+  read. An app listed under two entries also kept the generic icon when only the second one named the app's own: the
+  first entry always gave an icon, the generic one, so the second was never tried. The generic icon is now used only
+  when no entry gives a real one (#3246).
+- File Lock Detector checked the Path box as it was when you ended a process, not the path the list came from. With
+  the box cleared, the process you had just ended stayed listed; with another path typed in, the list was replaced
+  by that path's and the status line said nothing was using a file you had never checked. It now checks again the
+  path the list came from (#3250).
+- Large Files emptied its location box every time it was shown, for as long as it took Windows to list the drives,
+  so pressing Scan straight away said "Pick a location first." Two quick shows, as when switching away and back
+  twice, listed every drive twice and lost the location picked. The tab now reads the whole list before it touches
+  the one on screen, and does not start a second read while one is running (#3254).
+
 ## [1.137.36] - 2026-12-14
 
 **Three fixes: System Logs no longer blames your filters for a list a cancelled load left empty, Services reads a

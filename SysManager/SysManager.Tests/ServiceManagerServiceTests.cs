@@ -477,6 +477,43 @@ public class ServiceManagerServiceTests
     }
 
     /// <summary>
+    /// Windows' controller reports a refused start as an <see cref="InvalidOperationException"/> that says only "Cannot
+    /// start service", with Windows' reason inside it. The reason was lost, and a Disabled service, which Start is
+    /// offered on, never said it was disabled (#3239).
+    /// </summary>
+    [Fact]
+    public async Task StartServiceAsync_WhenWindowsRefusesTheStart_SaysWindowsReason()
+    {
+        var reason = new System.ComponentModel.Win32Exception(1058);
+        var service = new FakeSwitch(ServiceControllerStatus.Stopped)
+        {
+            StartThrows = new InvalidOperationException("Cannot start service Fake on computer '.'.", reason),
+        };
+        var clock = new SteppingClock();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ServiceManagerService.StartServiceAsync("Fake", _ => service, clock, clock.Advance));
+
+        Assert.Equal($"Could not start service 'Fake': {reason.Message}", ex.Message);
+    }
+
+    /// <summary>A refused stop arrives the same way, and says Windows' reason too (#3239).</summary>
+    [Fact]
+    public async Task StopServiceAsync_WhenWindowsRefusesTheStop_SaysWindowsReason()
+    {
+        var reason = new System.ComponentModel.Win32Exception(5);
+        var service = new FakeSwitch(ServiceControllerStatus.Running)
+        {
+            StopThrows = new InvalidOperationException("Cannot stop Fake service on computer '.'.", reason),
+        };
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ServiceManagerService.StopServiceAsync("Fake", _ => service));
+
+        Assert.Equal($"Could not stop service 'Fake': {reason.Message}", ex.Message);
+    }
+
+    /// <summary>
     /// A service whose states are <c>statuses</c>, read in turn, the last one for good. Its Start or Stop can hold until
     /// the test lets it go, as Windows holds them, and it says whether that call has returned.
     /// </summary>
@@ -506,9 +543,13 @@ public class ServiceManagerServiceTests
 
         public void Release() => _released.TrySetResult();
 
+        /// <summary>What Start throws, as Windows' controller does when Windows refuses the start.</summary>
+        public Exception? StartThrows { get; init; }
+
         public void Start()
         {
             Starts++;
+            if (StartThrows is not null) throw StartThrows;
             Hold();
         }
 

@@ -374,6 +374,57 @@ public class FileLockViewModelTests
         service.Received(1).KillProcess(Pid, null);
     }
 
+    // ── Ending a process checks the listed path again (#3250) ─────────────
+    //
+    // The check after ending a process read the Path box as it was then. Cleared, it left the ended process listed;
+    // with another path in it, the list became that path's, and the status said nothing used a file never checked.
+
+    private const string Listed = @"C:\held\file.txt";
+
+    /// <summary>A view model that has scanned <see cref="Listed"/>, found its locker, and selected it.</summary>
+    private static async Task<(FileLockViewModel Vm, IFileLockService Service)> ScannedWithTheLockerSelected()
+    {
+        var locker = new FileLocker(Pid, "target.exe", "RmMainWindow", Started);
+        var service = Substitute.For<IFileLockService>();
+        service.KillProcess(Arg.Any<int>(), Arg.Any<DateTime?>()).Returns(ProcessManagerService.KillOutcome.Ended);
+        service.FindLockers(Arg.Any<string>()).Returns(
+            new FileLockScan([locker], IsFolder: false, FilesChecked: 1, CheckedOnlyPart: false),
+            new FileLockScan([], IsFolder: false, FilesChecked: 1, CheckedOnlyPart: false));
+        var vm = NewVm(service);
+        vm.Path = Listed;
+        await vm.ScanCommand.ExecuteAsync(null);
+        vm.SelectedLocker = Assert.Single(vm.Lockers);
+        return (vm, service);
+    }
+
+    [Fact]
+    public async Task KillSelected_AfterThePathBoxWasCleared_ChecksTheListedPathAgain()
+    {
+        var (vm, service) = await ScannedWithTheLockerSelected();
+        vm.Path = "";
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.KillSelectedCommand.ExecuteAsync(null);
+
+        service.Received(2).FindLockers(Listed);
+        Assert.Empty(vm.Lockers);
+        Assert.Equal("Ended target.exe (4242). No process is currently using that file.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task KillSelected_AfterAnotherPathWasTyped_ChecksTheListedPathAgain_NotTheTypedOne()
+    {
+        var (vm, service) = await ScannedWithTheLockerSelected();
+        vm.Path = @"C:\other\file.txt";
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.KillSelectedCommand.ExecuteAsync(null);
+
+        service.Received(2).FindLockers(Listed);
+        service.DidNotReceive().FindLockers(@"C:\other\file.txt");
+        Assert.Equal(@"C:\other\file.txt", vm.Path);   // what was typed stays for the next scan
+    }
+
     // ── What a check reports (#2502) ───────────────────────────────────
     //
     // Every failure used to reach "No process is currently using that path.": a folder, which Restart Manager

@@ -10,6 +10,14 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.43] - 2026-12-14
+
+**Edge/OneDrive Remover says at once when a change needs administrator rights.**
+
+### Fixed
+- Disable Edge and Restore Edge, without administrator rights, asked you to confirm, then tried to make a restore point,
+  and only then said the change needed administrator rights. They now say so at once, and ask nothing (#3255).
+
 ## [1.137.42] - 2026-12-14
 
 **Running SysManager as administrator with another account's password no longer puts your visual effects, right-click

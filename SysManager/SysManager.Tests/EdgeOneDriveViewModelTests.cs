@@ -374,6 +374,8 @@ public sealed class EdgeOneDriveViewModelTests : IDisposable
           .Returns(new Collection<PSObject>());
         var restorePoint = NoRestorePoint();
         restorePoint.ConfirmationNotice.Returns(SessionRestorePointTests.NoticeStandIn);
+        // Each change on the side it runs on: OneDrive's run unelevated, Edge's only elevated (#2710, #3255).
+        using var elevation = AdminHelper.ForceElevation(change.EndsWith("Edge", StringComparison.Ordinal));
         var vm = new EdgeOneDriveViewModel(new EdgeOneDriveService(ps, hkcuRoot: _root, hklmRoot: _root), restorePoint);
         await vm.InitializationComplete;
         // The installed precondition, so each guard reaches its confirmation.
@@ -424,6 +426,34 @@ public sealed class EdgeOneDriveViewModelTests : IDisposable
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(), Arg.Any<System.Text.Encoding?>());
     }
 
+    // ── without administrator rights, an Edge change says so before anything else (#3255) ──
+
+    /// <summary>
+    /// Edge's changes write machine-wide policies, so they need administrator rights. They asked for confirmation and
+    /// tried a restore point first, and only then said so.
+    /// </summary>
+    [Theory]
+    [InlineData("DisableEdge")]
+    [InlineData("RestoreEdge")]
+    public async Task EdgeChange_WithoutAdministratorRights_SaysSo_WithoutAskingOrSnapshotting(string change)
+    {
+        var ps = Substitute.For<IPowerShellRunner>();
+        ps.RunAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+          .Returns(new Collection<PSObject>());
+        var restorePoint = NoRestorePoint();
+        var vm = new EdgeOneDriveViewModel(new EdgeOneDriveService(ps, hkcuRoot: _root, hklmRoot: _root), restorePoint);
+        await vm.InitializationComplete;
+        Assert.False(vm.IsElevated);
+        vm.EdgeInstalled = true;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await (change == "DisableEdge" ? vm.DisableEdgeCommand : vm.RestoreEdgeCommand).ExecuteAsync(null);
+
+        Assert.Contains("needs administrator rights", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.Equal(0, dialog.Calls);
+        await restorePoint.DidNotReceive().EnsureAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
     /// <summary>
     /// A session restore point that never materialises — the honest default on a machine with System
     /// Restore off, and what keeps these tests about Edge/OneDrive rather than about snapshots.
@@ -440,6 +470,7 @@ public sealed class EdgeOneDriveViewModelTests : IDisposable
     [Fact]
     public async Task DisablingEdge_Confirmation_SaysItsSecurityFixesCanArriveLate()
     {
+        using var elevated = AdminHelper.ForceElevation(true);
         var ps = Substitute.For<IPowerShellRunner>();
         ps.RunAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
           .Returns(new Collection<PSObject>());
@@ -472,6 +503,7 @@ public sealed class EdgeOneDriveViewModelTests : IDisposable
     {
         // The two policies make Edge say "Your browser is managed by your organization", which on a personal PC reads
         // like a sign of a hijacked browser, and the confirmation explained everything else the button does.
+        using var elevated = AdminHelper.ForceElevation(true);
         var vm = await EdgeVm();
         using var dialog = new DialogAnswer(confirm: false);
 
@@ -484,6 +516,7 @@ public sealed class EdgeOneDriveViewModelTests : IDisposable
     [Fact]
     public async Task RestoringEdge_Confirmation_SaysItEndsTheManagedMessage()
     {
+        using var elevated = AdminHelper.ForceElevation(true);
         var vm = await EdgeVm();
         using var dialog = new DialogAnswer(confirm: false);
 

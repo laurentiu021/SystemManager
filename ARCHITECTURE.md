@@ -2706,9 +2706,11 @@ would put a change back without that tab hearing of it (#1525). `IPrivacyChoices
 Profile Export / Import leaves imported privacy choices in. `ISessionRestorePoint` makes "one restore point
 per session" mean the whole app. `NavigationService` is registered as itself and as `INavigationService`, one
 object behind both, and `ISpeedTestService` forwards to the `SpeedTestService` singleton the network tabs
-take. Some app-wide services are not in the container at all and are reached through a static `Instance`:
-`ThemeService`, `OperationLockService`, `DialogService`, `ToastService`, `ActivityLogService` and
-`ProcessDescriptionService`.
+take. `ThemeService` and `ProcessDescriptionService` are not in the container at all and are reached only through
+their static `Instance`. `DialogService`, `OperationLockService`, `ToastService` and `ActivityLogService` keep their
+static `Instance` too, and are also registered behind `IDialogService`, `IOperationLock`, `IToastService` and
+`IActivityLog`, each through a factory that returns that same instance, so new code takes the interface through its
+constructor (#2860, #3021).
 
 `MainWindowViewModel` resolves child VMs from the container **lazily**: each tab's
 `NavItem` holds a `ContentFactory` and builds its view-model from DI only when the tab

@@ -8,7 +8,8 @@ namespace SysManager.Services;
 
 /// <summary>
 /// Abstraction over <see cref="AudioMixerService"/> — enumerates per-application audio
-/// sessions on the default render endpoint and gets/sets their volume, mute, and peak
+/// sessions on every active render endpoint, the default one first, with one row per app across devices (#2652),
+/// and gets/sets their volume, mute, and peak
 /// level via Windows Core Audio, along with the whole PC's volume and the device all sound
 /// plays through. Extracting this interface lets
 /// <c>AudioMixerViewModel</c>'s command and reconcile paths be unit-tested with a
@@ -19,7 +20,8 @@ namespace SysManager.Services;
 public interface IAudioMixerService
 {
     /// <summary>
-    /// Snapshot the current per-app sessions on the default render endpoint. Expired
+    /// Snapshot the current per-app sessions on every active render endpoint, the default one first, one row per app
+    /// across devices. Expired
     /// sessions are dropped; active and inactive ones are returned. Never throws for a
     /// transient device/process fault — returns an empty list instead.
     /// </summary>

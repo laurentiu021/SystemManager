@@ -15,7 +15,7 @@ namespace SysManager.Services;
 /// 2. Empty Recycle Bin (only if caller confirms)
 /// 3. Scan for broken shortcuts (report only)
 /// 4. Check disk SMART health
-/// 5. Check system uptime (warn if 14+ days)
+/// 5. Check system uptime (warn past <see cref="HealthLimits.RestartAdvisedAfterDays"/>, the one definition)
 /// 6. Check RAM usage
 ///
 /// No admin required. No registry edits. No service changes.

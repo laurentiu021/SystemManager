@@ -137,43 +137,63 @@ public sealed class SettingsWatchdogServiceTests : IDisposable
 
     // ── Restore allowlist guard (idx 175) ────────────────────────────────────
 
+    /// <summary>
+    /// Restore writes only a setting of its own catalog, matched on path AND value name, so a hand-built drift cannot
+    /// turn it into a writer for any registry value. The rogue setting lists its baseline, so the drift passes
+    /// <see cref="SettingDrift.CanWriteBack"/> and the refusal can only come from the catalog lookup (#3422): one rogue
+    /// matches neither half, the other two match one half each. Both hives are a throwaway key, so a write the check
+    /// failed to stop lands there and shows up in its contents, never in this machine's registry.
+    /// </summary>
     [Fact]
     public void Restore_OutOfCatalogSetting_IsRefused_AndWritesNothing()
     {
-        // Regression (idx 175): Restore must only ever write a setting that is part of
-        // its own curated catalog. A hand-built drift pointing at an arbitrary registry
-        // path must be refused BEFORE any registry write — so this returns false without
-        // ever touching the registry (the path below is never opened).
-        var svc = NewService();
-        var rogue = new WatchedSetting(
-            "rogue", "Rogue", "Not in catalog", "Cat",
-            @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "Evil",
-            new Dictionary<int, string>());
-        var drift = new SettingDrift(rogue, BaselineValue: 1, CurrentValue: 0, CanRestore: true);
+        (string Path, string ValueName)[] rogues =
+        [
+            (@"HKCU\Software\SysManagerRogue", "Evil"),
+            (@"HKLM\Software\SysManagerRogue", "Enabled"),
+            (@"HKCU\" + AdvertisingInfo, "Evil"),
+        ];
 
-        Assert.False(svc.Restore(drift));
+        foreach (var (path, valueName) in rogues)
+        {
+            var rogue = new WatchedSetting("rogue", "Rogue", "Not in catalog", "Cat", path, valueName,
+                new Dictionary<int, string> { [0] = "Off", [1] = "On" });
+            var drift = new SettingDrift(rogue, BaselineValue: 1, CurrentValue: 0);
+            Assert.True(drift.CanWriteBack);
+
+            var (refused, contents) = UnderThrowawayRoot((svc, _) => !svc.Restore(drift));
+
+            Assert.True(refused, $@"{path}\{valueName} was restored");
+            Assert.Equal(StartingContents, contents);
+        }
     }
 
     [Fact]
-    public void Restore_NonRestorableOrNoBaseline_ReturnsFalse()
+    public void Restore_NonRestorableOrNoBaseline_ReturnsFalse_AndWritesNothing()
     {
-        var svc = NewService();
-        var known = svc.Catalog[0];
-        // CanRestore=false and null baseline are both early-out false paths.
-        Assert.False(svc.Restore(new SettingDrift(known, BaselineValue: 1, CurrentValue: 0, CanRestore: false)));
-        Assert.False(svc.Restore(new SettingDrift(known, BaselineValue: null, CurrentValue: 0, CanRestore: true)));
+        // CanRestore=false and a null baseline are both refused before anything is opened. The baseline of the first
+        // drift is one the catalog lists, so only the CanRestore gate stands between it and a write.
+        var (refused, contents) = UnderThrowawayRoot((svc, ads) =>
+            !svc.Restore(new SettingDrift(ads, BaselineValue: 1, CurrentValue: 0, CanRestore: false))
+            && !svc.Restore(new SettingDrift(ads, BaselineValue: null, CurrentValue: 0, CanRestore: true)));
+
+        Assert.True(refused);
+        Assert.Equal(StartingContents, contents);
     }
 
     // ── a baseline value the catalog does not list is never written (#2747) ──
 
     private const string AdvertisingInfo = @"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo";
 
+    /// <summary>What <see cref="UnderThrowawayRoot{T}"/> starts with: the advertising ID value, set to 0.</summary>
+    private static readonly string[] StartingContents = [AdvertisingInfo + @"\Enabled=0"];
+
     /// <summary>
-    /// Runs <paramref name="act"/> against a throwaway HKCU root whose advertising ID value starts at 0, and returns
-    /// what the value is afterwards. "advertising-id" is HKCU-rooted in the real catalog, as the hive-seam test below
-    /// relies on too.
+    /// Runs <paramref name="act"/> against a throwaway root standing in for both hives, whose advertising ID value
+    /// starts at 0, and returns its result with every value under the root afterwards, as <c>subkey\name=value</c>.
+    /// "advertising-id" is HKCU-rooted in the real catalog, as the hive-seam test below relies on too.
     /// </summary>
-    private object? AdvertisingIdAfter(Action<SettingsWatchdogService, WatchedSetting> act)
+    private (T Result, string[] Contents) UnderThrowawayRoot<T>(Func<SettingsWatchdogService, WatchedSetting, T> act)
     {
         var rootName = @"Software\SysManagerTests\WatchdogRestore_" + Guid.NewGuid().ToString("N");
         var root = Registry.CurrentUser.CreateSubKey(rootName, writable: true)!;
@@ -182,15 +202,41 @@ public sealed class SettingsWatchdogServiceTests : IDisposable
             using (var sub = root.CreateSubKey(AdvertisingInfo, writable: true)!)
                 sub.SetValue("Enabled", 0, RegistryValueKind.DWord);
             var svc = new SettingsWatchdogService(_dir, hkcuRoot: root, hklmRoot: root);
-            act(svc, svc.Catalog.Single(s => s.Key == "advertising-id"));
-            using var check = root.OpenSubKey(AdvertisingInfo)!;
-            return check.GetValue("Enabled");
+            var result = act(svc, svc.Catalog.Single(s => s.Key == "advertising-id"));
+            return (result, [.. ValuesBelow(root, "").Order(StringComparer.Ordinal)]);
         }
         finally
         {
             root.Dispose();
             Registry.CurrentUser.DeleteSubKeyTree(rootName, throwOnMissingSubKey: false);
         }
+    }
+
+    /// <summary>Every value under <paramref name="key"/>, and every subkey with none, so a key created empty shows too.</summary>
+    private static IEnumerable<string> ValuesBelow(RegistryKey key, string path)
+    {
+        var names = key.GetValueNames();
+        foreach (var name in names) yield return $@"{path}{name}={key.GetValue(name)}";
+        var subKeys = key.GetSubKeyNames();
+        if (names.Length == 0 && subKeys.Length == 0 && path.Length > 0) yield return path.TrimEnd('\\');
+        foreach (var subName in subKeys)
+        {
+            using var sub = key.OpenSubKey(subName)!;
+            foreach (var line in ValuesBelow(sub, $@"{path}{subName}\")) yield return line;
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="act"/> against a throwaway HKCU root whose advertising ID value starts at 0, and returns
+    /// what the value is afterwards.
+    /// </summary>
+    private object? AdvertisingIdAfter(Action<SettingsWatchdogService, WatchedSetting> act)
+    {
+        var (_, contents) = UnderThrowawayRoot((svc, ads) => { act(svc, ads); return true; });
+        var prefix = AdvertisingInfo + @"\Enabled=";
+        return contents.SingleOrDefault(c => c.StartsWith(prefix, StringComparison.Ordinal)) is { } line
+            ? int.Parse(line[prefix.Length..], System.Globalization.CultureInfo.InvariantCulture)
+            : null;
     }
 
     /// <summary>

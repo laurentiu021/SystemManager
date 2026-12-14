@@ -51,9 +51,9 @@ public class DashboardTabUiTests
     {
         GoTo();
         // The live-vitals tiles: CPU / MEMORY / GPU, plus the Storage section.
-        // (WaitForText is case-insensitive, so "Memory" matches the "MEMORY" tile.)
-        Assert.NotNull(_fx.WaitForText("CPU"));
-        Assert.NotNull(_fx.WaitForText("Memory"));
-        Assert.NotNull(_fx.WaitForText("Storage"));
+        // (The search is case-insensitive, so "Memory" matches the "MEMORY" tile.)
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("CPU"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Memory"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Storage"));
     }
 }

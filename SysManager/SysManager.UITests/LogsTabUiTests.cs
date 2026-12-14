@@ -18,33 +18,33 @@ public class LogsTabUiTests
     public void Header_Visible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("System logs"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("System logs"));
     }
 
     [Fact]
     public void Subtitle_Visible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("Windows Event Log"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Windows Event Log"));
     }
 
     [Fact]
     public void SeverityPills_AllPresent()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("Critical"));
-        Assert.NotNull(_fx.WaitForText("Errors"));
-        Assert.NotNull(_fx.WaitForText("Warnings"));
-        Assert.NotNull(_fx.WaitForText("Info"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Critical"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Errors"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Warnings"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Info"));
     }
 
     [Fact]
     public void FilterCheckboxes_AllExist()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("Verbose"));
-        Assert.NotNull(_fx.WaitForText("Warning"));
-        Assert.NotNull(_fx.WaitForText("Error"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Verbose"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Warning"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Error"));
     }
 
     [Fact]
@@ -79,14 +79,14 @@ public class LogsTabUiTests
     public void EmptyStateMessage_Visible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("Select an event"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Select an event"));
     }
 
     [Fact]
     public void LogDropdown_LabelVisible()
     {
         GoTo();
-        Assert.NotNull(_fx.WaitForText("Time"));
-        Assert.NotNull(_fx.WaitForText("Max results"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Time"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Max results"));
     }
 }

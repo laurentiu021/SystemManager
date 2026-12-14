@@ -374,15 +374,6 @@ public class DuplicateFileServiceTests : IDisposable
     // ── Partial hash pre-filter (performance) ──
 
     [Fact]
-    public void ComputePartialHash_Exists()
-    {
-        // Verify the internal method exists (it's used as a pre-filter)
-        var method = typeof(DuplicateFileService)
-            .GetMethod("ComputePartialHash", BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.NotNull(method);
-    }
-
-    [Fact]
     public async Task SameContentFiles_StillDetectedWithPartialHash()
     {
         // Two identical files should still be detected as duplicates
@@ -408,9 +399,39 @@ public class DuplicateFileServiceTests : IDisposable
         new Random(2).NextBytes(content2);
         CreateFile("a.bin", content1);
         CreateFile("b.bin", content2);
+        var progress = new SyncProgress<DuplicateFileService.ScanProgress>();
 
-        var results = (await _service.ScanAsync(_root, minSizeBytes: 1)).Groups;
+        var results = (await _service.ScanAsync(_root, minSizeBytes: 1, progress: progress)).Groups;
+
         Assert.Empty(results);
+        // The full hash finds no duplicates either, so only the count shows the pre-filter kept them from it.
+        Assert.Equal(0, progress.Reports.Single(r => r.Phase == DuplicateFileService.CompletePhase).FilesHashed);
+    }
+
+    /// <summary>
+    /// Two files of one size that share their first 4 KB, the window of the partial hash, as photos from one camera or
+    /// logs with a common header do. Only the full hash tells them apart, so grouping on the partial hash would list
+    /// them as copies, mark one Keep and count the other as wasted space (#3422). One differs at the first byte past
+    /// the window, the other only in its last byte.
+    /// </summary>
+    [Theory]
+    [InlineData(4096)]
+    [InlineData(8191)]
+    public async Task SameSizeFiles_SharingTheirFirst4KB_AreNotDuplicates(int differingByte)
+    {
+        var first = new byte[8192];
+        for (var i = 0; i < first.Length; i++) first[i] = (byte)(i % 251);
+        var second = (byte[])first.Clone();
+        second[differingByte] ^= 0xFF;
+        CreateFile("a.bin", first);
+        CreateFile("b.bin", second);
+        var progress = new SyncProgress<DuplicateFileService.ScanProgress>();
+
+        var results = (await _service.ScanAsync(_root, minSizeBytes: 1, progress: progress)).Groups;
+
+        Assert.Empty(results);
+        // Both went on to the full hash, so the shared start really did get past the pre-filter.
+        Assert.Equal(2, progress.Reports.Single(r => r.Phase == DuplicateFileService.CompletePhase).FilesHashed);
     }
 
     // ---------- the folder the user picked, and links inside it (#2381) ----------

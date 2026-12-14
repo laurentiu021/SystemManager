@@ -7762,6 +7762,69 @@ public partial class ArchitectureTests
     private static partial Regex SmokeRow();
 
     /// <summary>
+    /// A UI test never searches the whole window for text a sidebar label contains, because the sidebar answers that
+    /// search whatever the tab renders.
+    /// </summary>
+    /// <remarks>
+    /// <c>WaitForText</c> and <c>HasText</c> look through every element of the main window with a case-insensitive
+    /// Contains, the sidebar's buttons and group expanders are named after their labels, and <c>GoToTab</c> leaves
+    /// every group open. So a wait for "System logs" after opening System Logs was met by the sidebar entry, and
+    /// "Ping", "Dashboard", "Storage", "CPU", "Info" and "Time" were too, in six test classes (#3422).
+    /// <c>WaitForTextInCurrentTab</c> and <c>HasTextInCurrentTab</c> search the open tab alone. A whole-window search
+    /// stays legitimate for text outside the tab, as long as no label could stand in for it.
+    /// </remarks>
+    [Fact]
+    public void NoWholeWindowTextWait_QuotesTextASidebarLabelContains()
+    {
+        var shell = WithoutComments(
+            File.ReadAllText(Path.Combine(TestPaths.AppProject(), "ViewModels", "MainWindowViewModel.cs")));
+        var labels = SidebarLabel().Matches(MemberSlice(shell, "private NavGroup[] BuildNavGroups()"))
+            .Select(m => m.Groups["label"].Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(labels.Length >= 60,
+            $"only {labels.Length} sidebar labels were read out of BuildNavGroups, of 71 when this was written, so "
+            + "the labels a search could be answered by are not being seen.");
+
+        // Known answers: the pattern takes a whole-window call and leaves the current-tab one alone, and the label
+        // that answered the first offender is still read.
+        Assert.Single(WholeWindowTextWait().Matches("_fx.HasText(\"Ping\")"));
+        Assert.Empty(WholeWindowTextWait().Matches("_fx.WaitForTextInCurrentTab(\"Ping\")"));
+        Assert.Contains(labels, l => l.Contains("System logs", StringComparison.OrdinalIgnoreCase));
+
+        var uiTestsDir = Path.Combine(TestPaths.RepoRoot(), "SysManager", "SysManager.UITests");
+        var offenders = new List<string>();
+        var calls = 0;
+        foreach (var file in Directory.GetFiles(uiTestsDir, "*.cs"))
+        {
+            if (Path.GetFileName(file) == "AppFixture.cs") continue; // the helpers themselves, not a use of them
+
+            foreach (var call in WholeWindowTextWait().Matches(WithoutComments(File.ReadAllText(file))).Cast<Match>())
+            {
+                calls++;
+                var text = call.Groups["text"].Value;
+                if (labels.FirstOrDefault(l => l.Contains(text, StringComparison.OrdinalIgnoreCase)) is { } label)
+                    offenders.Add($"{Path.GetFileName(file)}: \"{text}\" is in the sidebar label \"{label}\"");
+            }
+        }
+
+        Assert.True(calls >= 8,
+            $"only {calls} whole-window text searches with a literal were read, of 12 when this was written, so the "
+            + "call pattern is out of date.");
+        Assert.True(offenders.Count == 0,
+            "these search the whole window for text the sidebar also shows, so they pass on the sidebar whatever the "
+            + "tab renders. Use WaitForTextInCurrentTab or HasTextInCurrentTab:\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>A sidebar group or tab declaration's label: <c>("grp-x", "Label"</c> or <c>("nav-x", "Label"</c>.</summary>
+    [GeneratedRegex(@"""(?:nav|grp)-[a-z0-9-]+""\s*,\s*""(?<label>[^""]+)""", RegexOptions.CultureInvariant)]
+    private static partial Regex SidebarLabel();
+
+    /// <summary>A whole-window text search with a literal: <c>WaitForText("…"</c> or <c>HasText("…"</c>.</summary>
+    [GeneratedRegex(@"\b(?:WaitForText|HasText)\(\s*""(?<text>[^""]*)""", RegexOptions.CultureInvariant)]
+    private static partial Regex WholeWindowTextWait();
+
+    /// <summary>
     /// Every <c>TextBlock</c> that takes a typography token must end up with a colour — from the style, or
     /// from its own <c>Foreground</c>.
     /// </summary>

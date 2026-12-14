@@ -34,9 +34,9 @@ public class SmokeUiTests
     {
         // Indirect check: the content area shows whatever view is associated
         // with the selected nav item. Navigate to Logs and ensure its header
-        // appears somewhere inside the window.
+        // appears inside the content area, where the sidebar's own "System Logs" entry cannot answer.
         _fx.GoToTab("nav-logs");
-        Assert.NotNull(_fx.WaitForText("System logs"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("System logs"));
     }
 
     [Theory]
@@ -51,7 +51,7 @@ public class SmokeUiTests
     public void EachTab_ShowsSignatureElement(string navId, string expectedText)
     {
         _fx.GoToTab(navId);
-        Assert.NotNull(_fx.WaitForText(expectedText));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab(expectedText));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class SmokeUiTests
     {
         _fx.GoToTab("nav-ping");
         // After clicking the Network → Ping tab, verify the content area shows its content.
-        Assert.NotNull(_fx.WaitForText("Targets"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("Targets"));
     }
 
     [Fact]
@@ -138,6 +138,6 @@ public class SmokeUiTests
         _fx.GoToTab("nav-dashboard");
         _fx.GoToTab("nav-cleanup");
         _fx.GoToTab("nav-logs");
-        Assert.NotNull(_fx.WaitForText("System logs"));
+        Assert.NotNull(_fx.WaitForTextInCurrentTab("System logs"));
     }
 }

@@ -6,7 +6,6 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Data;
-using System.Windows.Media;
 using SysManager.Helpers;
 using SysManager.Models;
 using SysManager.Services;
@@ -185,46 +184,6 @@ public class ConverterTests
         var conv = new FlexibleBoolToVisibilityConverter();
         var result = conv.Convert("", typeof(Visibility), "Inverse", CultureInfo.InvariantCulture);
         Assert.Equal(Visibility.Visible, result);
-    }
-
-    // ---------- BoolToElevationBadgeBrushConverter ----------
-
-    [Fact]
-    public void ElevationBadge_True_ReturnsGreenBrush()
-    {
-        var conv = new BoolToElevationBadgeBrushConverter();
-        var result = conv.Convert(true, typeof(Brush), null!, CultureInfo.InvariantCulture);
-        Assert.IsType<SolidColorBrush>(result);
-        var brush = (SolidColorBrush)result;
-        Assert.Equal(Color.FromRgb(0x4C, 0xAF, 0x50), brush.Color);
-    }
-
-    [Fact]
-    public void ElevationBadge_False_ReturnsGrayBrush()
-    {
-        var conv = new BoolToElevationBadgeBrushConverter();
-        var result = conv.Convert(false, typeof(Brush), null!, CultureInfo.InvariantCulture);
-        Assert.IsType<SolidColorBrush>(result);
-        var brush = (SolidColorBrush)result;
-        Assert.Equal(Color.FromRgb(0x9E, 0x9E, 0x9E), brush.Color);
-    }
-
-    [Fact]
-    public void ElevationBadge_NonBool_ReturnsGrayBrush()
-    {
-        var conv = new BoolToElevationBadgeBrushConverter();
-        var result = conv.Convert("not a bool", typeof(Brush), null!, CultureInfo.InvariantCulture);
-        Assert.IsType<SolidColorBrush>(result);
-        var brush = (SolidColorBrush)result;
-        Assert.Equal(Color.FromRgb(0x9E, 0x9E, 0x9E), brush.Color);
-    }
-
-    [Fact]
-    public void ElevationBadge_ConvertBack_Throws()
-    {
-        var conv = new BoolToElevationBadgeBrushConverter();
-        Assert.Throws<NotSupportedException>(() =>
-            conv.ConvertBack(Brushes.White, typeof(bool), null!, CultureInfo.InvariantCulture));
     }
 
     // ---------- ProcessStatusToColorConverter ----------

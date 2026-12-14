@@ -5,7 +5,6 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
-using System.Windows.Media;
 using SysManager.Models;
 
 namespace SysManager.Helpers;
@@ -73,18 +72,6 @@ public sealed class BoolInverterConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => value is not true;
-}
-
-public sealed class BoolToElevationBadgeBrushConverter : IValueConverter
-{
-    private static readonly Brush ElevatedBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50)));
-    private static readonly Brush NotElevatedBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0x9E)));
-
-    private static SolidColorBrush Freeze(SolidColorBrush b) { b.Freeze(); return b; }
-
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => (value is bool b && b) ? ElevatedBrush : NotElevatedBrush;
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
 /// <summary>

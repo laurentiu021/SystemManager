@@ -12,7 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.39] - 2026-12-14
 
-**Environment Variables no longer marks Windows' own PATH entries as missing folders.**
+**Four fixes: Environment Variables no longer marks Windows' own PATH entries as missing folders, the CLI tab gives
+PowerShell a form that waits, two copies of SysManager no longer stop each other's precise bandwidth trace, and GPU
+readings in Resource History cover the time they stand for.**
 
 ### Fixed
 - The PATH editor put the red "missing folder" tag on Windows' own entries, such as `%SystemRoot%\system32` and

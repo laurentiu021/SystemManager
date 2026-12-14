@@ -837,14 +837,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
         // SystemReportService rather than one of its own (#2827).
         var systemReport = new SystemReportService(sysInfo, diskHealth, battery, new EventLogService());
 
+        // One of each, as the container makes: the Dashboard reads the blocked-apps list App Blocker changes, which gives
+        // it its sixth alert, and the event log reader System Logs holds. Left out, the Dashboard ran with five alerts and
+        // a reader of its own (#3268).
+        var appBlocker = new AppBlockerService();
+        var eventLogs = new EventLogService();
+
         return new Dictionary<Type, object>
         {
             // The switch for the app-updates check at startup over lookRecords, which holds no setting, so this graph checks
             // as a first launch does, whatever the user has ticked in About (#2613).
             [typeof(DashboardViewModel)] = new DashboardViewModel(sysInfo, tuneUp, healthScore, temperature, new WingetService(new PowerShellRunner()), new CrashMarkerService(lookRecords), memoryTest, designerNavigation, windowsUpdate, speedTest, speedHistory,
                 new UpdateCheckPreferenceService(lookRecords),
-                slowdown: new SlowdownService(processes, sysInfo, startup, bootAnalyzer), gaming: gamingProfiles,
-                gpu: new GpuTelemetryService()),
+                appBlocker: appBlocker, slowdown: new SlowdownService(processes, sysInfo, startup, bootAnalyzer),
+                gaming: gamingProfiles, eventLog: eventLogs, gpu: new GpuTelemetryService()),
             [typeof(AppUpdatesViewModel)] = new AppUpdatesViewModel(new WingetService(new PowerShellRunner())),
             [typeof(WindowsUpdateViewModel)] = new WindowsUpdateViewModel(new PowerShellRunner(), windowsUpdate, new WindowsUpdatePolicyService()),
             [typeof(SystemHealthViewModel)] = new SystemHealthViewModel(sysInfo, diskHealth, memoryTest, fixedDrives, new PowerShellRunner(), new BiosService()),
@@ -866,12 +872,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
             [typeof(SpeedTestViewModel)] = new SpeedTestViewModel(networkShared, speedHistory),
             [typeof(NetworkRepairViewModel)] = new NetworkRepairViewModel(networkShared, sessionRestorePoint),
             [typeof(DriversViewModel)] = new DriversViewModel(new PowerShellRunner()),
-            [typeof(LogsViewModel)] = new LogsViewModel(new EventLogService()),
+            [typeof(LogsViewModel)] = new LogsViewModel(eventLogs),
             [typeof(AboutViewModel)] = new AboutViewModel(new UpdateService(), systemReport, lookRecords),
             [typeof(ServicesViewModel)] = new ServicesViewModel(new PowerShellRunner(), serviceLedger, putBack),
             [typeof(AppAlertsViewModel)] = new AppAlertsViewModel(new AppAlertService(), appAlertHistory),
             [typeof(ShortcutCleanerViewModel)] = new ShortcutCleanerViewModel(shortcuts),
-            [typeof(AppBlockerViewModel)] = new AppBlockerViewModel(new AppBlockerService()),
+            [typeof(AppBlockerViewModel)] = new AppBlockerViewModel(appBlocker),
             [typeof(BulkInstallerViewModel)] = new BulkInstallerViewModel(new BulkInstallerService(new PowerShellRunner()), new AppIconService(configDir: lookRecords)),
             [typeof(FileShredderViewModel)] = new FileShredderViewModel(new FileShredderService()),
             [typeof(DnsHostsViewModel)] = new DnsHostsViewModel(new DnsService(new PowerShellRunner()), hosts, putBack),
@@ -905,7 +911,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
             [typeof(CliInterfaceViewModel)] = new CliInterfaceViewModel(),
             [typeof(ScheduledMaintenanceViewModel)] = new ScheduledMaintenanceViewModel(new MaintenanceSchedulerService(new PowerShellRunner())),
             [typeof(AudioMixerViewModel)] = new AudioMixerViewModel(new AudioMixerService(), new VolumePresetService(lookRecords)),
-            [typeof(NotificationBlockerViewModel)] = new NotificationBlockerViewModel(new NotificationBlockerService(configDir: lookRecords)),
+            [typeof(NotificationBlockerViewModel)] = new NotificationBlockerViewModel(new NotificationBlockerService(configDir: lookRecords),
+                gaming: gamingProfiles),
             [typeof(GamingProfileViewModel)] = new GamingProfileViewModel(gamingProfiles, gamingCpu, putBack),
             [typeof(UndoChangesViewModel)] = new UndoChangesViewModel(
                 new UndoChangesService(performance, serviceLedger, new PowerShellRunner(), hosts, environment,

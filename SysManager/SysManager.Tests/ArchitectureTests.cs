@@ -411,6 +411,74 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// The shell's no-container graph gives each view model every optional service the container would fill (#3268).
+    /// </summary>
+    /// <remarks>
+    /// The container fills each optional constructor parameter whose type it has, and the app relies on that: the
+    /// Dashboard takes App Blocker's service, which gives it its sixth alert, and the event log reader System Logs
+    /// holds. The graph passed neither, so the tests that build the shell ran a Dashboard with five alerts, and the
+    /// comparison of the two graphs did not look at optional parameters at all. Judged against the constructor the
+    /// container calls, the public one with the most parameters. Left out of the count are the four seams the container
+    /// registers by a factory that returns the same static instance a left-out parameter falls back to, which is the
+    /// same object either way.
+    /// </remarks>
+    [Fact]
+    public void TheDesignerGraph_PassesEveryOptionalServiceTheContainerFills()
+    {
+        var shell = File.ReadAllText(Path.Combine(TestPaths.AppProject(), "ViewModels", "MainWindowViewModel.cs"));
+        var at = shell.IndexOf("private Dictionary<Type, object> BuildDesignerGraph()", StringComparison.Ordinal);
+        Assert.True(at > 0, "BuildDesignerGraph was not found in MainWindowViewModel.cs, so nothing below is checked.");
+        var graph = WithStringsBlanked(WithoutComments(shell[at..]));
+
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.ConfigureServices();
+        using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions
+            .BuildServiceProvider(services);
+        var isService = (Microsoft.Extensions.DependencyInjection.IServiceProviderIsService)provider
+            .GetService(typeof(Microsoft.Extensions.DependencyInjection.IServiceProviderIsService))!;
+        Type[] sameInstanceEitherWay =
+            [typeof(IDialogService), typeof(IOperationLock), typeof(IToastService), typeof(IActivityLog)];
+        // The tray icon, which the graph does not build: one built here would put an icon in the notification area of
+        // the PC running the designer or the suite. Without it, New App Alerts shows its alert as a toast in the window.
+        Type[] notBuiltHere = [typeof(INotificationArea)];
+
+        var viewModels = AppAssembly.GetTypes()
+            .Where(t => t.Namespace == "SysManager.ViewModels" && t.Name.EndsWith("ViewModel", StringComparison.Ordinal))
+            .GroupBy(t => t.Name)
+            .ToDictionary(g => g.Key, g => g.First());
+        List<string> leftOut = [];
+        var judged = 0;
+        foreach (Match m in Regex.Matches(graph, @"\bnew\s+(?<type>\w+ViewModel)\s*\("))
+        {
+            if (!viewModels.TryGetValue(m.Groups["type"].Value, out var type)) continue;
+            if (TopLevelArguments(graph, m.Index + m.Length - 1) is not { } arguments) continue;
+            var parameters = type.GetConstructors()
+                .OrderByDescending(c => c.GetParameters().Length)
+                .First()
+                .GetParameters();
+            var positional = arguments.TakeWhile(a => !NamedArgument().IsMatch(a)).Count();
+            judged++;
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                var parameter = parameters[i];
+                if (!parameter.IsOptional || sameInstanceEitherWay.Contains(parameter.ParameterType)
+                    || notBuiltHere.Contains(parameter.ParameterType) || !isService.IsService(parameter.ParameterType))
+                    continue;
+                var given = i < positional
+                    || arguments.Any(a => Regex.IsMatch(a, $@"^\s*{Regex.Escape(parameter.Name!)}\s*:"));
+                if (!given) leftOut.Add($"{type.Name}: {parameter.Name} ({parameter.ParameterType.Name})");
+            }
+        }
+
+        Assert.True(judged >= 40,
+            $"only {judged} view models were found built in BuildDesignerGraph, so the scan is not reading it.");
+        Assert.True(leftOut.Count == 0,
+            "BuildDesignerGraph leaves out optional services the container fills, so the tests that build the shell run "
+            + "view models the app never has. Pass each one, the same instance the graph gives the tab that owns it:\n  "
+            + string.Join("\n  ", leftOut));
+    }
+
+    /// <summary>
     /// The shell's no-container graph shares what the container shares, and nothing it does not (#2766).
     /// </summary>
     /// <remarks>

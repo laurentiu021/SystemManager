@@ -26,6 +26,9 @@ public sealed partial class BulkInstallerViewModel : ElevatedViewModelBase
 
     private readonly BulkInstallerService _service;
     private readonly AppIconService _iconService;
+
+    /// <summary>Reads one app's icon: the icon service's, unless a test passes its own.</summary>
+    private readonly Func<string, Task<System.Windows.Media.Imaging.BitmapImage?>> _getIcon;
     private readonly EtaCalculator _installEta = new();
     private CancellationTokenSource? _cts;
 
@@ -152,9 +155,15 @@ public sealed partial class BulkInstallerViewModel : ElevatedViewModelBase
     }
 
     public BulkInstallerViewModel(BulkInstallerService service, AppIconService iconService)
+        : this(service, iconService, getIcon: null) { }
+
+    /// <summary>The tab over <paramref name="getIcon"/>'s icons, so a test can hold the read of one.</summary>
+    internal BulkInstallerViewModel(BulkInstallerService service, AppIconService iconService,
+                                    Func<string, Task<System.Windows.Media.Imaging.BitmapImage?>>? getIcon)
     {
         _service = service;
         _iconService = iconService;
+        _getIcon = getIcon ?? (id => _iconService.GetIconAsync(id));
         // Reflect the persisted opt-in WITHOUT triggering a save/reload during ctor init.
         _loadWebIcons = _iconService.NetworkFetchEnabled;
         Apps.ReplaceWith(BuildCuratedApps());
@@ -173,7 +182,7 @@ public sealed partial class BulkInstallerViewModel : ElevatedViewModelBase
     {
         foreach (var app in Apps.ToList())
         {
-            var icon = await _iconService.GetIconAsync(app.WingetId).ConfigureAwait(false);
+            var icon = await _getIcon(app.WingetId).ConfigureAwait(false);
             if (icon != null)
                 // BeginInvoke (non-blocking) matches the rest of the project's off-thread
                 // UI updates; a synchronous Invoke here would stall this loop against UI

@@ -20,6 +20,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 - Large Files checked its known folders, Documents, Downloads and the rest, on the window's thread every time it was
   shown, so with one of them moved to a network share that could not be reached the window stopped responding until
   the check gave up. The folders are now checked in the background (#3411).
+- Bulk Installer read and decoded every saved app icon on the window's thread when it first opened, so once the web
+  icons had been turned on, the window froze while 46 icons were decoded, and the check for installed apps waited for
+  them. The icons are now read in the background, and the installed check starts at once (#3426).
 
 ## [1.137.42] - 2026-12-14
 

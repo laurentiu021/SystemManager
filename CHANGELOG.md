@@ -12,7 +12,9 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.37] - 2026-12-14
 
-**Services says why Windows refused to start or stop a service.**
+**Four fixes: Services says why Windows refused to start or stop a service, Uninstaller no longer calls an app removed
+while Windows still lists it, File Lock Detector checks the right file again after ending a process, and Large Files
+keeps its location box filled when the tab is shown.**
 
 ### Fixed
 - When Windows refused to start or stop a service, Services showed .NET's own "Cannot start service WSearch on

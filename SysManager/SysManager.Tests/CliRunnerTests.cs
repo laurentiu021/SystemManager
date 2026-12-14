@@ -331,8 +331,15 @@ public class CliRunnerTests
     {
         var result = new HealthScoreResult
         {
-            Score = 71, Recommendations = [], DiskScore = 80, FreeSpaceScore = 100, RamScore = 100, UptimeScore = 100,
-            HasBattery = true, BatteryScore = 40, UnavailableComponents = [HealthScoreService.DiskComponent],
+            Score = 71,
+            Recommendations = [],
+            DiskScore = 80,
+            FreeSpaceScore = 100,
+            RamScore = 100,
+            UptimeScore = 100,
+            HasBattery = true,
+            BatteryScore = 40,
+            UnavailableComponents = [HealthScoreService.DiskComponent],
         };
 
         using var json = System.Text.Json.JsonDocument.Parse(CliRunner.HealthJson(result));

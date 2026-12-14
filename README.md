@@ -2789,8 +2789,10 @@ offers, "rate us" prompts:
 - **Automate the safe actions from scripts, Task Scheduler, or deployment tools** —
   SysManager accepts command-line flags and runs headless (no window), writing its
   output to the launching console
-- Commands: `--health` (read-only health score), `--cleanup` (temp files more than a week old, never
-  follows junctions), `--purge-standby` (purge the standby list; needs administrator), plus `--version` (`-v`),
+- Commands: `--health` (read-only health score; with `--json`, a part Windows gave nothing for is `null` and
+  listed under `unavailable`, and the battery is listed when there is one), `--cleanup` (temp files more than a
+  week old, never follows junctions; `Windows\Temp` only when run as administrator, and a folder it could not
+  read is named in the output and listed as `skipped`), `--purge-standby` (purge the standby list; needs administrator), plus `--version` (`-v`),
   `--help` (`-h`, `-?`, `/?`), and `--list`. `--trim-ram` still works as an alias for `--purge-standby`,
   so a script or scheduled task written with the old name is still understood; new scripts should use the
   current name, which says which of the two memory operations it is

@@ -774,6 +774,10 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
         _ => null,
     };
 
+    /// <inheritdoc/>
+    protected override string? UnappliedChangesButton =>
+        string.Equals(HostsFileService.Fingerprint(HostEntries), _loadedFingerprint, StringComparison.Ordinal) ? null : "Save";
+
     [RelayCommand]
     private async Task RefreshHostsAsync()
     {

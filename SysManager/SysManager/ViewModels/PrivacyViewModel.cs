@@ -44,6 +44,9 @@ public sealed partial class PrivacyViewModel : ElevatedViewModelBase, ISearchDes
     [NotifyPropertyChangedFor(nameof(ApplyText))]
     private int _pendingChangeCount;
 
+    /// <inheritdoc/>
+    protected override string? UnappliedChangesButton => PendingChangeCount > 0 ? "Apply" : null;
+
     public bool HasPendingChanges => PendingChangeCount > 0;
 
     /// <summary>The Apply button, with the count, so pressing it is never a surprise: "Apply 2 changes".</summary>

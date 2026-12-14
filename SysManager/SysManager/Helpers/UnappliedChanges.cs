@@ -24,6 +24,19 @@ internal static class UnappliedChanges
         + $"Refresh reads the list again from Windows, without them. Choose No to keep them, then press {button} to "
         + "make them.";
 
+    /// <summary>The title of the question Run as administrator asks over changes not made yet.</summary>
+    internal const string RelaunchTitle = "Confirm Run as Administrator";
+
+    /// <summary>What Run as administrator asks over changes not made yet, which <paramref name="button"/> makes.</summary>
+    internal static string RelaunchQuestion(string button) =>
+        "Restart as administrator, and lose your pending changes?\n\n"
+        + "SysManager closes and opens again as administrator, and changes not made yet are not kept. Choose No to keep "
+        + $"them, then press {button} to make them first.";
+
+    /// <summary>What the tab says when the user kept the changes instead of restarting.</summary>
+    internal static string RelaunchKept(string button) =>
+        $"Run as administrator cancelled. Your pending changes are kept — press {button} to make them.";
+
     /// <summary>What the tab says when the user chose No, for a tab whose changes <paramref name="button"/> makes.</summary>
     internal static string Kept(string button) =>
         $"Refresh cancelled. Your pending changes are kept — press {button} to make them.";

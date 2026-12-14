@@ -444,7 +444,8 @@ Edit Windows environment variables without the cramped built-in dialog:
   responsive. An entry written with a variable, such as Windows' own `%SystemRoot%\system32`, is
   checked as the folder it names, and one whose variable is not set is not called missing. A folder
   on a network share is not checked, and not called missing: Windows can take tens of seconds to
-  give up on a share it cannot reach
+  give up on a share it cannot reach. In CLASSPATH and the other lists except PATH, an entry that
+  names a file, a `.jar` say, counts, and one that is not a full path, such as `.`, is not checked
 - **Local until Apply:** changes are staged and each scope gets a one-time safety
   snapshot before its first write. New User snapshots stay under HKCU; System
   snapshots use access-controlled HKLM storage, and only that protected source can
@@ -455,7 +456,11 @@ Edit Windows environment variables without the cramped built-in dialog:
   nothing is applied and the status line names it, so Refresh shows the change before you
   make yours again
 - **Refresh asks before it drops your changes.** Refresh, and F5, read the variables again,
-  so with a change not applied yet they ask first, and No keeps it
+  so with a change not applied yet they ask first, and No keeps it. Run as administrator
+  restarts SysManager, so it asks the same, here and on Privacy & Telemetry and DNS & Hosts
+- **Apply says why a change was not made**: Windows refused it, or it is a variable whose name has
+  a space, which SysManager leaves as it is. Only a System change made without administrator rights
+  is said to need them
 - **Restore backup** puts every variable back to that snapshot and removes the ones added
   since, after a confirmation that names each variable it would change, including changes other
   programs made since — the machine-wide ones only as administrator — and **Discard** drops the

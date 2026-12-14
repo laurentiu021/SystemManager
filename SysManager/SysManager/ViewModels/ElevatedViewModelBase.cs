@@ -47,9 +47,22 @@ public abstract partial class ElevatedViewModelBase : ViewModelBase
 
     // Protected, not private: CleanupViewModel and ContextMenuViewModel also call this directly from an
     // inline relaunch prompt elsewhere in their own file, outside the command the banner binds to.
+    /// <summary>
+    /// The button that makes this tab's changes not made yet, "Apply" or "Save", or null when there are none: Run as
+    /// administrator asks before it restarts over them (#3311).
+    /// </summary>
+    protected virtual string? UnappliedChangesButton => null;
+
     [RelayCommand]
     protected void RelaunchAsAdmin()
     {
+        // The restart drops what this tab has not applied, and the question about running work does not see it (#3311).
+        if (UnappliedChangesButton is { } button
+            && !Services.DialogService.Instance.Confirm(UnappliedChanges.RelaunchQuestion(button), UnappliedChanges.RelaunchTitle))
+        {
+            StatusMessage = UnappliedChanges.RelaunchKept(button);
+            return;
+        }
         if (AdminHelper.RelaunchAsAdmin())
             App.RequestShutdown();
     }

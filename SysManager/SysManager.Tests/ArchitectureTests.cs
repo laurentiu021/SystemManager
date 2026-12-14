@@ -13145,6 +13145,41 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// Both checks of a pull request's version wait for the tag of main's version before they read the newest tag
+    /// (#3271).
+    /// </summary>
+    /// <remarks>
+    /// Auto-release pushes the previous merge's tag a minute or so after it, and both checks worked the next version out
+    /// from the newest tag at checkout. A pull request updated onto main in that minute was told its correct version was
+    /// wrong, and pointed at the number the previous merge had just taken. The wait lasts up to five minutes, so the
+    /// title check's job has to allow for it.
+    /// </remarks>
+    [Fact]
+    public void ThePrVersionChecks_WaitForThePreviousMergesTag()
+    {
+        var dir = Path.Combine(TestPaths.RepoRoot(), ".github", "workflows");
+        var ci = File.ReadAllLines(Path.Combine(dir, "ci.yml"));
+        var title = File.ReadAllLines(Path.Combine(dir, "pr-title-bump.yml"));
+        foreach (var code in new[]
+                 {
+                     ReleaseStepCode(ci, ReleaseStepLine(ci, "Check the version is the one the merge will tag")),
+                     ReleaseStepCode(title, ReleaseStepLine(title, "Check the title's required bump against csproj")),
+                 })
+        {
+            var wait = code.IndexOf("git fetch --tags --quiet origin", StringComparison.Ordinal);
+            var newest = code.IndexOf("MATCHES=$(git tag --sort=-v:refname", StringComparison.Ordinal);
+            Assert.True(wait >= 0 && newest > wait,
+                "a pull request's version check reads the newest tag without first waiting for the tag of main's version");
+            Assert.Contains("${BASE_SHA}:SysManager/SysManager/SysManager.csproj", code, StringComparison.Ordinal);
+            Assert.Contains("refs/tags/v$BASE_VERSION", code, StringComparison.Ordinal);
+        }
+
+        var timeout = title.Select(l => l.Trim()).Single(l => l.StartsWith("timeout-minutes:", StringComparison.Ordinal));
+        Assert.True(int.Parse(timeout["timeout-minutes:".Length..].Trim(), CultureInfo.InvariantCulture) >= 10,
+            $"the title check's job allows {timeout}, less than the wait it can do");
+    }
+
+    /// <summary>
     /// The pull request's title check reads a release prefix the way auto-release reads the merged commit: in any case,
     /// and with an empty scope (#3271).
     /// </summary>

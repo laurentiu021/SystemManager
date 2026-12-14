@@ -817,15 +817,16 @@ public sealed class WindowsUpdateViewModelTests : IDisposable
     }
 
     [Fact]
-    public void ParseUpdateJson_InvalidJson_DoesNotThrow()
+    public void ParseUpdateJson_InvalidJson_SaysItCouldNotReadIt_AndListsNothing()
     {
+        // The false is what makes History say "Update history returned invalid data." Read without a
+        // Record.Exception around it: Invoke wraps whatever the method throws, so a check that accepted a
+        // TargetInvocationException passed whether it returned or threw (#3377).
         var vm = NewVm();
         var method = typeof(WindowsUpdateViewModel)
             .GetMethod("ParseUpdateJson", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
-        var ex = Record.Exception(() => method.Invoke(vm, new object[] { "not json" }));
-
-        Assert.True(ex == null || ex is TargetInvocationException);
+        Assert.False((bool)method.Invoke(vm, ["not json"])!);
         Assert.Empty(vm.Updates);
     }
 

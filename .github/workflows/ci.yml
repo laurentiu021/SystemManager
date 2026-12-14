@@ -263,8 +263,32 @@ jobs:
       # "next" means.
       - name: Check the version is the one the merge will tag
         shell: bash
+        env:
+          # Empty on a push to main, where there is no previous merge to wait for.
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -o pipefail
+
+          if [ -n "${BASE_SHA:-}" ]; then
+            # The previous merge's tag can still be on its way: auto-release pushes it a minute or so after that merge,
+            # and a pull request updated onto main in that minute was told its correct version was wrong, pointed at the
+            # number the previous merge had just taken (#3271). So when main's version has no tag yet, wait for it, as
+            # "Merged version is tagged" waits on main. A main that stays ahead because auto-release refused (#3375) waits
+            # the five minutes out and is judged as before.
+            BASE_VERSION=$(git show "${BASE_SHA}:SysManager/SysManager/SysManager.csproj" 2>/dev/null \
+              | grep -oPm1 '(?<=<Version>)[^<]+' || true)
+            if [ -n "$BASE_VERSION" ] && ! git rev-parse -q --verify "refs/tags/v$BASE_VERSION" >/dev/null; then
+              for attempt in $(seq 1 10); do
+                git fetch --tags --quiet origin
+                if git rev-parse -q --verify "refs/tags/v$BASE_VERSION" >/dev/null; then
+                  echo "v$BASE_VERSION, main's version, is tagged now."
+                  break
+                fi
+                echo "attempt $attempt: main is at $BASE_VERSION and v$BASE_VERSION is not tagged yet, waiting for auto-release..."
+                sleep 30
+              done
+            fi
+          fi
 
           MATCHES=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
           TAG=${MATCHES%%$'\n'*}

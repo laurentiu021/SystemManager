@@ -24,7 +24,8 @@ jobs:
   check:
     name: Title bump matches csproj
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # Ten, not five: the check below can wait up to five minutes for the previous merge's tag (#3271).
+    timeout-minutes: 10
 
     steps:
       - name: Checkout
@@ -39,6 +40,25 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -o pipefail
+
+          # The previous merge's tag can still be on its way: auto-release pushes it a minute or so after that merge,
+          # and a pull request updated onto main in that minute was told its correct version was wrong, pointed at the
+          # number the previous merge had just taken (#3271). So when main's version has no tag yet, wait for it, as
+          # "Merged version is tagged" waits on main. A main that stays ahead because auto-release refused (#3375) waits
+          # the five minutes out and is judged as before.
+          BASE_VERSION=$(git show "${BASE_SHA}:SysManager/SysManager/SysManager.csproj" 2>/dev/null \
+            | grep -oPm1 '(?<=<Version>)[^<]+' || true)
+          if [ -n "$BASE_VERSION" ] && ! git rev-parse -q --verify "refs/tags/v$BASE_VERSION" >/dev/null; then
+            for attempt in $(seq 1 10); do
+              git fetch --tags --quiet origin
+              if git rev-parse -q --verify "refs/tags/v$BASE_VERSION" >/dev/null; then
+                echo "v$BASE_VERSION, main's version, is tagged now."
+                break
+              fi
+              echo "attempt $attempt: main is at $BASE_VERSION and v$BASE_VERSION is not tagged yet, waiting for auto-release..."
+              sleep 30
+            done
+          fi
 
           # Mirrors ci.yml's "Check the version is the one the merge will tag" deliberately — same tag
           # selection, same bump arithmetic — so the two cannot drift apart on what "next" means.

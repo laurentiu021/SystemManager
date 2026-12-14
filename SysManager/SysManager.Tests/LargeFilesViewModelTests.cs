@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.IO;
+using System.Runtime.CompilerServices;
 using SysManager.Models;
 using SysManager.ViewModels;
 
@@ -383,6 +384,66 @@ public class LargeFilesViewModelTests
 
         Assert.Contains(vm.ScanLocations, l => l.Path == @"C:\");
         Assert.Equal(picked.Path, vm.SelectedLocation?.Path);
+    }
+
+    // ── Showing the tab while the drives are read (#3254) ─────────────────
+    //
+    // Each show cleared the list, put the folders back and then waited for the drives, so the box was empty and Scan
+    // said "Pick a location first." for the whole wait; two shows within one wait listed every drive twice.
+
+    private static readonly string SystemDrive = Path.GetPathRoot(Environment.SystemDirectory)!;
+
+    private static Services.FixedDriveService.FixedDrive TheSystemDrive() =>
+        new(SystemDrive[..2], "", "NTFS", 931, 100, "SSD", "NVMe");
+
+    /// <summary>
+    /// A tab whose first read of the drives gives the system drive, picked, and whose later reads wait for
+    /// <paramref name="later"/>; <paramref name="reads"/> counts every read.
+    /// </summary>
+    private static async Task<LargeFilesViewModel> PickedTheDriveWhileLaterReadsWait(
+        TaskCompletionSource<IReadOnlyList<Services.FixedDriveService.FixedDrive>> later, StrongBox<int> reads)
+    {
+        var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+            enumerateDrives: () => Interlocked.Increment(ref reads.Value) == 1
+                ? Task.FromResult<IReadOnlyList<Services.FixedDriveService.FixedDrive>>([TheSystemDrive()])
+                : later.Task);
+        await vm.InitializationComplete;
+        vm.SelectedLocation = Assert.Single(vm.ScanLocations, l => l.Path == SystemDrive);
+        return vm;
+    }
+
+    [Fact]
+    public async Task WhileTheDrivesAreReadAgain_TheListOnScreen_StaysAsItWas()
+    {
+        var later = new TaskCompletionSource<IReadOnlyList<Services.FixedDriveService.FixedDrive>>();
+        var vm = await PickedTheDriveWhileLaterReadsWait(later, new StrongBox<int>());
+        var before = vm.ScanLocations.ToList();
+
+        vm.IsActive = true;
+
+        Assert.Equal(before, vm.ScanLocations);
+        Assert.Contains(vm.SelectedLocation!, vm.ScanLocations);
+        later.SetResult([TheSystemDrive()]);
+        await vm.ShownLocations;
+        Assert.Equal(SystemDrive, vm.SelectedLocation?.Path);
+    }
+
+    [Fact]
+    public async Task TwoQuickShows_ReadTheDrivesOnce_AndListEachDriveOnce()
+    {
+        var later = new TaskCompletionSource<IReadOnlyList<Services.FixedDriveService.FixedDrive>>();
+        var reads = new StrongBox<int>();
+        var vm = await PickedTheDriveWhileLaterReadsWait(later, reads);
+
+        vm.IsActive = true;
+        vm.IsActive = false;
+        vm.IsActive = true;
+        later.SetResult([TheSystemDrive()]);
+        await vm.ShownLocations;
+
+        Assert.Equal(2, reads.Value);
+        Assert.Single(vm.ScanLocations, l => l.Path == SystemDrive);
+        Assert.Equal(SystemDrive, vm.SelectedLocation?.Path);
     }
 
     [Fact]

@@ -30,6 +30,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   the box cleared, the process you had just ended stayed listed; with another path typed in, the list was replaced
   by that path's and the status line said nothing was using a file you had never checked. It now checks again the
   path the list came from (#3250).
+- Large Files emptied its location box every time it was shown, for as long as it took Windows to list the drives,
+  so pressing Scan straight away said "Pick a location first." Two quick shows, as when switching away and back
+  twice, listed every drive twice and lost the location picked. The tab now reads the whole list before it touches
+  the one on screen, and does not start a second read while one is running (#3254).
 
 ## [1.137.36] - 2026-12-14
 

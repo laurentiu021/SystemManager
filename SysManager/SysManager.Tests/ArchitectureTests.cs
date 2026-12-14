@@ -9639,6 +9639,31 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// README's build prerequisite names the SDK version <c>global.json</c> pins, which allows no other, rather than any
+    /// .NET 10 SDK (#3419).
+    /// </summary>
+    /// <remarks>
+    /// It asked for "the .NET 10 SDK" while <c>global.json</c> pins one version with roll-forward off, so once Microsoft
+    /// shipped a newer patch the SDK the link gave stopped every command the section lists. The pin itself is read, so
+    /// the sentence is checked against what is there, and the version is not repeated in the README to drift from it.
+    /// </remarks>
+    [Fact]
+    public void TheReadmesBuildPrerequisite_NamesTheSdkGlobalJsonPins()
+    {
+        var root = TestPaths.RepoRoot();
+        var pin = File.ReadAllText(Path.Combine(root, "global.json"));
+        Assert.Contains("\"rollForward\": \"disable\"", pin, StringComparison.Ordinal);
+
+        var readme = File.ReadAllText(Path.Combine(root, "README.md")).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var at = readme.IndexOf("\nPrerequisites:", StringComparison.Ordinal);
+        Assert.True(at >= 0, "README has no build prerequisite line, so nothing below is checked.");
+        var prerequisite = readme[at..readme.IndexOf("\n\n", at + 1, StringComparison.Ordinal)];
+
+        Assert.Contains("global.json", prerequisite, StringComparison.Ordinal);
+        Assert.Contains("dotnet --list-sdks", prerequisite, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Every "N tabs" the README claims is re-derived from the source, not trusted.
     /// </summary>
     /// <remarks>

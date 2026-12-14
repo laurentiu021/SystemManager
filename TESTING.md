@@ -103,7 +103,7 @@ Coverage is collected automatically on CI by `Microsoft.Testing.Extensions.CodeC
 The same CI job uploads test results to Codecov's test analytics, which reads JUnit XML
 and no other format. The run therefore emits two reports: TRX for the CI artifact, and
 JUnit for the upload. A guard step checks the JUnit report exists, has a `<testsuites>`
-root, and holds at least 8700 test cases (90% of the 9134 measured on 2026-10-26, the
+root, and holds at least 8700 test cases (95% of the 9134 measured on 2026-10-26, the
 same floor `--minimum-expected-tests` enforces on the runner itself) before the upload
 runs, because the CLI uploads an unreadable report just as happily as a readable one and
 Codecov never reports the rejection back.
@@ -125,7 +125,7 @@ its tests.
 | NSubstitute 6.2 | Mocking/substitution for interface-based testing |
 | NetArchTest.Rules 1.3 | Architecture fitness functions — MVVM dependency direction, and guards that pin recurring defect classes |
 | Microsoft.Testing.Extensions.CodeCoverage | Code coverage collection (unit project only) |
-| Microsoft.Testing.Extensions.HangDump | Dump on hang (integration project only) |
+| Microsoft.Testing.Extensions.HangDump | Dump on hang (unit and integration projects; the merge-gating unit jobs run with `--hangdump`) |
 | Xunit.StaFact | STA thread support for WPF-dependent tests |
 | FlaUI 5.0 (UIA3) | UI automation for `SysManager.UITests` |
 

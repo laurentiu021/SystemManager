@@ -559,6 +559,25 @@ public class TaskSchedulerViewModelTests
         Assert.False(vm.HasNoResults);
     }
 
+    /// <summary>
+    /// While the first read runs, the empty list says the tasks are being read, and after a first read that was
+    /// cancelled, that they are not listed yet. It said "No scheduled tasks found" above "Loading scheduled tasks…",
+    /// and kept saying it beside "Cancelled" (#3384).
+    /// </summary>
+    [Fact]
+    public async Task TheEmptyList_SaysTheTasksAreBeingRead_ThenThatTheyAreNotListedYet_WhenTheReadIsCancelled()
+    {
+        var spy = new RunnerSpy(hangUntilCancelled: true);
+        var vm = NewVm(spy);   // the first read starts and does not finish on its own
+        Assert.Equal("Reading scheduled tasks…", vm.EmptyTitle);
+
+        vm.CancelCommand.Execute(null);
+        await vm.InitializationComplete;
+
+        Assert.Equal("Not listed yet", vm.EmptyTitle);
+        Assert.StartsWith("Press Refresh ", vm.EmptyMessage, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task WithNoTasksListed_TheAdviceNamesTheRefreshButton()
     {

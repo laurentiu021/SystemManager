@@ -650,6 +650,31 @@ public class StartupViewModelTests
         }
     }
 
+    /// <summary>
+    /// The empty list says the programs are being read while the first scan runs, that they are not listed after a first
+    /// scan that failed, and only after a scan that found none that there is nothing to show, naming the switch that may
+    /// hide them. It said "No startup programs to show" for as long as the first scan took (#3384).
+    /// </summary>
+    [Fact]
+    public async Task TheEmptyList_FollowsTheScan()
+    {
+        var first = new TaskCompletionSource<StartupScan>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scans = 0;
+        var vm = NewVm(scan: () => Interlocked.Increment(ref scans) == 1
+            ? first.Task
+            : Task.FromResult(new StartupScan([], ScheduledTasksListed: true)));
+        Assert.Equal("Reading startup programs…", vm.EmptyTitle);
+
+        first.SetException(new InvalidOperationException("Windows did not answer."));
+        await vm.InitializationComplete;
+        Assert.Equal("Not listed yet", vm.EmptyTitle);
+        Assert.StartsWith("Press Refresh ", vm.EmptyMessage, StringComparison.Ordinal);
+
+        await vm.ScanCommand.ExecuteAsync(null);
+        Assert.Equal("No startup programs to show", vm.EmptyTitle);
+        Assert.Contains($"\"{vm.HideSystemLabel}\"", vm.EmptyMessage, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheEmptyListsAdvice_NamesTheSwitchByItsLabel()
     {
@@ -657,7 +682,8 @@ public class StartupViewModelTests
         var vm = NewVm(scan: () => new TaskCompletionSource<StartupScan>().Task);   // still on its first scan
 
         Assert.Equal("Hide system", vm.HideSystemLabel);
-        Assert.Contains($"\"{vm.HideSystemLabel}\"", vm.EmptyMessage, StringComparison.Ordinal);
+        // The empty list's advice names it once a scan has listed nothing: see TheEmptyList_FollowsTheScan. While this
+        // first scan runs, the empty list says the programs are being read (#3384).
         // What the toolbar says until that scan ends: the button is Refresh, not Scan.
         Assert.Contains("Refresh", vm.ScanSummary, StringComparison.Ordinal);
     }

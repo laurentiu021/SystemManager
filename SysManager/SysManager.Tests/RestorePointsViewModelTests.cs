@@ -430,6 +430,32 @@ public class RestorePointsViewModelTests
         Assert.Equal(expected, RestorePointsViewModel.IsTheOneAskedFor(point, Asked, Now));
     }
 
+    /// <summary>
+    /// While the first read runs, the empty list says the points are being read, and after a first read that was
+    /// cancelled, that they are not listed yet. It said "No restore points", with advice to turn System Restore on,
+    /// above "Reading System Restore points…" (#3384).
+    /// </summary>
+    [Fact]
+    public async Task TheEmptyList_SaysThePointsAreBeingRead_ThenThatTheyAreNotListedYet_WhenTheReadIsCancelled()
+    {
+        var runner = Substitute.For<IPowerShellRunner>();
+        runner.RunAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+              .Returns(ci =>
+              {
+                  var read = new TaskCompletionSource<Collection<PSObject>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                  ((CancellationToken)ci[2]).Register(() => read.TrySetCanceled());
+                  return read.Task;
+              });
+        var vm = new RestorePointsViewModel(new RestorePointService(runner));
+        Assert.Equal("Reading restore points…", vm.EmptyTitle);
+
+        vm.CancelCommand.Execute(null);
+        await vm.InitializationComplete;
+
+        Assert.Equal("Not listed yet", vm.EmptyTitle);
+        Assert.StartsWith("Press Refresh ", vm.EmptyMessage, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Refresh_WhenWindowsHasNone_SaysThereAreNone()
     {

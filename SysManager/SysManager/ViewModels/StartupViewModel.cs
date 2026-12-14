@@ -51,6 +51,9 @@ public sealed partial class StartupViewModel : ViewModelBase
     /// </summary>
     public string HideSystemLabel => "Hide system";
 
+    /// <summary>The empty list's title.</summary>
+    public string EmptyTitle => "No startup programs to show";
+
     /// <summary>What the empty list says, naming the switch by <see cref="HideSystemLabel"/>.</summary>
     public string EmptyMessage =>
         $"If this looks wrong, use Refresh. \"{HideSystemLabel}\" may also be hiding everything.";

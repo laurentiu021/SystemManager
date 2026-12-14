@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.50] - 2026-12-14
+
+**Task Scheduler, Restore Points, Services and Startup Manager say they are still reading, rather than that there is
+nothing, until Windows has answered.**
+
+### Fixed
+- Each of these tabs reads its list as soon as it opens, which takes a few seconds, and its empty list decided what to
+  say only from whether the list was empty. So it said "No scheduled tasks found", "No restore points" (with advice to
+  turn System Restore on), "No services to show" or "No startup programs to show" right above the line saying the list
+  was still being read, and after a first read that was cancelled or failed it kept saying so. The empty list now
+  says the list is being read while it is, "Not listed yet" with a word about Refresh when no read has finished, and
+  that there is nothing only after Windows answered with nothing (#3384).
+
 ## [1.137.49] - 2026-12-14
 
 **Disk Analyzer, Duplicate Finder and Large Files scan a mapped network drive or a SUBST drive, and say when a

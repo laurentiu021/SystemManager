@@ -671,6 +671,12 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
     /// </summary>
     private static void Record(string detail) => ActivityLogService.Instance.Log("Services", detail);
 
+    /// <summary>The empty list's title.</summary>
+    public string EmptyTitle => "No services to show";
+
+    /// <summary>The line under <see cref="EmptyTitle"/>.</summary>
+    public string EmptyMessage => "If this looks wrong, use Refresh. A filter or search term may also be hiding everything.";
+
     private void ApplyFilter()
     {
         var filtered = _allServices.AsEnumerable();

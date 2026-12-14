@@ -264,8 +264,12 @@ public sealed class TuneUpService : ITuneUpService
     /// The sweep over <paramref name="roots"/>, as at <paramref name="nowUtc"/>, so a test runs it on a folder of its
     /// own.
     /// </summary>
+    /// <param name="roots">The temp folders to sweep.</param>
+    /// <param name="nowUtc">The time the age of each file is measured from.</param>
+    /// <param name="ct">Stops the sweep, which returns what it had removed.</param>
+    /// <param name="canList">Whether this account may list a folder; Windows' answer when null, so a test can refuse one.</param>
     internal static TempCleanResult CleanTempFiles(
-        IReadOnlyList<string> roots, DateTime nowUtc, CancellationToken ct)
+        IReadOnlyList<string> roots, DateTime nowUtc, CancellationToken ct, Func<string, bool>? canList = null)
     {
         long freed = 0;
         int deleted = 0;

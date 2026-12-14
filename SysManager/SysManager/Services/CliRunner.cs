@@ -154,10 +154,7 @@ public sealed class CliRunner
             var svc = new HealthScoreService(new SystemInfoService(), new DiskHealthService(), new BatteryService());
             var r = await svc.ComputeAsync(ct).ConfigureAwait(false);
             return request.Json
-                // freeSpace is here because the score it feeds is not readable without it: a machine can
-                // report a low overall score with disk, ram and uptime all healthy, and the payload used to
-                // give a script no way to see why.
-                ? new CliResult(CliResult.Ok, Json(new { score = r.Score, label = r.Label, disk = r.DiskScore, freeSpace = r.FreeSpaceScore, ram = r.RamScore, uptime = r.UptimeScore }))
+                ? new CliResult(CliResult.Ok, HealthJson(r))
                 : new CliResult(CliResult.Ok, $"Health score: {r.Score}/100 ({r.Label})");
         }
         catch (Exception ex) when (ex is System.Management.ManagementException
@@ -171,20 +168,34 @@ public sealed class CliRunner
     {
         try
         {
-            var (bytes, files, errors, _) = await TuneUpService.CleanTempFilesAsync(ct).ConfigureAwait(false);
-            double mb = bytes / 1024.0 / 1024.0;
+            var result = await TuneUpService.CleanTempFilesAsync(ct).ConfigureAwait(false);
             RecordHeadlessRun("Quick Cleanup", string.Create(CultureInfo.InvariantCulture,
-                $"Freed {mb:F0} MB across {files} file(s)"));
+                $"Freed {result.BytesFreed / 1024.0 / 1024.0:F0} MB across {result.FilesDeleted} file(s)"));
             // No shorter text for --silent: a successful command prints nothing at all then (App.RunCliAndExit).
-            return request.Json
-                ? new CliResult(CliResult.Ok, Json(new { freedBytes = bytes, freedMB = Math.Round(mb, 1), filesDeleted = files, errors }))
-                : new CliResult(CliResult.Ok, string.Create(CultureInfo.InvariantCulture,
-                    $"Cleanup complete: freed {mb:F1} MB across {files} file(s){(errors > 0 ? $", {errors} skipped" : "")}."));
+            return new CliResult(CliResult.Ok, CleanupOutput(result, request.Json));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return new CliResult(CliResult.Error, request.Json ? Json(new { error = ex.Message }) : $"Cleanup failed: {ex.Message}");
         }
+    }
+
+    /// <summary>The JSON <c>--health --json</c> prints for <paramref name="r"/>.</summary>
+    internal static string HealthJson(HealthScoreResult r)
+        // freeSpace is here because the score it feeds is not readable without it: a machine can
+        // report a low overall score with disk, ram and uptime all healthy, and the payload used to
+        // give a script no way to see why.
+        => Json(new { score = r.Score, label = r.Label, disk = r.DiskScore, freeSpace = r.FreeSpaceScore, ram = r.RamScore, uptime = r.UptimeScore });
+
+    /// <summary>What <c>--cleanup</c> prints for <paramref name="result"/>, as JSON when <paramref name="json"/>.</summary>
+    internal static string CleanupOutput(TempCleanResult result, bool json)
+    {
+        var (bytes, files, errors, _) = result;
+        double mb = bytes / 1024.0 / 1024.0;
+        return json
+            ? Json(new { freedBytes = bytes, freedMB = Math.Round(mb, 1), filesDeleted = files, errors })
+            : string.Create(CultureInfo.InvariantCulture,
+                $"Cleanup complete: freed {mb:F1} MB across {files} file(s){(errors > 0 ? $", {errors} skipped" : "")}.");
     }
 
     private static CliResult RunPurgeStandby(CliRequest request)

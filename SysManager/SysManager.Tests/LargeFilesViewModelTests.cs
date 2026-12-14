@@ -235,6 +235,52 @@ public class LargeFilesViewModelTests
         public void Finish() => _result.TrySetResult([]);
     }
 
+    // ── The list and its empty card while and after a scan (#3272) ──
+    // The list was emptied as a scan started, so "No large files listed yet ... press Scan" sat under the running bar,
+    // and a cancelled scan had already thrown the previous results away.
+
+    private static LargeFileEntry Big(string name) =>
+        new() { Path = System.IO.Path.Combine(@"C:\Data", name), Name = name, SizeBytes = 600L * 1024 * 1024, LastModified = DateTime.UnixEpoch };
+
+    [Fact]
+    public async Task WhileAScanRuns_ThePreviousResultsStay_AndAreStillThereAfterACancel()
+    {
+        var answers = new Queue<Func<CancellationToken, Task<IReadOnlyList<LargeFileEntry>>>>();
+        answers.Enqueue(_ => Task.FromResult<IReadOnlyList<LargeFileEntry>>([Big("a.iso"), Big("b.iso")]));
+        answers.Enqueue(ct => new TaskCompletionSource<IReadOnlyList<LargeFileEntry>>().Task.WaitAsync(TimeSpan.FromSeconds(10), ct));
+        var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+            (_, _, _, _, ct) => answers.Dequeue()(ct));
+        await vm.InitializationComplete;
+        vm.SelectedLocation = vm.ScanLocations[0];
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        var second = vm.ScanCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm.Files.Count);
+        vm.CancelCommand.Execute(null);
+        await second;
+
+        Assert.Equal(["a.iso", "b.iso"], vm.Files.Select(f => f.Name));
+    }
+
+    [Fact]
+    public async Task TheEmptyCard_SaysAScanIsRunning_ThenThatNothingWasThatLarge()
+    {
+        var held = new HeldScan();
+        var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+            held.ScanAsync);
+        await vm.InitializationComplete;
+        vm.SelectedLocation = vm.ScanLocations[0];
+        vm.MinSizeMB = 500;
+
+        var scan = vm.ScanCommand.ExecuteAsync(null);
+        Assert.Equal(LargeFilesViewModel.ScanningTitle, vm.EmptyTitle);
+        held.Finish();
+        await scan;
+
+        Assert.Equal("No files of at least 500 MB here", vm.EmptyTitle);
+        Assert.DoesNotContain("press Scan", vm.EmptyMessage, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The result line names the location and size the scan read, though both were changed while it ran (#2764).
     /// </summary>

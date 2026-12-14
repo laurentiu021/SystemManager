@@ -55,6 +55,16 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
     [ObservableProperty] private string _currentFolder = string.Empty;
 
     [ObservableProperty] private string _scanStatus = string.Empty;
+
+    /// <summary>The empty card's title, which follows what the last scan did (#3272).</summary>
+    [ObservableProperty] private string _emptyTitle = NotScannedTitle;
+
+    /// <summary>The empty card's message, which follows what the last scan did (#3272).</summary>
+    [ObservableProperty] private string _emptyMessage = NotScannedMessage;
+
+    internal const string NotScannedTitle = "No large files listed yet";
+    internal const string NotScannedMessage = "Pick a location above and press Scan to list the biggest files it holds.";
+    internal const string ScanningTitle = "Scanning…";
     [ObservableProperty] private int _minSizeMB = 500;
     [ObservableProperty] private ScanLocation? _selectedLocation;
     [ObservableProperty] private int _topCount = 100;

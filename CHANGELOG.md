@@ -25,6 +25,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   Min size and pressing F5 scanned for files of 500 MB, and Disk Analyzer and Duplicate Finder scanned the previous
   folder under a box that named the new one. A box hands over what you typed when you leave it, and F5 does not
   leave it. F5 now hands it over first, on every tab (#3272).
+- Large Files emptied its list as a scan started and showed "No large files listed yet. Pick a location above and
+  press Scan" for the whole scan, after a scan that found nothing over the size, and after a cancelled one, which had
+  already thrown the previous results away. The list now stays until new results arrive, and the empty card says the
+  scan is running, that nothing there is as large as the size asked for, or that the scan stopped (#3272).
 
 ## [1.137.39] - 2026-12-14
 

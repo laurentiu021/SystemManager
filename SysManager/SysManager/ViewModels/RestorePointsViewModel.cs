@@ -48,14 +48,29 @@ public sealed partial class RestorePointsViewModel : ElevatedViewModelBase
     [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
     private bool _listWasRefused;
 
-    public string EmptyTitle => ListWasRefused ? "Restore points could not be listed" : "No restore points";
+    // Whether a read is running, and whether one has listed the points: the empty state said there were none, with advice
+    // to turn System Restore on, while the first read ran and after a first read that was cancelled (#3384).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _isReading;
 
-    public string EmptyMessage => (ListWasRefused, IsElevated) switch
-    {
-        (true, false) => "Windows lists restore points only to an administrator. Use \"Run as administrator\" to see them.",
-        (true, true) => "Windows would not list them. Check that System Restore is available on this PC.",
-        _ => "Create one above, or enable System Restore in Windows if the list stays empty.",
-    };
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _hasListed;
+
+    public string EmptyTitle => IsReading ? "Reading restore points…"
+        : ListWasRefused ? "Restore points could not be listed"
+        : HasListed ? "No restore points"
+        : "Not listed yet";
+
+    public string EmptyMessage => IsReading ? "Windows is listing this PC's restore points."
+        : (ListWasRefused, IsElevated, HasListed) switch
+        {
+            (true, false, _) => "Windows lists restore points only to an administrator. Use \"Run as administrator\" to see them.",
+            (true, true, _) => "Windows would not list them. Check that System Restore is available on this PC.",
+            (false, _, true) => "Create one above, or enable System Restore in Windows if the list stays empty.",
+            _ => "Press Refresh to list this PC's restore points.",
+        };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
@@ -95,6 +110,7 @@ public sealed partial class RestorePointsViewModel : ElevatedViewModelBase
     private async Task RefreshAsync()
     {
         IsBusy = true;
+        IsReading = true;
         IsProgressIndeterminate = true;
         StatusMessage = "Reading System Restore points…";
         _cts?.Dispose();
@@ -102,6 +118,8 @@ public sealed partial class RestorePointsViewModel : ElevatedViewModelBase
         try
         {
             var points = await _service.ListAsync(_cts.Token).ConfigureAwait(true);
+            // Read: what follows, the status line among it, says what the read found, not that it is running.
+            IsReading = false;
             if (points is null && RestorePoints.Count > 0)
             {
                 // A refused read changes nothing on screen: what was listed stays listed, with its selection, as on
@@ -112,6 +130,7 @@ public sealed partial class RestorePointsViewModel : ElevatedViewModelBase
             }
 
             ListWasRefused = points is null;
+            if (points is not null) HasListed = true;
             RestorePoints.ReplaceWith(points ?? []);
             HasPoints = RestorePoints.Count > 0;
             StatusMessage = points switch
@@ -125,6 +144,7 @@ public sealed partial class RestorePointsViewModel : ElevatedViewModelBase
         finally
         {
             IsBusy = false;
+            IsReading = false;
             IsProgressIndeterminate = false;
         }
     }

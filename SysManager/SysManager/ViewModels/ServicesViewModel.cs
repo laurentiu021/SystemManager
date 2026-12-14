@@ -194,6 +194,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
         // "Manual" for one that is already back on.
         var generation = Interlocked.Increment(ref _loadGeneration);
         IsBusy = true;
+        IsReading = true;
         IsProgressIndeterminate = true;
         StatusMessage = "Loading services…";
         try
@@ -214,6 +215,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
                 await d.InvokeAsync(() => ApplyFilterCore(afterPutBack));
             else
                 ApplyFilterCore(afterPutBack);
+            HasListed = true;
         }
         // Said only by the newest read: an older one that failed has nothing on screen to speak for.
         catch (InvalidOperationException ex)
@@ -230,6 +232,7 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
             if (generation == Volatile.Read(ref _loadGeneration))
             {
                 IsBusy = false;
+                IsReading = false;
                 IsProgressIndeterminate = false;
             }
         }
@@ -671,11 +674,25 @@ public sealed partial class ServicesViewModel : ElevatedViewModelBase, IFilterab
     /// </summary>
     private static void Record(string detail) => ActivityLogService.Instance.Log("Services", detail);
 
-    /// <summary>The empty list's title.</summary>
-    public string EmptyTitle => "No services to show";
+    // Whether a read is running, and whether one has listed the services: the empty list said there were none to show
+    // for as long as the first read took (#3384).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _isReading;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _hasListed;
+
+    /// <summary>The empty list's title: still reading, not listed yet, or nothing to show.</summary>
+    public string EmptyTitle => IsReading ? "Reading services…"
+        : HasListed ? "No services to show"
+        : "Not listed yet";
 
     /// <summary>The line under <see cref="EmptyTitle"/>.</summary>
-    public string EmptyMessage => "If this looks wrong, use Refresh. A filter or search term may also be hiding everything.";
+    public string EmptyMessage => IsReading ? "Windows is listing the services on this PC."
+        : HasListed ? "If this looks wrong, use Refresh. A filter or search term may also be hiding everything."
+        : "Press Refresh to list the services on this PC.";
 
     private void ApplyFilter()
     {

@@ -58,10 +58,23 @@ public sealed partial class TaskSchedulerViewModel : ElevatedViewModelBase
     [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
     private bool _listFailed;
 
-    public string EmptyTitle => ListFailed ? "Scheduled tasks could not be read" : "No scheduled tasks found";
+    // Whether a read is running, and whether one has listed the tasks: the empty state said there were none while the
+    // first read ran, and after a first read that was cancelled (#3384).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _isReading;
 
-    public string EmptyMessage => ListFailed
-        ? "Windows did not answer when SysManager asked for the scheduled tasks. Press Refresh to try again."
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _hasListed;
+
+    public string EmptyTitle => IsReading ? "Reading scheduled tasks…"
+        : ListFailed ? "Scheduled tasks could not be read"
+        : HasListed ? "No scheduled tasks found"
+        : "Not listed yet";
+
+    public string EmptyMessage => IsReading ? "Windows is listing its scheduled tasks."
+        : ListFailed ? "Windows did not answer when SysManager asked for the scheduled tasks. Press Refresh to try again."
         : "Press Refresh to list the Windows scheduled tasks you can manage.";
 
     public TaskSchedulerViewModel(TaskSchedulerService service)
@@ -93,6 +106,7 @@ public sealed partial class TaskSchedulerViewModel : ElevatedViewModelBase
     private async Task RefreshAsync()
     {
         IsBusy = true;
+        IsReading = true;
         IsProgressIndeterminate = true;
         StatusMessage = "Loading scheduled tasks…";
         _cts?.Dispose();
@@ -101,6 +115,7 @@ public sealed partial class TaskSchedulerViewModel : ElevatedViewModelBase
         {
             var tasks = await _service.ListTasksAsync(_cts.Token).ConfigureAwait(true);
             ListFailed = tasks is null;
+            if (tasks is not null) HasListed = true;
             if (tasks is null)
             {
                 // A failed read changes nothing on screen: what was listed stays listed, and the empty state and
@@ -127,6 +142,7 @@ public sealed partial class TaskSchedulerViewModel : ElevatedViewModelBase
         finally
         {
             IsBusy = false;
+            IsReading = false;
             IsProgressIndeterminate = false;
         }
     }

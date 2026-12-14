@@ -12,7 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.43] - 2026-12-14
 
-**Edge/OneDrive Remover says at once when a change needs administrator rights.**
+**Three fixes: Edge/OneDrive Remover says at once when a change needs administrator rights, and Large Files and
+Bulk Installer no longer freeze the window while they read folders and icons.**
 
 ### Fixed
 - Disable Edge and Restore Edge, without administrator rights, asked you to confirm, then tried to make a restore point,

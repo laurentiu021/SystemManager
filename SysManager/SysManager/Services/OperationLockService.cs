@@ -103,6 +103,10 @@ public sealed partial class OperationLockService : ObservableObject, IOperationL
 
     private OperationLockService() { }
 
+    /// <inheritdoc/>
+    IDisposable? IOperationLock.TryAcquire(OperationCategory category, string operationName) =>
+        TryAcquire(category, operationName);
+
     /// <summary>
     /// Attempts to acquire a lock for the given category.
     /// Returns a disposable handle if successful, or null if the category is already locked.

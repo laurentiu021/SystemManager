@@ -411,6 +411,57 @@ public class BrowserCleanerViewModelTests
         activityLog.Received(1).Log("Browser Cleaner", Arg.Any<string>());
     }
 
+    /// <summary>
+    /// A substituted lock can answer "acquired" as well as "busy", since the seam hands back any disposable: the clean
+    /// runs under the lock it was given and releases it when done. The seam returned the real lock's own handle, which
+    /// only the process-wide lock can build, so a substitute could only say "busy" (#3400).
+    /// </summary>
+    [Fact]
+    public async Task ACleanUnderASubstitutedLock_RunsAndReleasesIt()
+    {
+        var dialog = Substitute.For<IDialogService>();
+        dialog.Confirm(Arg.Any<string>(), Arg.Any<string>()).Returns(true);
+        var held = Substitute.For<IDisposable>();
+        var operationLock = Substitute.For<IOperationLock>();
+        operationLock.TryAcquire(OperationCategory.Disk, "Browser Cleaner").Returns(held);
+        var root = Path.Combine(Path.GetTempPath(), "smtest_browsercleaner_" + Guid.NewGuid().ToString("N"));
+        var vm = new BrowserCleanerViewModel(
+            new BrowserCleanerService(Path.Combine(root, "Local"), Path.Combine(root, "Roaming")),
+            Substitute.For<IBrowserExtensionService>(),
+            dialog: dialog, operationLock: operationLock, toast: Substitute.For<IToastService>(),
+            activityLog: Substitute.For<IActivityLog>());
+        await vm.InitializationComplete;
+        vm.Items.Add(Row("Cache", 0, selected: true));
+
+        await vm.CleanCommand.ExecuteAsync(null);
+
+        held.Received(1).Dispose();
+        Assert.DoesNotContain("Cannot start", vm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    /// <summary>And a substituted lock that answers "busy" stops the clean, naming what holds it, as the real one does.</summary>
+    [Fact]
+    public async Task ACleanUnderASubstitutedBusyLock_DoesNotStart()
+    {
+        var dialog = Substitute.For<IDialogService>();
+        dialog.Confirm(Arg.Any<string>(), Arg.Any<string>()).Returns(true);
+        var operationLock = Substitute.For<IOperationLock>();
+        operationLock.TryAcquire(Arg.Any<OperationCategory>(), Arg.Any<string>()).Returns((IDisposable?)null);
+        operationLock.GetActiveOperationName(OperationCategory.Disk).Returns("Deep Cleanup");
+        var root = Path.Combine(Path.GetTempPath(), "smtest_browsercleaner_" + Guid.NewGuid().ToString("N"));
+        var vm = new BrowserCleanerViewModel(
+            new BrowserCleanerService(Path.Combine(root, "Local"), Path.Combine(root, "Roaming")),
+            Substitute.For<IBrowserExtensionService>(),
+            dialog: dialog, operationLock: operationLock);
+        await vm.InitializationComplete;
+        vm.Items.Add(Row("Cache", 0, selected: true));
+
+        await vm.CleanCommand.ExecuteAsync(null);
+
+        Assert.Equal("Cannot start \u2014 Deep Cleanup is already running.", vm.StatusMessage);
+        Assert.False(vm.IsBusy);
+    }
+
     private static BrowserCleanupItem Row(string category, long size, bool selected) => new()
     {
         Browser = "Test Browser",

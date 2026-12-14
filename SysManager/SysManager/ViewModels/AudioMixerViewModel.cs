@@ -186,8 +186,10 @@ public sealed partial class AudioMixerViewModel : ViewModelBase
     {
         // One pass at a time: the loop runs one every second and a switch of the output device runs one at once, and
         // two together read the sessions on two pool threads and merged in whichever order they finished (#3241).
+        // Nothing to read into once the tab is gone, and Dispose disposes the gate.
+        if (IsDisposed) return;
         try { await _reconcileGate.WaitAsync().ConfigureAwait(true); }
-        catch (ObjectDisposedException) { return; }   // the tab closed while this pass waited
+        catch (ObjectDisposedException) { return; }   // the tab closed between the check and the wait
         try
         {
             // The PC's volume rides the same worker hop: it is one more read on the endpoint the sessions come from.
@@ -211,8 +213,11 @@ public sealed partial class AudioMixerViewModel : ViewModelBase
         }
         finally
         {
-            try { _reconcileGate.Release(); }
-            catch (ObjectDisposedException) { /* the tab closed mid-pass; nothing left to release */ }
+            if (!IsDisposed)
+            {
+                try { _reconcileGate.Release(); }
+                catch (ObjectDisposedException) { /* the tab closed mid-pass; nothing left to release */ }
+            }
         }
     }
 

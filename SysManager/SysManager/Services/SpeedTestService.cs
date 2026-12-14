@@ -233,10 +233,11 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
         {
             await Task.WhenAll(tasks).ConfigureAwait(false);
         }
-        // The window ended it, not the user: measured on what had arrived, unless nothing had.
         catch (OperationCanceledException) when (windowEnd.IsCancellationRequested && !ct.IsCancellationRequested
                                                  && Interlocked.Read(ref totalBytes) > 0)
         {
+            // The window ended it, not the user: measured below on what had arrived. With nothing arrived the filter
+            // lets it through, a test that timed out.
         }
         var elapsed = time.GetElapsedTime(started);
 

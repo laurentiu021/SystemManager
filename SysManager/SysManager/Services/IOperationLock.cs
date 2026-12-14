@@ -14,8 +14,15 @@ namespace SysManager.Services;
 /// </summary>
 public interface IOperationLock
 {
-    /// <inheritdoc cref="OperationLockService.TryAcquire"/>
-    OperationLockService.OperationHandle? TryAcquire(OperationCategory category, string operationName);
+    /// <summary>
+    /// Takes <paramref name="category"/> for <paramref name="operationName"/>: a handle whose disposal releases it, or null
+    /// when another operation holds it. See <see cref="OperationLockService.TryAcquire"/>.
+    /// </summary>
+    /// <remarks>
+    /// Any disposable, not the lock's own handle type: that handle can only be built over the process-wide lock, and its
+    /// disposal releases the category there, so a substitute could only ever answer "busy" (#3400).
+    /// </remarks>
+    IDisposable? TryAcquire(OperationCategory category, string operationName);
 
     /// <inheritdoc cref="OperationLockService.IsLocked"/>
     bool IsLocked(OperationCategory category);

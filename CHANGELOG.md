@@ -10,6 +10,21 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.56] - 2026-12-14
+
+**Recent Changes reads Windows' Reliability history even when it holds an event number above two billion.**
+
+### Fixed
+- Windows stores each Reliability history record's event number as an unsigned 32-bit value, and SysManager read it
+  as a signed one, so a number above 2,147,483,647 threw an error that nothing caught. One such record stopped Recent
+  Changes from showing anything, SysManager's own records included, instead of only Windows' history. The number is
+  now read whole (#3270).
+
+### Changed
+- The read of the Reliability history has its first tests: the conversion of a record, over the values Windows
+  returns, and a read of this PC's last 30 days that fails when the history cannot be read or returns a record outside
+  the period asked for (#3270).
+
 ## [1.137.55] - 2026-12-14
 
 **The part of SysManager that runs a trace now refuses a blank host itself, instead of tracing this PC when the tab's own check is bypassed.**

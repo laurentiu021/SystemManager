@@ -15,14 +15,17 @@ namespace SysManager.Services;
 /// <summary>One record of the history behind Reliability Monitor (<c>Win32_ReliabilityRecords</c>).</summary>
 /// <param name="When">When Windows recorded it, in local time.</param>
 /// <param name="Source">The SourceName: <c>Microsoft-Windows-WindowsUpdateClient</c>, <c>MsiInstaller</c>, …</param>
-/// <param name="EventId">The EventIdentifier.</param>
+/// <param name="EventId">
+/// The EventIdentifier, a uint32 in WMI, so a long: an event number carrying its qualifier bits is above
+/// <see cref="int.MaxValue"/>, and read as an int it threw an error nothing caught (#3270).
+/// </param>
 /// <param name="Product">The ProductName Windows filled in, or empty.</param>
 /// <param name="Message">The record's message, in the display language of Windows.</param>
 /// <param name="InsertionStrings">
 /// The values Windows put into the message, the same in every language: for Windows Installer's 1033 and 1034 the
 /// product, its version, its language, the status and the manufacturer, in that order. Null when none were read.
 /// </param>
-public sealed record ReliabilityRecord(DateTime When, string Source, int EventId, string Product, string Message,
+public sealed record ReliabilityRecord(DateTime When, string Source, long EventId, string Product, string Message,
                                        IReadOnlyList<string>? InsertionStrings = null);
 
 /// <summary>The records read, or that the history could not be read at all.</summary>
@@ -69,14 +72,7 @@ public sealed class WmiReliabilityHistory : IReliabilityHistory
                 using (mo)
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (mo["TimeGenerated"] is not string generated) continue;
-                    records.Add(new ReliabilityRecord(
-                        ManagementDateTimeConverter.ToDateTime(generated),
-                        mo["SourceName"]?.ToString() ?? "",
-                        mo["EventIdentifier"] is { } id ? Convert.ToInt32(id, CultureInfo.InvariantCulture) : 0,
-                        mo["ProductName"]?.ToString()?.Trim() ?? "",
-                        mo["Message"]?.ToString() ?? "",
-                        mo["InsertionStrings"] as string[]));
+                    if (ToRecord(name => mo[name]) is { } record) records.Add(record);
                 }
             }
             return new ReliabilityRead(records, Readable: true);
@@ -86,6 +82,22 @@ public sealed class WmiReliabilityHistory : IReliabilityHistory
         catch (UnauthorizedAccessException ex) { Log.Debug("Reliability history access denied: {Error}", ex.Message); }
         catch (ArgumentOutOfRangeException ex) { Log.Debug("Reliability history held a time it could not read: {Error}", ex.Message); }
         return ReliabilityRead.Unreadable;
+    }
+
+    /// <summary>
+    /// One <c>Win32_ReliabilityRecords</c> object as a record, read through <paramref name="field"/>, or null when it has
+    /// no time. A seam so a test can hand it the values WMI can return without a WMI query (#3270).
+    /// </summary>
+    internal static ReliabilityRecord? ToRecord(Func<string, object?> field)
+    {
+        if (field("TimeGenerated") is not string generated) return null;
+        return new ReliabilityRecord(
+            ManagementDateTimeConverter.ToDateTime(generated),
+            field("SourceName")?.ToString() ?? "",
+            field("EventIdentifier") is { } id ? Convert.ToInt64(id, CultureInfo.InvariantCulture) : 0,
+            field("ProductName")?.ToString()?.Trim() ?? "",
+            field("Message")?.ToString() ?? "",
+            field("InsertionStrings") as string[]);
     }
 }
 

@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.35] - 2026-12-14
+
+**New App Alerts announces an install once even when its uninstaller's path holds an & or a |.**
+
+### Fixed
+- New App Alerts announced an install twice, two rows and two notifications, when the uninstall command named a
+  path with `&`, `|` or `;` in it, as `C:\Program Files\AT&T Connect\uninstall.exe`, and the entry gave no other
+  folder: it read the command with the rule the Uninstaller runs it by, which refuses those characters, and so found
+  no folder to match the install with. It now reads where the uninstaller is without running it, as the Uninstaller's
+  leftover search does (#3242).
+
 ## [1.137.34] - 2026-12-11
 
 **Three fixes: Performance Mode no longer takes a plan you named "Ultimate ..." for Ultimate Performance, Quick

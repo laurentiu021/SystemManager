@@ -2,8 +2,10 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using SysManager.Services;
@@ -28,7 +30,7 @@ namespace SysManager.Tests;
 /// "the app does not start at all" for the least technical user, which is a strictly worse failure for
 /// a bug CI has already caught.</para>
 /// </summary>
-public class ServiceRegistrationGraphTests
+public partial class ServiceRegistrationGraphTests
 {
     private static ServiceProviderOptions StrictOptions => new() { ValidateOnBuild = true, ValidateScopes = true };
 
@@ -60,6 +62,53 @@ public class ServiceRegistrationGraphTests
         using var provider = services.BuildServiceProvider(StrictOptions);
         Assert.NotNull(provider);
     }
+
+    /// <summary>
+    /// Every view model the shell builds is registered: each sidebar tab's, which <c>Tab&lt;TVm&gt;</c> resolves on the
+    /// first click, and each one <c>Eager&lt;T&gt;</c> resolves at startup (#3378).
+    /// </summary>
+    /// <remarks>
+    /// The other checks here walk only what the registrations already hold, and the integration suite builds the shell
+    /// without a container, so a tab added to the sidebar and not to <see cref="ServiceRegistration"/> passed both. In
+    /// the app its first click threw "No service for type … has been registered" and the tab never opened. The view
+    /// models are read from the shell's source with its comment lines left out, so a sentence naming one cannot stand
+    /// in for a tab.
+    /// </remarks>
+    [Fact]
+    public void EveryViewModelTheShellResolves_IsRegistered()
+    {
+        var shell = File.ReadAllLines(Path.Combine(TestPaths.AppProject(), "ViewModels", "MainWindowViewModel.cs"))
+            .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal));
+        var names = ShellResolvedViewModel().Matches(string.Join('\n', shell))
+            .Select(m => m.Groups["type"].Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        // 62 when this was written: 57 tabs and the five the shell builds at startup.
+        Assert.True(names.Count >= 55,
+            $"only {names.Count} view models were read from the shell, so the check is not reading its tabs.");
+
+        var appAssembly = typeof(ServiceRegistration).Assembly;
+        using var provider = RealGraph().BuildServiceProvider();
+        var isService = provider.GetRequiredService<IServiceProviderIsService>();
+        var unregistered = names
+            .Where(name => appAssembly.GetType($"SysManager.ViewModels.{name}") is not { } type || !isService.IsService(type))
+            .ToList();
+
+        Assert.True(unregistered.Count == 0,
+            "the shell resolves these view models, and the container does not have them, so the tab throws on its "
+            + "first click. Register each in ServiceRegistration.ConfigureServices:\n  "
+            + string.Join("\n  ", unregistered));
+
+        // And the check can say no: a type the container was never given reads as unregistered.
+        Assert.False(isService.IsService(typeof(UnregisteredStandIn)));
+    }
+
+    /// <summary>A class the container is never given, the case the check above must report.</summary>
+    private sealed class UnregisteredStandIn;
+
+    /// <summary>A view model the shell resolves: a sidebar tab's, or one it builds at startup.</summary>
+    [GeneratedRegex(@"\b(?:Tab|Eager)<(?<type>\w+ViewModel)>\(", RegexOptions.CultureInvariant)]
+    private static partial Regex ShellResolvedViewModel();
 
     /// <summary>
     /// GPU load is a rate PDH measures between the last two collections of a query, and the Dashboard and Resource

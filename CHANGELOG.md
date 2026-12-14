@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.39] - 2026-12-14
+
+**Environment Variables no longer marks Windows' own PATH entries as missing folders.**
+
+### Fixed
+- The PATH editor put the red "missing folder" tag on Windows' own entries, such as `%SystemRoot%\system32` and
+  `%USERPROFILE%\AppData\Local\Microsoft\WindowsApps`, because it looked for a folder named with the variable
+  instead of the folder the variable names. Removing them, as the tag invited, breaks every command Windows looks up.
+  The editor now expands the variables before it checks a folder, an entry whose variable is not set is not called
+  missing, and two entries that name the same folder, one through a variable, are marked as the duplicates they are.
+  An entry in quotes is checked without them (#3262).
+
 ## [1.137.38] - 2026-12-14
 
 **Three fixes: the disks keep being read when Windows refuses a query, Volume Control keeps following new apps after

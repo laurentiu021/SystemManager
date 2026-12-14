@@ -213,11 +213,8 @@ public sealed partial class AudioMixerViewModel : ViewModelBase
         }
         finally
         {
-            if (!IsDisposed)
-            {
-                try { _reconcileGate.Release(); }
-                catch (ObjectDisposedException) { /* the tab closed mid-pass; nothing left to release */ }
-            }
+            try { _reconcileGate.Release(); }
+            catch (ObjectDisposedException) { /* the tab closed mid-pass; nothing left to release */ }
         }
     }
 

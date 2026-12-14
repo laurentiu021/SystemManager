@@ -21,6 +21,10 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   The editor now expands the variables before it checks a folder, an entry whose variable is not set is not called
   missing, and two entries that name the same folder, one through a variable, are marked as the duplicates they are.
   An entry in quotes is checked without them (#3262).
+- The CLI Interface tab and the README told PowerShell users to put `&` in front of the copied command. PowerShell
+  does not wait for a windowed program run that way, so a script went on before SysManager had finished and read an
+  exit code that was not its own. Both now give `Start-Process -Wait -PassThru`, which waits and returns the exit
+  code (#3261).
 
 ## [1.137.38] - 2026-12-14
 

@@ -188,15 +188,17 @@ public class StandbyMemoryTests
     {
         // There is no percentage to report for a native purge call, so the bar must be marquee.
         // Elevation forced ON so the command actually enters the body: on a non-elevated host it
-        // returns at the gate, and the assertion below would then hold without the purge ever setting
-        // the flag it is about.
+        // returns at the gate. The transition is recorded rather than the end state, because false is
+        // also the default: read only afterwards, the purge passed whether or not it turned the marquee
+        // on (#3270).
         using var elevated = AdminHelper.ForceElevation(true);
         using var temp = new TempConfigDir();
         var vm = NewVm(temp.Path);
+        var seen = vm.RecordChangesOf(nameof(vm.IsProgressIndeterminate), () => vm.IsProgressIndeterminate);
 
         await vm.PurgeCommand.ExecuteAsync(null);
 
-        Assert.False(vm.IsProgressIndeterminate);
+        Assert.Equal([true, false], seen);
     }
 
     [Fact]

@@ -57,7 +57,7 @@ public class EtwBandwidthSourceKernelTests
         using var source = new EtwBandwidthSource();
         Assert.True(source.Start(), "precondition: the kernel session starts");
 
-        using var live = TraceEventSession.GetActiveSession(EtwBandwidthSource.SessionName);
+        using var live = TraceEventSession.GetActiveSession(EtwBandwidthSource.OwnSessionName);
 
         Assert.NotNull(live);
         Assert.Equal(EtwBandwidthSource.BufferSizeMB, live.BufferSizeMB);

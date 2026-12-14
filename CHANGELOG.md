@@ -12,8 +12,8 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
 
 ## [1.137.42] - 2026-12-14
 
-**Running SysManager as administrator with another account's password no longer puts your visual effects and
-right-click menu settings in that account's profile.**
+**Running SysManager as administrator with another account's password no longer puts your visual effects, right-click
+menu and dark mode settings in that account's profile.**
 
 ### Fixed
 - Turning visual effects off or on, in Performance Mode, a Gaming Profile or Restore All, while SysManager ran as

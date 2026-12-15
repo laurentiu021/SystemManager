@@ -58,6 +58,20 @@ public partial class InclusiveTermsTests
         foreach (var path in known)
             Assert.Contains(Path.Combine(root, path), files);
 
+        // And what is not text stays out: each kind of binary file the repository holds, the MP4 being the one that
+        // was once read as text because the sweep's own list of binaries did not have it.
+        string[] binary =
+        [
+            Path.Combine("docs", "gifs", "feature-tour.mp4"),
+            Path.Combine("docs", "gifs", "feature-tour.gif"),
+            Path.Combine("docs", "screenshots", "dashboard.png"),
+        ];
+        foreach (var path in binary)
+        {
+            Assert.True(File.Exists(Path.Combine(root, path)), $"{path} is gone, so it cannot show the sweep skips it");
+            Assert.DoesNotContain(Path.Combine(root, path), files);
+        }
+
         Assert.True(offenders.Count == 0,
             "use main or primary, and allowlist or denylist, instead:\n  " + string.Join("\n  ", offenders));
     }

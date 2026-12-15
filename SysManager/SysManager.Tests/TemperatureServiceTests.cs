@@ -167,11 +167,11 @@ public class TemperatureServiceTests
         return hardware;
     }
 
-    private static List<TemperatureReading> Read(bool includeStorage, params IHardware[] hardware)
+    private static List<TemperatureReading> Read(bool everySensor, params IHardware[] hardware)
     {
         using var service = new TemperatureService(new DiskHealthService(), skipHardwareInit: true);
         List<TemperatureReading> readings = [];
-        service.ReadHardware(hardware, readings, includeStorage);
+        service.ReadHardware(hardware, readings, everySensor);
         return readings;
     }
 
@@ -193,7 +193,7 @@ public class TemperatureServiceTests
             Temperature("CPU Package", 41),
             Temperature("P-Core #1 Distance to TjMax", 62), Temperature("P-Core #2 Distance to TjMax", 60));
 
-        var readings = Read(includeStorage: false, cpu);
+        var readings = Read(everySensor: false, cpu);
 
         Assert.Equal(2, readings.Count);
         Assert.Equal("CPU Package (Test CPU)", readings[0].SensorName);
@@ -217,7 +217,7 @@ public class TemperatureServiceTests
             Temperature("CPU Core #1 Distance to TjMax", 60), Temperature("CPU Core #1", 40),
             Temperature("CPU Core #2 Distance to TjMax", 65), Temperature("CPU Core #2", 35));
 
-        var readings = Read(includeStorage: false, cpu);
+        var readings = Read(everySensor: false, cpu);
 
         Assert.All(readings, r => Assert.DoesNotContain("Distance", r.SensorName, StringComparison.Ordinal));
         Assert.Equal(40.0, readings.Where(r => r.Component == "CPU").Max(r => r.TemperatureC));
@@ -237,33 +237,44 @@ public class TemperatureServiceTests
         var offset = Hardware(HardwareType.Cpu, "Zen CPU", Temperature("Core (Tctl)", 70), Temperature("Core (Tdie)", 50));
         var plain = Hardware(HardwareType.Cpu, "Zen 2 CPU", Temperature("Core (Tctl/Tdie)", 55));
 
-        var readings = Read(includeStorage: false, offset, plain);
+        var readings = Read(everySensor: false, offset, plain);
 
         Assert.Equal(new (string, double?)[] { ("CPU Package (Zen CPU)", 50.0), ("CPU Package (Zen 2 CPU)", 55.0) },
             readings.Select(r => (r.SensorName, r.TemperatureC)).ToArray());
     }
 
     /// <summary>
-    /// The fast path does not update storage, and the full read still does.
+    /// The fast path updates and reads the CPU and the GPU only, and the full read still updates everything.
     /// </summary>
     /// <remarks>
-    /// The background sampler asks for no storage, and the loop used to call Update() on every disk before
-    /// throwing the reading away: a SMART pass-through on every drive every 10 seconds whenever SysManager ran
-    /// elevated, window hidden or not.
+    /// The background sampler keeps only the CPU and GPU temperatures, and the loop used to call Update() on every
+    /// disk before throwing the reading away: a SMART pass-through on every drive every 10 seconds whenever
+    /// SysManager ran elevated, window hidden or not (#2828). The motherboard's update, a read of each Super I/O
+    /// chip, and its sub-hardware went the same way (#2853).
     /// </remarks>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ReadHardware_UpdatesStorage_OnlyWhenStorageIsRead(bool includeStorage)
+    public void ReadHardware_TheFastPath_UpdatesOnlyTheCpuAndTheGpu(bool everySensor)
     {
         var cpu = Hardware(HardwareType.Cpu, "Test CPU", Temperature("CPU Package", 45));
+        var gpu = Hardware(HardwareType.GpuAmd, "Test GPU", Temperature("GPU Core", 50));
         var disk = Hardware(HardwareType.Storage, "Samsung SSD 990 PRO 2TB", Temperature("Temperature", 38));
+        var chip = Hardware(HardwareType.SuperIO, "Test Super I/O", Temperature("System", 33));
+        var board = Hardware(HardwareType.Motherboard, "Test Board");
+        board.SubHardware.Returns([chip]);
 
-        var readings = Read(includeStorage, cpu, disk);
+        var readings = Read(everySensor, cpu, gpu, disk, board);
 
         cpu.Received(1).Update();
-        disk.Received(includeStorage ? 1 : 0).Update();
-        Assert.Equal(includeStorage, readings.Any(r => r.Component == "Storage"));
+        gpu.Received(1).Update();
+        disk.Received(everySensor ? 1 : 0).Update();
+        board.Received(everySensor ? 1 : 0).Update();
+        chip.Received(everySensor ? 1 : 0).Update();
+        Assert.Equal(everySensor, readings.Any(r => r.Component == "Storage"));
+        Assert.Equal(everySensor, readings.Any(r => r.Component == "Motherboard"));
+        Assert.Contains(readings, r => r.Component == "CPU");
+        Assert.Contains(readings, r => r.Component == "GPU Core");
     }
 
     /// <summary>
@@ -275,7 +286,7 @@ public class TemperatureServiceTests
         var named = Hardware(HardwareType.Storage, "Samsung SSD 990 PRO 2TB", Temperature("Temperature", 38));
         var unnamed = Hardware(HardwareType.Storage, "1", Temperature("Temperature", 31));
 
-        var readings = Read(includeStorage: true, named, unnamed);
+        var readings = Read(everySensor: true, named, unnamed);
 
         Assert.Equal(new (string, bool)[] { ("Samsung SSD 990 PRO 2TB", false), ("Drive 2", true) },
             readings.Select(r => (r.SensorName, r.NameIsPlaceholder)).ToArray());

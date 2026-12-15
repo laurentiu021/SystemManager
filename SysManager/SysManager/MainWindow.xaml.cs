@@ -19,6 +19,11 @@ namespace SysManager;
 public partial class MainWindow : Window
 {
     private const int WM_NCACTIVATE = 0x0086;
+    private const int WM_DESTROY = 0x0002;
+    private const int WM_WTSSESSION_CHANGE = 0x02B1;
+
+    // Whether the session is locked or disconnected, from the session notifications the window registers for.
+    private readonly SessionPresence _session = new();
 
     private readonly ClosePreferenceService _closePreference = new();
     // Per-session: the "it's still running" hint is useful the first time the window
@@ -48,10 +53,8 @@ public partial class MainWindow : Window
         // would open paused.
         IsVisibleChanged += (_, e) =>
         {
-            if (DataContext is MainWindowViewModel vm && e.NewValue is bool visible)
-                // Same combined condition as OnStateChanged: a window that is shown but still
-                // minimized is not on screen either, so one hook must never contradict the other.
-                vm.IsWindowVisible = visible && WindowState != WindowState.Minimized;
+            if (e.NewValue is bool visible)
+                ShowOnScreen(visible);
         };
 
         // When the Welcome screen goes, focus goes into the page it leaves on screen: System Health or Quick Cleanup
@@ -107,8 +110,21 @@ public partial class MainWindow : Window
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
+        ShowOnScreen(IsVisible);
+    }
+
+    /// <summary>
+    /// Tells the view model whether the window is on screen, which decides whether the open tab polls.
+    /// </summary>
+    /// <remarks>
+    /// One condition for the three things that change it, so none can contradict another: the window shown or hidden
+    /// (<paramref name="visible"/>), minimized or not, and the session locked or disconnected, where nobody can see
+    /// the window however it stands (#2853).
+    /// </remarks>
+    private void ShowOnScreen(bool visible)
+    {
         if (DataContext is MainWindowViewModel vm)
-            vm.IsWindowVisible = IsVisible && WindowState != WindowState.Minimized;
+            vm.IsWindowVisible = visible && WindowState != WindowState.Minimized && !_session.IsAway;
     }
 
     /// <summary>
@@ -145,6 +161,11 @@ public partial class MainWindow : Window
             // Before the window is first shown, so it never opens past the bottom of a short screen (#2704).
             FitToScreen(this, source.Handle);
             source.AddHook(WndProc);
+            // WM_WTSSESSION_CHANGE for this session only, so a lock or a disconnect pauses the open tab (#2853).
+            // A window that cannot register keeps polling as it did before, which is the cost of not knowing.
+            if (!WTSRegisterSessionNotification(source.Handle, NotifyForThisSession))
+                Log.Debug("Session notifications unavailable: error {Error}",
+                    System.Runtime.InteropServices.Marshal.GetLastPInvokeError());
             ApplyTitleBarTheme(source.Handle, ThemeService.Instance.CurrentTheme.IsDark);
             // Re-apply on every switch: the OS title bar is not a WPF brush, so nothing else
             // repaints it. Unsubscribed in OnClosed.
@@ -269,6 +290,20 @@ public partial class MainWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == WM_WTSSESSION_CHANGE)
+        {
+            if (_session.Apply((int)wParam))
+                ShowOnScreen(IsVisible);
+            return IntPtr.Zero;
+        }
+
+        // Windows wants the registration ended before the window is destroyed, and WM_DESTROY is still before.
+        if (msg == WM_DESTROY)
+        {
+            WTSUnRegisterSessionNotification(hwnd);
+            return IntPtr.Zero;
+        }
+
         if (msg == WM_NCACTIVATE)
         {
             // Force the non-client area to always render as "active".
@@ -282,6 +317,17 @@ public partial class MainWindow : Window
 
     [System.Runtime.InteropServices.LibraryImport("user32.dll", EntryPoint = "DefWindowProcW")]
     private static partial IntPtr DefWindowProc(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    // NOTIFY_FOR_THIS_SESSION: only the session SysManager runs in.
+    private const int NotifyForThisSession = 0;
+
+    [System.Runtime.InteropServices.LibraryImport("wtsapi32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool WTSRegisterSessionNotification(IntPtr hWnd, int flags);
+
+    [System.Runtime.InteropServices.LibraryImport("wtsapi32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool WTSUnRegisterSessionNotification(IntPtr hWnd);
 
     /// <summary>Activate the flat Dashboard navigation button.</summary>
     private void SingleGroup_Click(object sender, RoutedEventArgs e)

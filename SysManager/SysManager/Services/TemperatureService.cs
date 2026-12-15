@@ -35,7 +35,7 @@ public sealed class TemperatureService : IDisposable
     private bool _disposed;
 
     // Disk friendly-names are static hardware identity — they never change during a session,
-    // yet the Dashboard's 2s temperature poll (includeStorage=true) re-resolved them every tick
+    // yet the Dashboard's 2s temperature poll (everySensor: true) re-resolved them every tick
     // via a DiskHealthService SMART-association walk (by far the heaviest part of a read). Memoized
     // once, so the hot poll only calls LHM Update() for live temps, and only from a read Windows
     // answered in full: a read that failed is not the drives' names (#2782).
@@ -94,13 +94,13 @@ public sealed class TemperatureService : IDisposable
     }
 
     /// <summary>
-    /// Reads all available temperature sensors. When <paramref name="includeStorage"/> is
-    /// false, the disk-temperature paths are skipped — the per-disk SMART enumeration
-    /// (<see cref="DiskHealthService.ReadAsync"/>) is by far the heaviest part of a read,
-    /// so a fast caller that only needs CPU/GPU (e.g. the always-on resource sampler polling
+    /// Reads all available temperature sensors. When <paramref name="everySensor"/> is
+    /// false, only the CPU and the GPU are read: the disk-temperature paths are skipped — the per-disk SMART
+    /// enumeration (<see cref="DiskHealthService.ReadAsync"/>) is by far the heaviest part of a read — and so is
+    /// the motherboard, so a fast caller that only needs CPU/GPU (e.g. the always-on resource sampler polling
     /// every 10s) passes false to avoid that cost.
     /// </summary>
-    public async Task<List<TemperatureReading>> ReadAllAsync(bool includeStorage = true)
+    public async Task<List<TemperatureReading>> ReadAllAsync(bool everySensor = true)
     {
         if (_skipHardwareInit) return [];
 
@@ -109,16 +109,16 @@ public sealed class TemperatureService : IDisposable
 
         if (isAdmin)
         {
-            await Task.Run(() => ReadViaLibreHardwareMonitor(readings, includeStorage)).ConfigureAwait(false);
+            await Task.Run(() => ReadViaLibreHardwareMonitor(readings, everySensor)).ConfigureAwait(false);
 
             // LHM storage often has bad names — enrich from DiskHealthService (skipped on the fast path).
-            if (includeStorage)
+            if (everySensor)
                 await EnrichStorageNamesAsync(readings).ConfigureAwait(false);
         }
         else
         {
             await Task.Run(() => ReadNvidiaGpuTemperatures(readings)).ConfigureAwait(false);
-            if (includeStorage)
+            if (everySensor)
                 await ReadDiskTemperaturesAsync(readings).ConfigureAwait(false);
         }
 
@@ -165,7 +165,7 @@ public sealed class TemperatureService : IDisposable
         }
     }
 
-    private void ReadViaLibreHardwareMonitor(List<TemperatureReading> readings, bool includeStorage = true)
+    private void ReadViaLibreHardwareMonitor(List<TemperatureReading> readings, bool everySensor = true)
     {
         lock (_sensorLock)
         {
@@ -183,7 +183,7 @@ public sealed class TemperatureService : IDisposable
 
                 if (_computer is null) return;
 
-                ReadHardware(_computer.Hardware, readings, includeStorage);
+                ReadHardware(_computer.Hardware, readings, everySensor);
             }
             catch (Exception ex)
             {
@@ -203,14 +203,15 @@ public sealed class TemperatureService : IDisposable
     /// comes from a <see cref="Computer"/>, which needs administrator rights and real sensors.
     /// </remarks>
     internal void ReadHardware(IEnumerable<IHardware> hardwareItems, List<TemperatureReading> readings,
-        bool includeStorage)
+        bool everySensor)
     {
         foreach (var hardware in hardwareItems)
         {
-            // The fast path does not read storage, so it does not update it either. Updating a disk is a SMART
-            // pass-through on every NVMe, SATA and USB drive, which the 10-second sampler paid for and then threw
-            // away whenever SysManager ran elevated, with its window hidden too (#2828).
-            var skipped = !includeStorage && hardware.HardwareType == HardwareType.Storage;
+            // The fast path reads the CPU and the GPU only, so it updates nothing else either. Updating a disk is a
+            // SMART pass-through on every NVMe, SATA and USB drive, which the 10-second sampler paid for and then
+            // threw away whenever SysManager ran elevated, with its window hidden too (#2828). The motherboard's
+            // update reads each Super I/O chip through the PawnIO driver, which the sampler threw away as well (#2853).
+            var skipped = !everySensor && !IsCpuOrGpu(hardware.HardwareType);
             if (!skipped)
             {
                 hardware.Update();
@@ -320,6 +321,10 @@ public sealed class TemperatureService : IDisposable
         // remaining hardware on its next attempt rather than losing it for the session.
         _loggedSensorTopology = true;
     }
+
+    // The hardware the fast path reads: the processor and any GPU, whichever vendor's.
+    private static bool IsCpuOrGpu(HardwareType type)
+        => type is HardwareType.Cpu or HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
 
     /// <summary>
     /// Adds the CPU's package temperature and its hottest core, read from <paramref name="sensors"/>.
@@ -556,7 +561,7 @@ public sealed class TemperatureService : IDisposable
     /// <remarks>Internal so a test can hand the service a disk read that fails, and a clock.</remarks>
     internal async Task ReadDiskTemperaturesAsync(List<TemperatureReading> readings)
     {
-        // The Dashboard polls every 2 s with includeStorage: true, and on the NON-elevated path — the default
+        // The Dashboard polls every 2 s with everySensor: true, and on the NON-elevated path — the default
         // for most users — this used to call CollectAsync() cold every single tick: a fresh connect to
         // the Windows Storage WMI namespace, an MSFT_PhysicalDisk query, and one
         // MSFT_StorageReliabilityCounter association walk PER disk, thirty times a minute for as long as the

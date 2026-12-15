@@ -41,7 +41,7 @@ SystemManager/                      # the repository
 │   ├── SysManager.Tests/           # xUnit unit tests (CI-safe, no system deps)
 │   ├── SysManager.IntegrationTests/# xUnit integration tests (CI, non-blocking)
 │   └── SysManager.UITests/         # FlaUI UI-automation tests (CI, non-blocking)
-├── docs/                           # screenshots, GIFs, manual-smoke.ps1
+├── docs/                           # screenshots, the tour GIF and video, manual-smoke.ps1
 ├── tools/                          # ThirdPartyNotices.cs, which writes THIRD-PARTY-NOTICES.txt from the
 │                                   #   restore graph, and licenses/, the texts it uses
 ├── .github/                        # workflows, issue and PR templates, Dependabot

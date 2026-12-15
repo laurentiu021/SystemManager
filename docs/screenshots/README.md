@@ -24,92 +24,83 @@ deliberate rather than tolerated: a renamed tab almost always means the header i
 the image now says the old name too, so the file needs recapturing and not just moving.
 The guard tells you which files, by name.
 
-42 of the 60 tabs have a shot. The 18 without one are Bandwidth Monitor,
-Camera/Mic/Location, DNS & Hosts, Duplicate Finder, Edge/OneDrive Remover,
-Environment Variables, Large Files, Legacy Panels, Notification Blocker, Process Manager,
-Recent Changes, Right-Click Menu, Services, Startup Manager, Task Scheduler, Undo Changes,
-Uninstaller and Volume Control. One of those — Notification Blocker — is still marked as a
-preview tab. Twelve of the rest are list-heavy pages: a usable shot of them is a screenful of
-real service names, installed programs, file paths or environment values, and the
-redaction cost is the reason they are not here yet (see Privacy check below). Edge/OneDrive
-Remover and Legacy Panels show nothing personal and have simply not been captured, and Large
-Files, Undo Changes and Recent Changes are new, added in 1.109.0, 1.123.0 and 1.125.0. None of
-the eighteen is missing because the tab is unfinished.
+## What is here
+
+The shots in this folder are the dark theme, one per tab. Two subfolders hold the rest:
+
+- `light/` — thirteen of the same tabs in the light theme, named the same way.
+- `appearance/` — the Appearance panel open over the Dashboard, `dark.png` and `light.png`.
+
+50 of the 60 tabs have a shot. The 10 without one are Bandwidth Monitor,
+Camera/Mic/Location, DNS & Hosts, Environment Variables, Notification Blocker,
+Process Manager, Recent Changes, Services, Startup Manager and Task Scheduler.
+None of them is missing because the tab is unfinished. Each one is a page of the capturing
+PC's own data: its services, startup entries, scheduled tasks, running processes, the apps
+that used its camera or microphone, its per-app network traffic, its DNS servers and hosts
+file, the apps that send it notifications, its change history and its environment values.
+Blurring that would leave a shot of nothing, so these tabs are left out on purpose. Do not
+add one without reading Privacy check below.
 
 Those two counts are held against the source by
-`ArchitectureTests.TheScreenshotInventory_MatchesWhatIsOnDisk`, because both of them
-went stale in the release that added a tab.
+`ArchitectureTests.TheScreenshotInventory_MatchesWhatIsOnDisk`, which counts only the
+files at the top of this folder, so the light-theme and Appearance shots do not change it.
 
-Two short animated tours live under [`docs/gifs/`](../gifs/): `feature-tour.gif` is at the
-top of the README, and `cleanup-tools.gif` opens its Screenshots section.
+The animated tour lives under [`docs/gifs/`](../gifs/). `feature-tour.gif` is at the top of
+the README: the Dashboard through every dark and light theme preset, then a pass over the
+main tabs in each theme. `feature-tour.mp4` is the same tour at full resolution, linked
+from the README.
 
-## Outstanding recapture
-
-Every shot in this folder, and both GIFs under [`docs/gifs/`](../gifs/), shows an older
-left-hand rail. In the shots every page in it carries an icon, where now only the twelve groups
-do (1.76.1); each collapsed group's subtitle is a truncated list of page names, where now it is a
-written two-line description (1.76.2); the administrator badge at its foot is a padlock, where
-now it is a shield; and several tabs sit in other groups or under other names — Storage is now
-Storage & Files, App Alerts is New App Alerts in Apps, Notification Blocker moved to
-Customization, and File Lock Detector and Bandwidth Monitor have left Monitor. 1.76.3 also gave
-the administrator strip at the top of 31 pages a single geometry, so where a shot shows that
-strip its corners and height are out of date too.
-
-The pages themselves are out of date too, and by more than the rail. The whole set was
-captured in one pass at 1.51.x, and every view it shows has changed since — the diffs are
-heaviest on Dashboard, System Logs, App Updates, Windows Update and Gaming Profile, which
-have gained whole cards, columns and controls rather than just moved. Recapture in
-descending order of that, so the shots a visitor sees first stop misrepresenting the app
-soonest, but retake the rail-only ones in the same pass so the sidebar matches across all
-of them. Until then treat every image as showing an older build, not just an older rail.
-
-Five are out of date beyond that, and come first: `gaming-profile.png` shows the tab while it
-was a placeholder; `preinstalled-apps.png`, `privacy-telemetry.png` and `new-app-alerts.png`
-carry their old page titles ("Debloater & Ads", "Privacy Toggles", "App Installation Alerts");
-and `deep-cleanup.png` still shows the Large files card that is now its own tab.
+The whole set, GIF and video included, was captured on v1.137.54. A tab whose layout
+changes after that needs its shot retaken in the same pull request that changes it, or the
+README shows a page the app no longer has.
 
 ## Format and size
 
-- **Format**: PNG. No JPEG (banding in the dark theme looks bad).
-- **Width**: 1600–1920 px (pick one and stick with it across all shots).
-- **Height**: whatever the window is at 1600×1000 or 1920×1200.
-- **Compression**: run them through
-  [tinypng.com](https://tinypng.com/) or `pngquant` before committing.
-  Aim for each shot under 300 KB.
-
-The current set does not meet these yet: every shot is 3866 × 2330, and 37 of the 42 are over
-300 KB. The recapture above fixes both.
+- **Format**: PNG, lossless. No JPEG (banding in the dark theme looks bad).
+- **Size**: 1920 × 1044, the app window alone with no OS taskbar. Keep every new shot the
+  same size as the set so the gallery lines up.
+- **File size**: aim for each shot under 300 KB. 12 of the current 65 are larger,
+  up to about 620 KB, because they are full pages of text; a lossy pass would blur the text
+  the shot exists to show.
+- **Tour**: the GIF is 1280 wide for the README; the MP4 keeps the full 1920 × 1044.
 
 ## Capturing
 
-On the machine you use day-to-day:
+On a PC you use for testing:
 
-1. Start SysManager.
-2. Resize the window to roughly 1600×1000 (or whatever matches the width
-   you picked above).
-3. Navigate to each tab in order, let it populate, and take a shot with
+1. Start SysManager and size its window to 1920 × 1044.
+2. Navigate to each tab in order, let it populate, and take a shot with
    the Windows **Snipping Tool** (`Win+Shift+S`) using the **Window** mode.
-4. Paste each into a new file and save it here under the name the File naming
-   section above derives from that tab's sidebar label.
-5. For tabs with live data (Network, Dashboard uptime), wait a few seconds
+3. Save each here under the name the File naming section above derives from that tab's
+   sidebar label. A light-theme shot goes in `light/` under the same name.
+4. For tabs with live data (Dashboard, Resource History, Ping), wait a few seconds
    so the charts have data to display.
+5. Run the Privacy check below on every shot before it is committed.
 
 ## Privacy check before commit
 
-Screenshots captured on a real machine will include personal data. Before
-you commit, black out or blur:
+A shot taken on a real PC shows that PC. Nothing in a committed shot may identify the
+machine or the person, let anyone track it, or tie the app to the PC it was captured on.
+Installed app names may show; nothing else that belongs to the PC may.
 
-- Windows username (visible in file paths, and in event text on System Logs).
-- Machine name (the Machine line of an event's details on System Logs).
-- Corporate Windows edition string and IP addresses.
-- Installed-app and service lists, scheduled-task paths, and environment
-  variables — these can name internal/work software. When in doubt, redact
-  the whole Name/Publisher/Value column rather than guessing per row.
-- Drive serial numbers and the battery manufacturer/ID line.
+Blur, in every shot, GIF frame and video frame:
 
-Generic hardware (CPU/GPU model) is fine to leave visible. The committed set
-was redacted with opaque boxes over the items above; capture full-window
-(no OS taskbar) and re-check each shot before committing.
+- The CPU and GPU model names, and the names of temperature sensors.
+- Drives: letters, labels, sizes, models and serial numbers. On the Dashboard that is the
+  whole Storage card.
+- User and machine names, file and folder paths, and links to anything on the PC.
+- IP addresses, host and server names, DNS servers and network adapter names.
+- Audio and display device names, and the power plan's name.
+- Any GUID, hash, serial, timestamp or chart time axis that is specific to the PC.
+
+Blur by averaging the region into a single row of colour and stretching it back, then
+softening the edges. A plain Gaussian blur over text can be partly reversed; an averaged
+row cannot. Then look at every shot again, at full size, before committing it.
+
+These may stay visible, because they are the same on many PCs or are public already:
+generic quantities (amount and speed of RAM, number of threads, screen resolution), the
+Windows edition and build, uptime, toggle states, standard Windows and Store app IDs,
+the `laurentiu021` handle, links to this repository and a release's SHA256.
 
 ## Linking from README
 
@@ -122,7 +113,7 @@ sidebar label:
 ```
 
 `ArchitectureTests.EveryScreenshotSlug_NamesARealTab` checks that alt text as well as the file
-name.
+name. The light-theme shots have a group of their own after the sidebar groups.
 
 Once you've added new shots, update [README.md](../../README.md) to
 reference them (see the Screenshots section for the current layout).

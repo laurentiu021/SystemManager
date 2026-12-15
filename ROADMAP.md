@@ -94,8 +94,6 @@ from the open issues, and this list names them once they are chosen.
 ## Documentation and presentation
 
 - **A landing page** ([#1679](https://github.com/laurentiu021/SystemManager/issues/1679))
-- **Screenshots for the tabs that have none**, several of them recent features
-  ([#1664](https://github.com/laurentiu021/SystemManager/issues/1664))
 
 ## How this list changes
 

@@ -232,9 +232,9 @@ public sealed class ResourceHistoryService : IDisposable
         double? cpuTemp = null, gpuTemp = null;
         try
         {
-            // includeStorage:false — the sampler only needs CPU/GPU temps, so skip the
-            // heavy per-poll disk WMI + SMART enumeration that storage naming would trigger.
-            var readings = await _temps.ReadAllAsync(includeStorage: false).ConfigureAwait(false);
+            // everySensor: false — the sampler only needs CPU/GPU temps, so skip the heavy per-poll disk
+            // WMI + SMART enumeration that storage naming would trigger, and the motherboard's chips.
+            var readings = await _temps.ReadAllAsync(everySensor: false).ConfigureAwait(false);
             cpuTemp = readings
                 .Where(r => r.Component == "CPU" && r.TemperatureC.HasValue)
                 .Select(r => r.TemperatureC).Max();

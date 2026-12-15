@@ -963,6 +963,11 @@ Key services:
   before its interval and still checks `IsActive` after, for a tab hidden during the interval.
   `ArchitectureTests.EveryLoopThatSkipsWhileHidden_WaitsAtItsGateFirst` fails on a view model loop that sleeps and
   then skips while hidden without waiting at its gate first.
+- `Helpers/SessionPresence` — whether anyone can see SysManager's session: away while it is locked or disconnected,
+  kept as two flags because they end separately (a remote session locked before it disconnected reconnects to the
+  lock screen). `MainWindow` registers for `WM_WTSSESSION_CHANGE` with `WTSRegisterSessionNotification`, hands each
+  code to it, and folds it into the one condition that sets `MainWindowViewModel.IsWindowVisible`, beside shown and
+  not minimized, so a locked PC no longer keeps the open tab polling all night (#2853).
 - `Helpers/TailLines` — a file's lines from the last to the first, read from the file's end with `RandomAccess` as
   the caller asks for them, the lines `File.ReadAllLines` gives for a UTF-8 file of LF or CRLF lines. Both history
   loads read through it and stop at the first sample before their range, so the last hour of a 30-day Resource

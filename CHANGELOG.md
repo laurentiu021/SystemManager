@@ -10,6 +10,25 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.57] - 2026-12-15
+
+**SysManager does less while nobody is looking: a locked PC pauses the open tab, the background history reads fewer sensors, and the download is 3.4 MB smaller.**
+
+### Fixed
+- A locked PC counted as on screen. The open tab paused when the window was minimized or hidden to the notification
+  area, but nothing listened for the session, so after Win+L, a switch to another user or a disconnected remote
+  session the Dashboard kept reading its vitals every 300 ms and its sensors every 2 seconds all night. The window
+  now registers for Windows' session notifications, and a locked or disconnected session pauses the open tab until
+  it is unlocked or reconnected (#2853).
+- Run as administrator, the background history updated the motherboard's sensor chips every 10 seconds and then
+  threw the readings away, since it keeps only the CPU and GPU temperatures. It now updates the CPU and the GPU
+  alone, as it already did for the drives (#2853).
+
+### Changed
+- The download no longer carries the Windows Desktop runtime's messages in 13 other languages: 156 files and 3.4 MB
+  that the English interface never used. On a Windows set to one of those languages, the few messages and labels
+  that came from the runtime now read in English like the rest of the window (#2858).
+
 ## [1.137.56] - 2026-12-14
 
 **Recent Changes reads Windows' Reliability history even when it holds an event number above two billion.**

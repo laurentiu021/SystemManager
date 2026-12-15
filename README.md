@@ -2626,6 +2626,9 @@ offers, "rate us" prompts:
   remembers the answer. If you pick the notification area, it tells you where the
   window went so it doesn't look like it vanished. Right-click the tray icon to
   reopen or exit at any time.
+- **Quiet while nobody is looking** — the open tab stops its live readings while the window is
+  minimized or in the notification area, and while the PC is locked, switched to another user or
+  its remote session is disconnected. They start again when you are back
 - **One copy per account** — starting SysManager again brings the running copy's window
   back, from the notification area too, and as it was left: a maximized window comes back
   maximized, from the tray icon as well. Each Windows account gets its own copy, including

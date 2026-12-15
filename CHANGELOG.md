@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.58] - 2026-12-15
+
+**SysManager no longer loads PowerShell at startup, only when it first runs a script.**
+
+### Fixed
+- Every service that runs PowerShell gets its own runner, and several are built before the window first appears.
+  Building one loaded System.Management.Automation, 7.7 MB that the single-file exe decompresses into memory, even
+  in a session that never runs a script. A runner now loads it with its first script, so the cost comes only once
+  something actually runs one (#2852).
+
 ## [1.137.57] - 2026-12-15
 
 **SysManager does less while nobody is looking: a locked PC pauses the open tab, the background history reads fewer sensors, and the download is 3.4 MB smaller.**

@@ -106,22 +106,40 @@ internal static class TestPaths
 
     /// <summary>
     /// Every text file in the five places the repository's files live: its top folder, .github, docs, the solution
-    /// and tools. Images are left out, and so are the folders the repository ignores there.
+    /// and tools. Binary files are left out, and so are the folders the repository ignores there.
     /// </summary>
     /// <remarks>
     /// One list for every sweep that reads the whole repository for something that must not be anywhere, so each
     /// reads the same files. A sweep that has to name what it keeps out leaves its own file out.
+    /// <para>Which files are binary comes from the <c>*.ext binary</c> lines of <c>.gitattributes</c>, the list git
+    /// itself goes by. A list of its own here went stale the first time a new kind of file arrived: the feature tour's
+    /// MP4 was read as text, and its bytes decoded to a digit <c>int.Parse</c> rejects.</para>
     /// </remarks>
     internal static List<string> RepositoryTextFiles()
     {
         var root = RepoRoot();
         string[] places = [".github", "docs", "SysManager", "tools"];
-        string[] images = [".png", ".gif", ".ico"];
+        var binaries = BinaryExtensions(root);
         return Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
             .Concat(places.SelectMany(place => FilesBelow(Path.Combine(root, place))))
-            .Where(p => !images.Contains(Path.GetExtension(p), StringComparer.OrdinalIgnoreCase))
+            .Where(p => !binaries.Contains(Path.GetExtension(p)))
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
+    }
+
+    // The extensions .gitattributes marks binary, as ".png". The file names them all on lines of the form
+    // "*.png binary"; none parsed would put every image back into the text sweeps, so that is refused.
+    private static HashSet<string> BinaryExtensions(string root)
+    {
+        var binaries = File.ReadLines(Path.Combine(root, ".gitattributes"))
+            .Select(line => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .Where(parts => parts is [var pattern, "binary"] && pattern.StartsWith("*.", StringComparison.Ordinal))
+            .Select(parts => parts[0][1..])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (binaries.Count == 0)
+            throw new InvalidDataException(".gitattributes names no '*.ext binary' line, so no file would be left out");
+
+        return binaries;
     }
 
     // The files below a place, without the folders the repository ignores there: build output, test results, and

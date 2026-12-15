@@ -4,8 +4,8 @@ One portable app for keeping a Windows PC healthy — 60 tabs of network diagnos
 controls, app updates and hardware health, with no telemetry and no account.
 
 <p align="center">
-<img src="docs/gifs/feature-tour.gif" width="720" alt="Feature tour — Dashboard, Resource History, Settings Watchdog, Scheduled Maintenance, CLI, Ping, Disk Analyzer"><br>
-<em>A quick tour: Dashboard, Resource History, Settings Watchdog, Scheduled Maintenance, CLI, Ping, Disk Analyzer (recorded on an earlier version; the sidebar has changed since). More below ↓</em>
+<img src="docs/gifs/feature-tour.gif" width="720" alt="Feature tour — the Dashboard in every dark and light theme preset, then System Health, Performance Mode, Gaming Profile, Resource History, the cleanup, install and privacy tabs, Right-Click Menu, Volume Control and About"><br>
+<em>A tour of v1.137.54: the Dashboard through each theme preset, then a pass over the main tabs in dark and in light. Machine-specific details are blurred. <a href="docs/gifs/feature-tour.mp4">Full-resolution video</a> · more below ↓</em>
 </p>
 
 [![Release](https://img.shields.io/github/v/release/laurentiu021/SystemManager?display_name=tag&sort=semver)](https://github.com/laurentiu021/SystemManager/releases/latest)
@@ -2845,20 +2845,15 @@ offers, "rate us" prompts:
 
 ## Screenshots
 
-> Click any thumbnail to view full size. Screenshots live under
-> [`docs/screenshots/`](docs/screenshots/) — see
-> [`docs/screenshots/README.md`](docs/screenshots/README.md) for capture
+> Click any thumbnail to view full size. Every shot is v1.137.54 at 1920 × 1044, with
+> machine-specific details blurred. They live under [`docs/screenshots/`](docs/screenshots/) — see
+> [`docs/screenshots/README.md`](docs/screenshots/README.md) for capture and privacy
 > conventions.
 
 ### In motion
 
-> The feature tour GIF is at the [top of this README](#sysmanager-for-windows). Here's a
-> second one focused on cleanup & maintenance tools:
-
-<p>
-<img src="docs/gifs/cleanup-tools.gif" width="640" alt="Cleanup & tools — Quick/Deep Cleanup, Disk Analyzer, Dark Mode, Defender, Privacy"><br>
-<em>Cleanup &amp; tools: Quick/Deep Cleanup, Disk Analyzer, Dark Mode Scheduler, Defender Tweaks, Privacy &amp; Telemetry.</em>
-</p>
+> The feature tour is at the [top of this README](#sysmanager-for-windows). The same tour is
+> also a [full-resolution video](docs/gifs/feature-tour.mp4) (1920 × 1044, about 80 seconds).
 
 <details open>
 <summary><strong>🏠 Dashboard</strong></summary>
@@ -2867,7 +2862,7 @@ offers, "rate us" prompts:
 </details>
 
 <details>
-<summary><strong>🔧 System</strong> — Health · Windows Update · Performance · Windows Features · Restore Points · Boot Analyzer · System Fixes</summary>
+<summary><strong>🔧 System</strong> — Health · Windows Update · Performance · Windows Features · Undo Changes · Restore Points · Boot Analyzer · System Fixes</summary>
 <br>
 <p>
 <a href="docs/screenshots/system-health.png"><img src="docs/screenshots/system-health.png" width="280" alt="System Health"></a>&nbsp;
@@ -2876,12 +2871,14 @@ offers, "rate us" prompts:
 </p>
 <p>
 <a href="docs/screenshots/windows-features.png"><img src="docs/screenshots/windows-features.png" width="280" alt="Windows Features"></a>&nbsp;
-<a href="docs/screenshots/restore-points.png"><img src="docs/screenshots/restore-points.png" width="280" alt="Restore Points"></a>&nbsp;
-<a href="docs/screenshots/boot-analyzer.png"><img src="docs/screenshots/boot-analyzer.png" width="280" alt="Boot Analyzer"></a>
+<a href="docs/screenshots/undo-changes.png"><img src="docs/screenshots/undo-changes.png" width="280" alt="Undo Changes"></a>&nbsp;
+<a href="docs/screenshots/restore-points.png"><img src="docs/screenshots/restore-points.png" width="280" alt="Restore Points"></a>
 </p>
 <p>
+<a href="docs/screenshots/boot-analyzer.png"><img src="docs/screenshots/boot-analyzer.png" width="280" alt="Boot Analyzer"></a>&nbsp;
 <a href="docs/screenshots/system-fixes.png"><img src="docs/screenshots/system-fixes.png" width="280" alt="System Fixes"></a>
 </p>
+<p><em>Services, Startup Manager and Task Scheduler have no screenshot: each is a list of this PC's own services, startup entries or scheduled tasks.</em></p>
 </details>
 
 <details>
@@ -2905,6 +2902,7 @@ offers, "rate us" prompts:
 <a href="docs/screenshots/resource-history.png"><img src="docs/screenshots/resource-history.png" width="280" alt="Resource History"></a>&nbsp;
 <a href="docs/screenshots/settings-watchdog.png"><img src="docs/screenshots/settings-watchdog.png" width="280" alt="Settings Watchdog"></a>
 </p>
+<p><em>Process Manager and Camera/Mic/Location have no screenshot: they list the processes running on this PC and the apps that used its camera, microphone or location.</em></p>
 </details>
 
 <details>
@@ -2921,14 +2919,16 @@ offers, "rate us" prompts:
 </details>
 
 <details>
-<summary><strong>💾 Storage &amp; Files</strong> — Disk Analyzer · File Lock Detector</summary>
+<summary><strong>💾 Storage &amp; Files</strong> — Disk Analyzer · Large Files · Duplicate Finder · File Lock Detector</summary>
 <br>
 <p>
 <a href="docs/screenshots/disk-analyzer.png"><img src="docs/screenshots/disk-analyzer.png" width="280" alt="Disk Analyzer"></a>&nbsp;
+<a href="docs/screenshots/large-files.png"><img src="docs/screenshots/large-files.png" width="280" alt="Large Files"></a>&nbsp;
+<a href="docs/screenshots/duplicate-finder.png"><img src="docs/screenshots/duplicate-finder.png" width="280" alt="Duplicate Finder"></a>
+</p>
+<p>
 <a href="docs/screenshots/file-lock-detector.png"><img src="docs/screenshots/file-lock-detector.png" width="280" alt="File Lock Detector"></a>
 </p>
-<p><em>Duplicate Finder is implemented and has no screenshot yet — a shot of it would be a list
-of real file paths, which needs redacting before it can ship.</em></p>
 </details>
 
 <details>
@@ -2942,22 +2942,24 @@ of real file paths, which needs redacting before it can ship.</em></p>
 <p>
 <a href="docs/screenshots/network-repair.png"><img src="docs/screenshots/network-repair.png" width="280" alt="Network Repair"></a>
 </p>
-<p><em>Bandwidth Monitor is implemented but its screenshot is still being recaptured — the
-previous one showed the tab while it was a placeholder, which no longer reflects the app.</em></p>
+<p><em>Bandwidth Monitor and DNS &amp; Hosts have no screenshot: they show this PC's own network traffic per app, its DNS servers and its hosts file.</em></p>
 </details>
 
 <details>
-<summary><strong>📦 Apps</strong> — App Updates · Bulk Installer · New App Alerts</summary>
+<summary><strong>📦 Apps</strong> — App Updates · Bulk Installer · New App Alerts · Uninstaller</summary>
 <br>
 <p>
 <a href="docs/screenshots/app-updates.png"><img src="docs/screenshots/app-updates.png" width="280" alt="App Updates"></a>&nbsp;
 <a href="docs/screenshots/bulk-installer.png"><img src="docs/screenshots/bulk-installer.png" width="280" alt="Bulk Installer"></a>&nbsp;
 <a href="docs/screenshots/new-app-alerts.png"><img src="docs/screenshots/new-app-alerts.png" width="280" alt="New App Alerts"></a>
 </p>
+<p>
+<a href="docs/screenshots/uninstaller.png"><img src="docs/screenshots/uninstaller.png" width="280" alt="Uninstaller"></a>
+</p>
 </details>
 
 <details>
-<summary><strong>🛡️ Privacy &amp; Security</strong> — Privacy &amp; Telemetry · File Shredder · App Blocker · Preinstalled Apps · Browser Cleaner · Defender</summary>
+<summary><strong>🛡️ Privacy &amp; Security</strong> — Privacy &amp; Telemetry · File Shredder · App Blocker · Preinstalled Apps · Browser Cleaner · Edge/OneDrive · Defender</summary>
 <br>
 <p>
 <a href="docs/screenshots/privacy-telemetry.png"><img src="docs/screenshots/privacy-telemetry.png" width="280" alt="Privacy &amp; Telemetry"></a>&nbsp;
@@ -2967,20 +2969,26 @@ previous one showed the tab while it was a placeholder, which no longer reflects
 <p>
 <a href="docs/screenshots/preinstalled-apps.png"><img src="docs/screenshots/preinstalled-apps.png" width="280" alt="Preinstalled Apps"></a>&nbsp;
 <a href="docs/screenshots/browser-cleaner.png"><img src="docs/screenshots/browser-cleaner.png" width="280" alt="Browser Cleaner"></a>&nbsp;
+<a href="docs/screenshots/edge-onedrive-remover.png"><img src="docs/screenshots/edge-onedrive-remover.png" width="280" alt="Edge/OneDrive Remover"></a>
+</p>
+<p>
 <a href="docs/screenshots/defender-tweaks.png"><img src="docs/screenshots/defender-tweaks.png" width="280" alt="Defender Tweaks"></a>
 </p>
 </details>
 
 <details>
-<summary><strong>🎨 Customization</strong> — Dark Mode Scheduler</summary>
+<summary><strong>🎨 Customization</strong> — Right-Click Menu · Dark Mode Scheduler · Volume Control</summary>
 <br>
 <p>
-<a href="docs/screenshots/dark-mode-scheduler.png"><img src="docs/screenshots/dark-mode-scheduler.png" width="280" alt="Dark Mode Scheduler"></a>
+<a href="docs/screenshots/right-click-menu.png"><img src="docs/screenshots/right-click-menu.png" width="280" alt="Right-Click Menu"></a>&nbsp;
+<a href="docs/screenshots/dark-mode-scheduler.png"><img src="docs/screenshots/dark-mode-scheduler.png" width="280" alt="Dark Mode Scheduler"></a>&nbsp;
+<a href="docs/screenshots/volume-control.png"><img src="docs/screenshots/volume-control.png" width="280" alt="Volume Control"></a>
 </p>
+<p><em>Notification Blocker has no screenshot: it lists the apps on this PC that send notifications.</em></p>
 </details>
 
 <details>
-<summary><strong>ℹ️ Info</strong> — Drivers · Battery · Logs · System Report · About</summary>
+<summary><strong>ℹ️ Info</strong> — Drivers · Battery · Logs · System Report · Legacy Panels · About</summary>
 <br>
 <p>
 <a href="docs/screenshots/drivers.png"><img src="docs/screenshots/drivers.png" width="280" alt="Drivers"></a>&nbsp;
@@ -2989,8 +2997,10 @@ previous one showed the tab while it was a placeholder, which no longer reflects
 </p>
 <p>
 <a href="docs/screenshots/system-report.png"><img src="docs/screenshots/system-report.png" width="280" alt="System Report"></a>&nbsp;
+<a href="docs/screenshots/legacy-panels.png"><img src="docs/screenshots/legacy-panels.png" width="280" alt="Legacy Panels"></a>&nbsp;
 <a href="docs/screenshots/about.png"><img src="docs/screenshots/about.png" width="280" alt="About"></a>
 </p>
+<p><em>Recent Changes has no screenshot: its timeline is this PC's own history of installs, updates and setting changes.</em></p>
 </details>
 
 <details>
@@ -2999,6 +3009,44 @@ previous one showed the tab while it was a placeholder, which no longer reflects
 <p>
 <a href="docs/screenshots/profile-export-import.png"><img src="docs/screenshots/profile-export-import.png" width="280" alt="Profile Export / Import"></a>&nbsp;
 <a href="docs/screenshots/cli-interface.png"><img src="docs/screenshots/cli-interface.png" width="280" alt="CLI Interface"></a>
+</p>
+<p><em>Environment Variables has no screenshot: its values are this PC's own paths and settings.</em></p>
+</details>
+
+<details>
+<summary><strong>☀️ Light theme</strong></summary>
+<br>
+<p>
+<a href="docs/screenshots/light/dashboard.png"><img src="docs/screenshots/light/dashboard.png" width="280" alt="Dashboard"></a>&nbsp;
+<a href="docs/screenshots/light/system-health.png"><img src="docs/screenshots/light/system-health.png" width="280" alt="System Health"></a>&nbsp;
+<a href="docs/screenshots/light/performance-mode.png"><img src="docs/screenshots/light/performance-mode.png" width="280" alt="Performance Mode"></a>
+</p>
+<p>
+<a href="docs/screenshots/light/gaming-profile.png"><img src="docs/screenshots/light/gaming-profile.png" width="280" alt="Gaming Profile"></a>&nbsp;
+<a href="docs/screenshots/light/resource-history.png"><img src="docs/screenshots/light/resource-history.png" width="280" alt="Resource History"></a>&nbsp;
+<a href="docs/screenshots/light/quick-cleanup.png"><img src="docs/screenshots/light/quick-cleanup.png" width="280" alt="Quick Cleanup"></a>
+</p>
+<p>
+<a href="docs/screenshots/light/ping.png"><img src="docs/screenshots/light/ping.png" width="280" alt="Ping"></a>&nbsp;
+<a href="docs/screenshots/light/bulk-installer.png"><img src="docs/screenshots/light/bulk-installer.png" width="280" alt="Bulk Installer"></a>&nbsp;
+<a href="docs/screenshots/light/privacy-telemetry.png"><img src="docs/screenshots/light/privacy-telemetry.png" width="280" alt="Privacy &amp; Telemetry"></a>
+</p>
+<p>
+<a href="docs/screenshots/light/preinstalled-apps.png"><img src="docs/screenshots/light/preinstalled-apps.png" width="280" alt="Preinstalled Apps"></a>&nbsp;
+<a href="docs/screenshots/light/browser-cleaner.png"><img src="docs/screenshots/light/browser-cleaner.png" width="280" alt="Browser Cleaner"></a>&nbsp;
+<a href="docs/screenshots/light/right-click-menu.png"><img src="docs/screenshots/light/right-click-menu.png" width="280" alt="Right-Click Menu"></a>
+</p>
+<p>
+<a href="docs/screenshots/light/about.png"><img src="docs/screenshots/light/about.png" width="280" alt="About"></a>
+</p>
+</details>
+
+<details>
+<summary><strong>🖌️ Appearance panel</strong></summary>
+<br>
+<p>
+<a href="docs/screenshots/appearance/dark.png"><img src="docs/screenshots/appearance/dark.png" width="280" alt="Appearance panel, dark presets"></a>&nbsp;
+<a href="docs/screenshots/appearance/light.png"><img src="docs/screenshots/appearance/light.png" width="280" alt="Appearance panel, light presets"></a>
 </p>
 </details>
 

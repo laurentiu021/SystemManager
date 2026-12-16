@@ -8439,6 +8439,43 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// The test-count floors are one value per suite, read by every check of that suite and the same in release.yml,
+    /// and each count check fails a suite that has grown past what its floor guards (#3657).
+    /// </summary>
+    /// <remarks>
+    /// The unit floor was 8700, written three times, while the suite grew to 12,391 cases: under 71% of it, so thousands
+    /// of cases could stop running with every gate green. A notice asking for a raise changed nothing.
+    /// </remarks>
+    [Fact]
+    public void TheTestCountFloors_AreOneValueEach_AndRiseWithTheSuite()
+    {
+        var dir = Path.Combine(TestPaths.RepoRoot(), ".github", "workflows");
+        var ci = File.ReadAllText(Path.Combine(dir, "ci.yml")).Replace("\r\n", "\n");
+        var release = File.ReadAllText(Path.Combine(dir, "release.yml")).Replace("\r\n", "\n");
+
+        static int Floor(string yaml, string name)
+        {
+            var set = Regex.Match(yaml, $@"(?m)^  {name}: (?<n>\d+)$");
+            Assert.True(set.Success, $"{name} is not set in the workflow's env.");
+            return int.Parse(set.Groups["n"].Value, CultureInfo.InvariantCulture);
+        }
+
+        Assert.Equal(Floor(ci, "UNIT_TEST_FLOOR"), Floor(release, "UNIT_TEST_FLOOR"));
+        foreach (var yaml in new[] { ci, release })
+        {
+            Assert.Contains("--minimum-expected-tests $env:UNIT_TEST_FLOOR", yaml, StringComparison.Ordinal);
+            Assert.DoesNotMatch(@"--minimum-expected-tests \d", yaml);
+            Assert.DoesNotMatch(@"""\$cases"" -lt \d", yaml);
+        }
+        foreach (var name in new[] { "UNIT_TEST_FLOOR", "INTEGRATION_TEST_FLOOR", "UI_TEST_FLOOR" })
+        {
+            Assert.True(Floor(ci, name) > 0);
+            Assert.Contains($@"[ ""$cases"" -lt ""${name}"" ]", ci, StringComparison.Ordinal);
+            Assert.Contains($"$(({name} * 100)) -lt $((cases * 90))", ci, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     /// The unit job holds Helpers/ line coverage at a floor, and fails under it (#2862).
     /// </summary>
     /// <remarks>
@@ -8455,10 +8492,11 @@ public partial class ArchitectureTests
         var step = ReleaseStepCode(lines, at);
 
         foreach (var required in new[] { "*.cobertura.xml", "/SysManager/SysManager/Helpers/", "ContainsKey($key)",
-                                          "$hits.Count -lt 1000", "$percent -lt $floor" })
+                                          "$hits.Count -lt 1000", "$percent -lt $floor", "$percent -ge $floor + 2" })
             Assert.Contains(required, step, StringComparison.Ordinal);
-        Assert.True(step.Split('\n').Count(l => l.TrimStart().StartsWith("throw ", StringComparison.Ordinal)) >= 3,
-            "the step must fail for a missing report, a report without Helpers/, and coverage under the floor.");
+        Assert.True(step.Split('\n').Count(l => l.TrimStart().StartsWith("throw ", StringComparison.Ordinal)) >= 4,
+            "the step must fail for a missing report, a report without Helpers/, coverage under the floor, and coverage "
+            + "two points over it (#3657).");
         Assert.DoesNotContain("continue-on-error", step, StringComparison.Ordinal);
 
         var floor = Regex.Match(step, @"HELPERS_COVERAGE_FLOOR: '(?<floor>[\d.]+)'");

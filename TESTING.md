@@ -103,17 +103,19 @@ Coverage is collected automatically on CI by `Microsoft.Testing.Extensions.CodeC
 The same CI job uploads test results to Codecov's test analytics, which reads JUnit XML
 and no other format. The run therefore emits two reports: TRX for the CI artifact, and
 JUnit for the upload. A guard step checks the JUnit report exists, has a `<testsuites>`
-root, and holds at least 8700 test cases (95% of the 9134 measured on 2026-10-26, the
-same floor `--minimum-expected-tests` enforces on the runner itself) before the upload
+root, and holds at least `UNIT_TEST_FLOOR` test cases (95% of the 12,391 measured on 2026-12-16,
+the same floor `--minimum-expected-tests` enforces on the runner itself) before the upload
 runs, because the CLI uploads an unreadable report just as happily as a readable one and
-Codecov never reports the rejection back.
+Codecov never reports the rejection back. The unit, integration and UI floors are set once each at
+the top of `ci.yml`, and each count check also fails once its suite has grown so far that the floor
+is under 90% of it, naming the figure to raise it to.
 
 Codecov's statuses are informational. The one coverage figure that fails a run is the line coverage of
 `SysManager/Helpers/`, pure code with nothing of the machine behind it: the unit job's "Helpers coverage holds its
 floor" step reads it from the same report, counting each line of a file once, and fails under
-`HELPERS_COVERAGE_FLOOR`. The floor was set half a point under the figure measured then, and is raised when the
-step's notice says the figure has moved a point past it, never lowered (#2862). A change that adds a helper adds
-its tests.
+`HELPERS_COVERAGE_FLOOR`. The floor is set half a point under the figure measured, is raised when the step's
+notice says the figure has moved a point past it, and the step fails at two points past it, naming the figure to
+raise it to. It is never lowered (#2862, #3657). A change that adds a helper adds its tests.
 
 ## Test infrastructure
 

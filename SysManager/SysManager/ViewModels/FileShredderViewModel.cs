@@ -229,6 +229,14 @@ public sealed partial class FileShredderViewModel : ViewModelBase
         return names.Count > Shown ? $"{quoted} and {names.Count - Shown} more" : quoted;
     }
 
+    /// <summary>What the Shred All question says of the data once it is shredded.</summary>
+    /// <remarks>
+    /// "Cannot be recovered" promised more than an overwrite does: a restore point made while the file was there keeps
+    /// its contents, and the first write after it is what puts them there (#3701).
+    /// </remarks>
+    internal const string Undeleted =
+        "The data cannot be undeleted, though a restore point made before now can still hold a copy.";
+
     /// <summary>The question Shred All asks, naming the items OneDrive can keep a copy of.</summary>
     /// <remarks>
     /// With nothing from OneDrive in the run, the question is the one it always was. With something from OneDrive, it
@@ -239,7 +247,7 @@ public sealed partial class FileShredderViewModel : ViewModelBase
     {
         var opening = $"You are about to permanently shred {total} item(s) using the {method} method.\n\n";
         if (inOneDrive.Count == 0)
-            return opening + "This action is IRREVERSIBLE. The data cannot be recovered.\n\nContinue?";
+            return opening + "This action is IRREVERSIBLE. " + Undeleted + "\n\nContinue?";
 
         var one = inOneDrive.Count == 1;
         var which = (inOneDrive.Count == total, one) switch
@@ -256,8 +264,8 @@ public sealed partial class FileShredderViewModel : ViewModelBase
         var rest = others switch
         {
             0 => string.Empty,
-            1 => " The other item cannot be recovered.",
-            _ => $" The other {others} items cannot be recovered.",
+            1 => " The other item cannot be undeleted.",
+            _ => $" The other {others} items cannot be undeleted.",
         };
         return opening + $"{which}: {QuotedNames(inOneDrive)}. {kept}{rest}\n\nContinue?";
     }

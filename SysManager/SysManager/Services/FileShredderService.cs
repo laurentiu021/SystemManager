@@ -233,7 +233,7 @@ public sealed partial class FileShredderService
         // clusters directly instead of writing through a handle like this one's (#2824).
         if (DescribeWhyNotOverwritable(attrs) is { } why)
             throw new IOException(
-                $"\"{Path.GetFileName(filePath)}\" is {why}. NTFS writes changed data for files like this to "
+                $"\"{Path.GetFileName(filePath)}\" is {why}. Windows writes changed data for files like this to "
                 + "new disk clusters rather than overwriting in place, so a secure overwrite cannot reach the "
                 + "original bytes — they would stay readable in the space the old clusters occupied. Remove "
                 + "that attribute first, or delete it normally and rely on full-disk encryption (BitLocker) to "
@@ -311,6 +311,15 @@ public sealed partial class FileShredderService
                 throw new IOException(
                     $"This file has {links} hard links, so its data is shared with other locations. " +
                     "Securely shredding it would destroy that shared data — remove the extra links first, or delete it normally.");
+
+            // Read from the handle, before a byte is written: a ReFS volume writes every pass to new clusters, so the
+            // file was reported shredded while its original clusters were never written (#3700).
+            if (WritesChangesElsewhere(FileSystemOf(stream.SafeFileHandle)))
+                throw new IOException(
+                    $"\"{Path.GetFileName(filePath)}\" is on a ReFS volume. ReFS writes changed data to new disk "
+                    + "clusters rather than overwriting in place, so a secure overwrite cannot reach the original bytes "
+                    + "— they would stay readable in the space the old clusters occupied. Delete it normally and rely on "
+                    + "full-disk encryption (BitLocker) to protect what remains on the drive.");
 
             var fileLength = stream.Length;
 
@@ -1169,8 +1178,27 @@ public sealed partial class FileShredderService
         _ when attrs.HasFlag(FileAttributes.Encrypted) => "encrypted",
         _ when attrs.HasFlag(FileAttributes.Compressed) => "compressed",
         _ when attrs.HasFlag(FileAttributes.SparseFile) => "a sparse file",
+        _ when attrs.HasFlag(FileAttributes.IntegrityStream) => "protected by ReFS integrity streams",
         _ => null,
     };
+
+    /// <summary>
+    /// True for a file system that writes every change to new clusters, so a pass through a handle never reaches the
+    /// bytes it replaces: ReFS, whose block cloning also shares clusters between copies without saying so in the
+    /// file's attributes (#3700).
+    /// </summary>
+    internal static bool WritesChangesElsewhere(string? fileSystem) =>
+        string.Equals(fileSystem, "ReFS", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The file system of the volume <paramref name="file"/> is on, as Windows names it, or null when it will not say.</summary>
+    internal static string? FileSystemOf(SafeFileHandle file)
+    {
+        var name = new char[64];
+        return NativeMethods.GetVolumeInformationByHandle(
+                   file, IntPtr.Zero, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, name, (uint)name.Length)
+            ? new string(name, 0, Array.IndexOf(name, '\0') is var end and >= 0 ? end : name.Length)
+            : null;
+    }
 
     /// <summary>
     /// Returns the byte pattern for each pass. A null entry means random fill.
@@ -1295,6 +1323,13 @@ public sealed partial class FileShredderService
             int fileInformationClass,
             ref FileDispositionInfo lpFileInformation,
             uint dwBufferSize);
+
+        [LibraryImport("kernel32.dll", EntryPoint = "GetVolumeInformationByHandleW", SetLastError = true,
+            StringMarshalling = StringMarshalling.Utf16)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool GetVolumeInformationByHandle(
+            SafeFileHandle hFile, IntPtr volumeName, uint volumeNameSize, IntPtr serialNumber, IntPtr maxComponentLength,
+            IntPtr fileSystemFlags, [Out] char[] fileSystemName, uint fileSystemNameSize);
 
         [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, EntryPoint = "GetLongPathNameW")]
         internal static partial uint GetLongPathName(

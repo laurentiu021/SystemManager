@@ -10,6 +10,21 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.73] - 2026-12-16
+
+**File Shredder refuses files it cannot really overwrite on ReFS drives, and says what a restore point keeps instead of promising a file cannot be recovered.**
+
+### Fixed
+- A file on a ReFS volume, and one with ReFS integrity streams, was shredded and reported as done, though ReFS
+  writes every change to new disk clusters and the original ones were never written. Both are now refused before
+  a byte is written, with the reason, as compressed, sparse and encrypted files already were (#3700). Present
+  since the tab was added in 1.4.0.
+
+### Changed
+- File Shredder no longer says a shredded file "cannot be recovered": on a drive with System Protection on, a
+  restore point made while the file was there keeps its contents. The tab says so beside the SSD warning, and the
+  Shred All question and its screen-reader description say the file cannot be undeleted (#3701).
+
 ## [1.137.72] - 2026-12-16
 
 **A screen reader now hears how Clear History, Trace now, the Dashboard's quick actions and the disk check ended, and two of those lines wrap instead of being cut off.**

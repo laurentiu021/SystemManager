@@ -62,14 +62,22 @@ public sealed partial class PowerShellRunner : IPowerShellRunner, IDisposable
     private readonly Func<Action, Task> _scheduleStop;
     private readonly Func<System.Diagnostics.Process, CancellationToken, Task> _waitForProcessExit;
     private readonly Action<System.Diagnostics.Process> _terminateProcessTree;
-    private readonly Func<Runspace, Task> _openRunspace;
+    // Set only by the constructor tests use. Null opens and creates the runspace the real way, at the first script.
+    private readonly Func<Runspace, Task>? _openRunspace;
     private readonly TimeSpan _openRunspaceTimeout;
-    private readonly Func<(Runspace Runspace, IDisposable? ProcessInstance, IDisposable? Process)> _createRunspace;
+    private readonly Func<(Runspace Runspace, IDisposable? ProcessInstance, IDisposable? Process)>? _createRunspace;
     private readonly bool _isElevated;
     private readonly string _trustedPowerShellModulePath;
 
+    /// <summary>A runner that loads nothing of PowerShell until its first script.</summary>
+    /// <remarks>
+    /// The container builds one for each service that takes it, several before the first frame. This used to chain to
+    /// the constructor below, and running that one loads System.Management.Automation for the runspace types in its
+    /// parameters: 7.7 MB that the release decompresses into memory, in a run that may never start a script (#2852).
+    /// <see cref="Setup"/> carries everything else, so this path never touches a runspace type.
+    /// </remarks>
     public PowerShellRunner()
-        : this(action => Task.Run(action))
+        : this(new Setup(action => Task.Run(action)))
     {
     }
 
@@ -84,22 +92,28 @@ public sealed partial class PowerShellRunner : IPowerShellRunner, IDisposable
         TimeSpan? openRunspaceTimeout = null,
         TimeSpan? idleRunspaceLifetime = null,
         Func<Action, Task>? scheduleStop = null)
+        : this(new Setup(scheduleProcessStart ?? throw new ArgumentNullException(nameof(scheduleProcessStart)),
+            waitForProcessExit, terminateProcessTree, isElevated,
+            trustedPowerShellModulePath, openRunspaceTimeout, idleRunspaceLifetime, scheduleStop))
     {
-        _idleRunspaceLifetime = idleRunspaceLifetime ?? IdleRunspaceLifetime;
-        _scheduleProcessStart = scheduleProcessStart
-            ?? throw new ArgumentNullException(nameof(scheduleProcessStart));
-        _scheduleStop = scheduleStop ?? (static action => Task.Run(action));
-        _waitForProcessExit = waitForProcessExit
+        _openRunspace = openRunspace;
+        _createRunspace = createRunspace;
+    }
+
+    private PowerShellRunner(Setup setup)
+    {
+        _idleRunspaceLifetime = setup.IdleRunspaceLifetime ?? IdleRunspaceLifetime;
+        _scheduleProcessStart = setup.ScheduleProcessStart;
+        _scheduleStop = setup.ScheduleStop ?? (static action => Task.Run(action));
+        _waitForProcessExit = setup.WaitForProcessExit
             ?? (static (process, cancellationToken) => process.WaitForExitAsync(cancellationToken));
-        _terminateProcessTree = terminateProcessTree
+        _terminateProcessTree = setup.TerminateProcessTree
             ?? (static process => process.Kill(entireProcessTree: true));
-        _openRunspace = openRunspace
-            ?? (static runspace => Task.Run(() => runspace.Open()));
-        _openRunspaceTimeout = openRunspaceTimeout ?? DefaultOpenRunspaceTimeout;
+        _openRunspaceTimeout = setup.OpenRunspaceTimeout ?? DefaultOpenRunspaceTimeout;
 
         var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        _isElevated = (isElevated ?? Helpers.AdminHelper.IsElevated)();
-        var configuredModulePath = trustedPowerShellModulePath
+        _isElevated = (setup.IsElevated ?? Helpers.AdminHelper.IsElevated)();
+        var configuredModulePath = setup.TrustedPowerShellModulePath
             ?? BuildTrustedPowerShellModulePath(
                 programFiles,
                 Environment.SystemDirectory);
@@ -109,8 +123,18 @@ public sealed partial class PowerShellRunner : IPowerShellRunner, IDisposable
                 "PSModulePath",
                 EnvironmentVariableTarget.Machine),
             programFiles);
-        _createRunspace = createRunspace ?? CreateRunspace;
     }
+
+    // What both constructors set, without a runspace type in it.
+    private sealed record Setup(
+        Func<Action, Task> ScheduleProcessStart,
+        Func<System.Diagnostics.Process, CancellationToken, Task>? WaitForProcessExit = null,
+        Action<System.Diagnostics.Process>? TerminateProcessTree = null,
+        Func<bool>? IsElevated = null,
+        string? TrustedPowerShellModulePath = null,
+        TimeSpan? OpenRunspaceTimeout = null,
+        TimeSpan? IdleRunspaceLifetime = null,
+        Func<Action, Task>? ScheduleStop = null);
 
     /// <summary>
     /// Raised for each line of output from any stream (stdout, stderr, information,
@@ -840,7 +864,7 @@ public sealed partial class PowerShellRunner : IPowerShellRunner, IDisposable
     {
         try
         {
-            var (runspace, processInstance, process) = _createRunspace();
+            var (runspace, processInstance, process) = _createRunspace is { } create ? create() : CreateRunspace();
             return new RunspaceResources(runspace, processInstance, process, ReleaseProcess);
         }
         catch (Exception ex) when (IsPowerShellHostUnavailable(ex))
@@ -1180,7 +1204,8 @@ public sealed partial class PowerShellRunner : IPowerShellRunner, IDisposable
             // WaitAsync rather than a token passed inward: Open() offers neither cancellation nor a timeout
             // of its own, so there is nothing to hand it. This bounds the WAIT, not the work — the open may
             // still be in flight when we give up, and the caller's `using` disposes the runspace either way.
-            await _openRunspace(runspace).WaitAsync(_openRunspaceTimeout).ConfigureAwait(false);
+            await (_openRunspace is { } open ? open(runspace) : Task.Run(runspace.Open))
+                .WaitAsync(_openRunspaceTimeout).ConfigureAwait(false);
         }
         catch (TimeoutException ex)
         {

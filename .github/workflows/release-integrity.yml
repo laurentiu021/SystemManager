@@ -122,7 +122,10 @@ jobs:
           # DATE and not by semver, so a backfill would have to re-assert --latest on the newest
           # release afterwards. Whether to backfill is tracked in the issue; this job's job is to
           # ensure the list never grows.
-          KNOWN_GAPS="v0.13.6 v1.7.15 v1.52.75 v1.56.7 v1.65.9"
+          # v1.137.0 is the one later exception, and on purpose: built on .NET 11 its exe did not start, so the
+          # release's start check refused to publish it, and 1.137.1 went back to .NET 10 (#3509). The CHANGELOG
+          # says it was never published. A release for it would offer a download that does not run.
+          KNOWN_GAPS="v0.13.6 v1.7.15 v1.52.75 v1.56.7 v1.65.9 v1.137.0"
 
           git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort > /tmp/tags.txt
 

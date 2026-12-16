@@ -166,26 +166,38 @@ public class DisplayProfileViewModelTests
     /// The empty mode list says the modes are being read while they are. It said "No supported resolutions were
     /// reported for this display" while the modes were still loading (#3384).
     /// </summary>
+    /// <remarks>
+    /// Goes by the read itself, not by <c>InitializationComplete</c>. The display read starts the mode load from a
+    /// thread-pool continuation, which replaces that property, so a test that read it a moment late awaited the held
+    /// mode load instead and waited out the read's ten seconds: it failed that way once on main.
+    /// </remarks>
     [Fact]
     public async Task TheEmptyModeList_SaysTheModesAreBeingRead_WhileTheyAre()
     {
+        using var entered = new ManualResetEventSlim(false);
         using var reading = new ManualResetEventSlim(false);
         var service = Substitute.For<IDisplayProfileService>();
         service.GetDisplays().Returns([Laptop]);
         service.GetSupportedModes(Arg.Any<string>()).Returns(_ =>
         {
+            entered.Set();
             // Bounded, so a read nothing releases fails the test instead of hanging the suite.
             Assert.True(reading.Wait(TimeSpan.FromSeconds(10)));
             return (IReadOnlyList<DisplayMode>)[];
         });
         service.GetCurrentMode(Arg.Any<string>()).Returns(At60);
         var vm = new DisplayProfileViewModel(service, new HeldTimers());
-        await vm.InitializationComplete;   // the displays are read, and the mode load is held
+        var readEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.ModesEmptyTitle) && !vm.IsReadingModes) readEnded.TrySetResult();
+        };
 
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "the mode load never asked for the modes");
         Assert.Equal("Reading display modes…", vm.ModesEmptyTitle);
 
         reading.Set();
-        await vm.InitializationComplete;
+        await readEnded.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal("No display modes found", vm.ModesEmptyTitle);
     }
 

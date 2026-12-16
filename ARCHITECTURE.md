@@ -606,7 +606,10 @@ Key services:
   handler that reads part of the body and ends the window.
 - `PowerShellRunner` — wraps `System.Management.Automation` to run scripts
   and stream output line-by-line. Always launches spawned processes from
-  `System32` so `Access is denied` never bites on `chkdsk` etc. Every runspace,
+  `System32` so `Access is denied` never bites on `chkdsk` etc. Building one loads no PowerShell: the public
+  constructor goes through a `Setup` record with no runspace type in it, and only the constructor tests use, which
+  takes runspace hooks, loads `System.Management.Automation` (#2852).
+  `PowerShellRunnerLoadTests` loads the app into a context of its own to hold that. Every runspace,
   elevated or not, is an isolated Windows PowerShell 5.1 child with module discovery
   limited to canonical machine-owned roots, avoiding process-global environment
   mutation. Never in process: that runspace would be PowerShell 7 hosted from the SDK

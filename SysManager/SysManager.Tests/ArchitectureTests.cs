@@ -13583,7 +13583,8 @@ public partial class ArchitectureTests
     /// footer, the rebuild comparison and the Latest decision stayed below it, and each can fail the run, so a build
     /// one of them refused already had its provenance in the public transparency log. The next step is found by the
     /// step indent, so an unnamed one between the two counts too. The refusing steps are counted against a measured
-    /// floor, so a detection that stopped finding them fails rather than passes.
+    /// floor, so a detection that stopped finding them fails rather than passes, from the build job's first step to the
+    /// attestation: the publish job attests the build job's files and runs only once that job has passed.
     /// </remarks>
     [Fact]
     public void TheReleaseJob_AttestsLast_OnceNothingCanRefuseTheBuild()
@@ -13598,7 +13599,7 @@ public partial class ArchitectureTests
         Assert.DoesNotContain("continue-on-error", ReleaseStepCode(lines, attest), StringComparison.Ordinal);
 
         var keys = WorkflowJobs.Keys(lines);
-        var job = keys.Last(k => k < attest);
+        var job = keys.Last(k => k < ReleaseStepLine(lines, "Check this run's commit is the one it builds"));
         var end = keys.FirstOrDefault(k => k > attest, lines.Length);
         var refusing = Enumerable.Range(job, end - job)
             .Where(i => lines[i].TrimStart().StartsWith("- name:", StringComparison.Ordinal))
@@ -13606,9 +13607,10 @@ public partial class ArchitectureTests
                 l.Contains("throw ", StringComparison.Ordinal) || l.Contains("exit 1", StringComparison.Ordinal)))
             .ToList();
 
-        // Twelve when measured, from the commit check to the Latest decision.
-        Assert.True(refusing.Count >= 12,
-            $"only {refusing.Count} step(s) that can refuse the build were found, out of 12 measured.");
+        // Thirteen when measured, from the commit check to the Latest decision, the publish job's check of the build's
+        // files among them.
+        Assert.True(refusing.Count >= 13,
+            $"only {refusing.Count} step(s) that can refuse the build were found, out of 13 measured.");
         var late = refusing.Where(i => i > attest && i < release).Select(i => lines[i].Trim()).ToList();
         Assert.True(late.Count == 0,
             "these steps can refuse a build that is already attested:\n  " + string.Join("\n  ", late));

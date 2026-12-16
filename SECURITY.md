@@ -575,8 +575,11 @@ reviews, and who approves a release for signing.
   SBOM together.
 - Every release since 1.56.6 carries a signed build-provenance attestation (see
   [Verifying a release](#verifying-a-release)). The privileged token that
-  produces it is scoped to the build job alone; the workflow's default
-  permission is read-only.
+  produces it belongs to the publish job alone, which checks nothing out and builds
+  nothing: it takes the build job's files, checks them against the SHA256 the build
+  computed, signs the provenance and publishes them. The build job, where the NuGet
+  packages' build-time code and the tests run, holds a token that can only read, and
+  the workflow's default permission is read-only.
 - A job that restores or builds the NuGet packages while its token can write checks the
   source out without leaving that token in git's configuration, where the packages'
   build-time code (their MSBuild targets, analyzers and source generators) could read it.

@@ -593,7 +593,7 @@ reviews, and who approves a release for signing.
     the `.exe`, its SHA256 sum, the SBOM and the build-provenance attestation, and its
     first step stops unless the release has all four, so a submission retried by hand
     waits for them too. None of its steps writes to this repository's releases. The token
-    itself is broader than that job: winget-releaser accepts only a classic token, which
+    itself is broader than that job: opening a pull request on `microsoft/winget-pkgs` takes a classic token, which
     needs at least the `public_repo` and `workflow` scopes, and those reach this
     repository too. What makes misuse detectable is the attestation, recorded before the
     token is first used: a replaced `.exe` fails `gh attestation verify`. The app's own
@@ -601,6 +601,9 @@ reviews, and who approves a release for signing.
     catch an asset and a hash replaced together. Before every publish, the winget
     workflow prints the token's kind, scopes and expiry, and warns if it lacks a scope the
     publish needs ([#1676](https://github.com/laurentiu021/SystemManager/issues/1676)).
+  - **The tool that uses it is pinned.** The pull request is opened by komac at a fixed version, whose
+    download is checked against the SHA-256 GitHub records for that release asset before it runs, rather than
+    by an action that installed whatever komac and installer were newest in the same job.
   - **What it could affect** is the winget manifest: the URL and hash that a
     `winget install laurentiu021.SysManager` reads. Microsoft's own review sits between
     that pull request and users, but the manifest is the one place where the download

@@ -61,6 +61,15 @@ public sealed class SignedInAccountTests : IDisposable
     }
 
     [Fact]
+    public void LocalAppData_OfAnotherAccount_RedirectedToAShare_IsNotFound()
+    {
+        // Its own settings name the folder, and SysManager looks at it as the administrator.
+        WriteProfile(localAppData: @"\\server\share\Local");
+
+        Assert.Null(SignedInAccount.LocalAppData(Another(), _users, _machine));
+    }
+
+    [Fact]
     public void LocalAppData_OfAnotherAccount_FollowsItsOwnRedirect()
     {
         WriteProfile(localAppData: @"%userprofile%\Local Stuff");
@@ -146,6 +155,11 @@ public sealed class SignedInAccountTests : IDisposable
     [InlineData(@"%USERPROFILE%\AppData\Local", "Users\\A")]
     [InlineData(@"%HOMEDRIVE%\Local", @"C:\Users\A")]
     [InlineData(@"Relative\Local", @"C:\Users\A")]
+    [InlineData(@"\\server\share\Local", @"C:\Users\A")]
+    [InlineData(@"//server/share/Local", @"C:\Users\A")]
+    [InlineData(@"\\?\UNC\server\share\Local", @"C:\Users\A")]
+    [InlineData(@"\\.\C:\Local", @"C:\Users\A")]
+    [InlineData(@"%USERPROFILE%\AppData\Local", @"\\server\share\A")]
     public void Expand_RefusesWhatItCannotNameForThatAccount(string value, string? profile)
     {
         Assert.Null(SignedInAccount.Expand(value, profile));

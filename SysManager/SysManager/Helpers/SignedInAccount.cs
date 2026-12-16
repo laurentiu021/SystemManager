@@ -174,23 +174,32 @@ public static class SignedInAccount
 
     /// <summary>
     /// The folder <paramref name="value"/> names once <c>%USERPROFILE%</c> in it is <paramref name="profile"/>, or null
-    /// when the profile is not a full path or the folder names anything else that needs expanding.
+    /// when the profile is not a full path, the folder names anything else that needs expanding, or either is not on a
+    /// drive of this PC.
     /// </summary>
     /// <remarks>
     /// The profile is expanded as Windows writes it, <c>%SystemDrive%\Users\name</c>, the same for every account.
+    /// <para>Only a drive letter's path: the value comes from the signed-in account's own settings, which that account
+    /// can write, and SysManager runs as another account when it asks. A share named there was looked at as the
+    /// administrator, which signs in to the computer that holds it with the administrator's account; a device path
+    /// (<c>\\?\</c>, <c>\\.\</c>) reaches past the drive letters altogether.</para>
     /// </remarks>
     internal static string? Expand(string? value, string? profile)
     {
         if (string.IsNullOrWhiteSpace(profile)) return null;
         profile = Environment.ExpandEnvironmentVariables(profile.Trim());
-        if (!Path.IsPathFullyQualified(profile)) return null;
+        if (!IsOnADrive(profile)) return null;
 
         var raw = string.IsNullOrWhiteSpace(value) ? @"%USERPROFILE%\AppData\Local" : value.Trim();
         var path = raw.Replace("%USERPROFILE%", Path.TrimEndingDirectorySeparator(profile),
                                StringComparison.OrdinalIgnoreCase);
-        if (path.Contains('%', StringComparison.Ordinal) || !Path.IsPathFullyQualified(path)) return null;
+        if (path.Contains('%', StringComparison.Ordinal) || !IsOnADrive(path)) return null;
         return Path.GetFullPath(path);
     }
+
+    /// <summary>Whether <paramref name="path"/> is a full path that starts with a drive letter, as <c>C:\</c>.</summary>
+    internal static bool IsOnADrive(string path) =>
+        path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/';
 
     /// <summary>Whether <paramref name="sid"/> is a SID written as Windows writes one, so it can name a key.</summary>
     internal static bool IsSid(string? sid)

@@ -233,6 +233,10 @@ What the app can and cannot do by design:
   bundled NvAPIWrapper library imports with no search rule of its own. The libraries those Windows DLLs load
   for themselves, and the native files the .NET host and WPF load, follow Windows' own search order
   (#2746).
+- **Run as administrator with another account's password**, SysManager is that administrator inside your
+  session. Where a tab acts on your own folders it reads them from your own settings, and takes only a
+  path on one of this PC's drives: a network share named there would be opened as the administrator, which
+  signs in to the computer that holds it with the administrator's account.
 - **A kernel driver for temperatures, only as administrator, and only if you installed it**:
   when SysManager runs elevated, the Dashboard and Resource History read temperatures through
   the bundled LibreHardwareMonitor library. It reaches the CPU and motherboard sensors only

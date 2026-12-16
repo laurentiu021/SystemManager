@@ -14709,6 +14709,20 @@ public partial class ArchitectureTests
             "ScanProgress", "CurrentFolder", "SfcEtaText", "DismEtaText", "ScanReadout", "DownloadProgressLine",
         ];
 
+        // A page's own result line, bound to a property named for a status, is announced too: New App Alerts' Clear
+        // History, Traceroute's trace and the Dashboard's quick actions reported how they ended only there, and a
+        // screen reader heard none of it (#3629, #3697, #3724). Rows in a template are data, not status. These stay
+        // silent, by view and binding: the battery's state is a reading, and the rest write how they ended to the
+        // tab's StatusMessage, which is announced; Traceroute's line also changes at every hop.
+        string[] resultsSaidElsewhere =
+        [
+            "BatteryHealthView.xaml:Status", "SystemFixesView.xaml:SfcStatus", "SystemFixesView.xaml:DismStatus",
+            "CleanupView.xaml:StoreStatus", "WindowsUpdateView.xaml:ModuleStatus", "DashboardView.xaml:QuickActionStatus",
+            "TracerouteView.xaml:TraceStatus",
+        ];
+        var resultsSaidElsewhereFound = new HashSet<string>(StringComparer.Ordinal);
+        var resultLinesSeen = 0;
+
         var appDir = TestPaths.AppProject();
         var viewsDir = Path.Combine(appDir, "Views");
         var files = Directory.EnumerateFiles(viewsDir, "*.xaml", SearchOption.TopDirectoryOnly).ToArray();
@@ -14738,6 +14752,18 @@ public partial class ArchitectureTests
                     if (!IsAnnounced(block, announcedStyles))
                         silent.Add($"{file} — the StatusMessage line is not a live region, so nothing this "
                                    + "tab reports while it works is announced");
+                }
+
+                if (!bound.Equals("StatusMessage", StringComparison.Ordinal)
+                    && bound.EndsWith("Status", StringComparison.Ordinal)
+                    && !block.Ancestors().Any(a => a.Name.LocalName.EndsWith("Template", StringComparison.Ordinal)))
+                {
+                    resultLinesSeen++;
+                    if (resultsSaidElsewhere.Contains($"{file}:{bound}", StringComparer.Ordinal))
+                        resultsSaidElsewhereFound.Add($"{file}:{bound}");
+                    else if (!IsAnnounced(block, announcedStyles))
+                        silent.Add($"{file} — {bound} reports how something ended, and it is not a live region, so a "
+                                   + "screen reader is not told");
                 }
 
                 if (mustStaySilent.Contains(bound, StringComparer.Ordinal))
@@ -14797,6 +14823,14 @@ public partial class ArchitectureTests
             "these fast-changing bindings were not found in any view, so asserting they are not live regions "
             + "proves nothing. They were renamed or removed — update the list with the current names rather "
             + $"than deleting the rows:\n  " + string.Join("\n  ", missingFast));
+
+        // 26 result lines when measured, and every line said elsewhere has to be found, or the list has drifted.
+        Assert.True(resultLinesSeen >= 26,
+            $"only {resultLinesSeen} result lines bound to a status property were found, out of 26 measured.");
+        var missingElsewhere = resultsSaidElsewhere.Except(resultsSaidElsewhereFound, StringComparer.Ordinal).ToList();
+        Assert.True(missingElsewhere.Count == 0,
+            "these result lines are listed as said elsewhere and were not found in any view, so the list has drifted; "
+            + "update it:\n  " + string.Join("\n  ", missingElsewhere));
 
         Assert.True(silent.Count == 0,
             "a status line that is not a live region is invisible to a screen reader: the user starts a scan "

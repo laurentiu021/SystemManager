@@ -27,7 +27,8 @@
                  it was for (#1506). -->
             <TextBlock Text="Get told when a new program installs itself on this PC, so nothing arrives unnoticed. This tab only watches and reports — removing a program is Apps → Uninstaller."
                        Style="{StaticResource Subtle}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding MonitorStatus}" Style="{StaticResource Subtle}" Margin="0,2,0,0"/>
+            <TextBlock Text="{Binding MonitorStatus}" Style="{StaticResource SubtleStatusLine}" Margin="0,2,0,0"
+                       TextWrapping="Wrap"/>
         </StackPanel>
 
         <!-- Toolbar -->

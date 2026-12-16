@@ -10,6 +10,21 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.72] - 2026-12-16
+
+**A screen reader now hears how Clear History, Trace now, the Dashboard's quick actions and the disk check ended, and two of those lines wrap instead of being cut off.**
+
+### Fixed
+- New App Alerts reported what Clear History did only in a line that was not announced and did not wrap, so a
+  screen reader said nothing and, run as another administrator, the explanation ran off the page. It is
+  announced and wraps (#3629). Present since 0.33.0.
+- Traceroute's Trace now said how it ended only in the Hops card, in a line that was neither announced nor
+  wrapped. The line wraps, and how the trace ended is also said on the tab's status line, which is announced;
+  the card's line stays quiet, as it changes at every hop (#3697). Present since 0.3.0.
+- The Dashboard's quick actions said Done, Failed or Cancelled only on their card. How each ended, with the
+  reason, is now also said on the Dashboard's status line, which is announced (#3724). Present since 1.17.0.
+- System Health's disk check line, which ends on each drive's verdict, is announced. Present since 0.4.0.
+
 ## [1.137.71] - 2026-12-16
 
 **Task Scheduler waits for Enable or Disable to finish before it can refresh, so the list no longer shows a task in its old state after the change.**

@@ -1589,9 +1589,20 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
             QuickSpeedTestCommand.NotifyCanExecuteChanged();
         }
 
+        // Said once on the tab's announced status line: the card's lines are not announced, and its detail changes
+        // many times while an action runs, so a screen reader heard nothing of how it ended (#3724).
+        StatusMessage = QuickActionOutcome(name, QuickActionStatus, QuickActionDetail);
+
         // After the card says it is done, so the action reads as finished while the score is computed. A cancelled
         // Quick Cleanup has freed what it deleted before the cancel, so the drives are read again then too (#2736).
         if ((done || cancelled) && readsStorageAfter) await RefreshStorageAsync();
+    }
+
+    /// <summary>How a quick action ended, in one sentence: its name, the card's outcome and the card's detail.</summary>
+    internal static string QuickActionOutcome(string name, string status, string detail)
+    {
+        var outcome = status.TrimStart('\u2713', ' ');
+        return string.IsNullOrWhiteSpace(detail) ? $"{name}: {outcome}." : $"{name}: {outcome}. {detail}";
     }
 
     // ══════════════════════════════════════════════════════════════════════

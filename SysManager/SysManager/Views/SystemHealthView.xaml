@@ -311,7 +311,8 @@
                                     </Style>
                                 </Ellipse.Style>
                             </Ellipse>
-                            <TextBlock Text="{Binding ChkdskStatus}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ChkdskStatus}" VerticalAlignment="Center"
+                                       AutomationProperties.LiveSetting="Polite" helpers:LiveRegion.Announces="True">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource SectionTitle}">
                                         <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>

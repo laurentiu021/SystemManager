@@ -10,7 +10,7 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.58] - 2026-12-15
+## [1.137.58] - 2026-12-16
 
 **SysManager no longer loads PowerShell at startup, only when it first runs a script.**
 

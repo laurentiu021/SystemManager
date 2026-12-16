@@ -352,13 +352,17 @@ jobs:
       - name: Determine the winget outcome
         id: wingetresult
         shell: bash
+        env:
+          WINGET1: ${{ steps.winget1.outcome }}
+          WINGET2: ${{ steps.winget2.outcome }}
+          WINGET3: ${{ steps.winget3.outcome }}
         run: |
-          if [ "${{ steps.winget1.outcome }}" = "success" ]; then
+          if [ "$WINGET1" = "success" ]; then
             echo "outcome=success" >> "$GITHUB_OUTPUT"; echo "attempt=1" >> "$GITHUB_OUTPUT"
-          elif [ "${{ steps.winget2.outcome }}" = "success" ]; then
+          elif [ "$WINGET2" = "success" ]; then
             echo "outcome=success" >> "$GITHUB_OUTPUT"; echo "attempt=2" >> "$GITHUB_OUTPUT"
             echo "::notice title=winget published on retry::Attempt 1 failed (upstream moved); attempt 2 succeeded."
-          elif [ "${{ steps.winget3.outcome }}" = "success" ]; then
+          elif [ "$WINGET3" = "success" ]; then
             echo "outcome=success" >> "$GITHUB_OUTPUT"; echo "attempt=3" >> "$GITHUB_OUTPUT"
             echo "::notice title=winget published on retry::Attempts 1 and 2 failed (upstream moved); attempt 3 succeeded."
           else

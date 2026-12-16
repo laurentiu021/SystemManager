@@ -119,12 +119,14 @@ jobs:
         if: steps.bump.outputs.type != 'none' && steps.tagged.outputs.tag == ''
         id: next
         shell: bash
+        env:
+          BUMP: ${{ steps.bump.outputs.type }}
+          LATEST_TAG: ${{ steps.latest.outputs.tag }}
         run: |
-          TAG="${{ steps.latest.outputs.tag }}"
+          TAG="$LATEST_TAG"
           VERSION="${TAG#v}"
           IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
 
-          BUMP="${{ steps.bump.outputs.type }}"
           if [ "$BUMP" = "major" ]; then
             MAJOR=$((MAJOR + 1))
             MINOR=0
@@ -152,14 +154,15 @@ jobs:
         shell: bash
         env:
           BUMP: ${{ steps.bump.outputs.type }}
+          LATEST_TAG: ${{ steps.latest.outputs.tag }}
+          NEXT: ${{ steps.next.outputs.version }}
         run: |
-          NEXT="${{ steps.next.outputs.version }}"
           VERSION="${NEXT#v}"
           ESCAPED=${VERSION//./\\.}
           # The way back for every refusal below. A re-run reads this same commit and refuses again (#2744).
           RECOVER="Fix it in a pull request, and once that is merged run this workflow on main with bump=$BUMP: Actions, Auto-release, Run workflow, or gh workflow run auto-release.yml --ref main -f bump=$BUMP. No tag was created."
           if ! grep -qE "^## \[${ESCAPED}\]" CHANGELOG.md; then
-            echo "::error::No CHANGELOG.md entry for $VERSION (a $BUMP bump from ${{ steps.latest.outputs.tag }}). Add a '## [$VERSION] - <date>' section. $RECOVER"
+            echo "::error::No CHANGELOG.md entry for $VERSION (a $BUMP bump from $LATEST_TAG). Add a '## [$VERSION] - <date>' section. $RECOVER"
             exit 1
           fi
           # A header with nothing under it would publish a release with empty notes.
@@ -197,8 +200,9 @@ jobs:
       - name: Create and push tag
         if: steps.bump.outputs.type != 'none' && steps.tagged.outputs.tag == ''
         shell: bash
+        env:
+          NEXT: ${{ steps.next.outputs.version }}
         run: |
-          NEXT="${{ steps.next.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag -a "$NEXT" -m "Release $NEXT"

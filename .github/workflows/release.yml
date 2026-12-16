@@ -230,14 +230,18 @@ jobs:
 
       - name: Publish single-file exe
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $ver = "${{ steps.version.outputs.version }}"
+          $ver = $env:VERSION
           ./publish.ps1 -Configuration Release -Runtime win-x64 -Output publish -Version $ver
 
       - name: Rename exe with version
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $ver = "${{ steps.version.outputs.version }}"
+          $ver = $env:VERSION
           $src = "publish/SysManager.exe"
           $newName = "SysManager-v${ver}.exe"
           if (-not (Test-Path $src)) { throw "Missing $src" }
@@ -284,8 +288,10 @@ jobs:
       - name: Compute SHA256
         id: hash
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $ver = "${{ steps.version.outputs.version }}"
+          $ver = $env:VERSION
           $exe = "publish/SysManager-v${ver}.exe"
           if (-not (Test-Path $exe)) { throw "Missing $exe" }
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
@@ -597,8 +603,10 @@ jobs:
       # exclusion list would silently rot as the graph changes.
       - name: Generate CycloneDX SBOM
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $ver = "${{ steps.version.outputs.version }}"
+          $ver = $env:VERSION
           # Version-pinned like every action in this workflow — an unpinned tool is an
           # unreviewed dependency in the release path.
           dotnet tool install --global CycloneDX --version 6.2.0
@@ -622,8 +630,11 @@ jobs:
       - name: Extract release notes from CHANGELOG
         id: notes
         shell: pwsh
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $version = "${{ steps.version.outputs.version }}"
+          $version = $env:VERSION
           $changelog = Get-Content CHANGELOG.md -Raw
           # Grab the block for this version (between its header and the next "## [" header or EOF).
           $pattern = "(?ms)^## \[$([regex]::Escape($version))\].*?(?=^## \[|\z)"
@@ -705,7 +716,7 @@ jobs:
           # A release dispatched again later was dated the day of the new run. The tag is fetched by name, since
           # a dispatch checks out the commit, and an annotated tag's date is the moment auto-release made it. A
           # tag with no tagger date (one pushed by hand without -a) dates the release by its commit, which says so.
-          $tag = "${{ steps.version.outputs.tag }}"
+          $tag = $env:TAG
           git fetch --quiet --no-tags origin "refs/tags/${tag}:refs/tags/${tag}"
           $stamp = git for-each-ref --format='%(taggerdate:iso-strict)' "refs/tags/$tag"
           if (-not $stamp) {

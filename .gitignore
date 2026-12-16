@@ -39,6 +39,15 @@ coverage*.json
 *.log
 logs/
 
+# Build, test, crash and scan output that can carry environment details and user paths
+*.binlog
+*.dmp
+*.mdmp
+*.etl
+*.diagsession
+*.trx
+*.sarif
+
 # Windows / OS cruft
 Thumbs.db
 ehthumbs.db

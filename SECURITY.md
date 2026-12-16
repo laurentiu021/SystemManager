@@ -585,6 +585,10 @@ reviews, and who approves a release for signing.
 - Every GitHub Action in every workflow is pinned to a full commit SHA, and the SBOM
   tool to a version; release builds are deterministic
   (`ContinuousIntegrationBuild` + `Deterministic`).
+- No workflow writes an expression into a script. A tag, a version, a pull request's
+  title or a dispatch input reaches a `run:` step through that step's environment, so a
+  quote or a line break in it stays part of the value instead of becoming a command.
+  CodeQL scans the workflows as well as the C# code.
 - **The winget publishing credential, and what it cannot reach.** Publishing to winget
   means opening a pull request against `microsoft/winget-pkgs`, which no token belonging
   to this repository can do — so the winget workflow uses a separate maintainer-held

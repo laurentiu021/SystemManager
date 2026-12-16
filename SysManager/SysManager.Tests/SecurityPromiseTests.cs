@@ -528,6 +528,88 @@ public class SecurityPromiseTests
             + "checkout leaves it there. Set persist-credentials: false on it:\n  " + string.Join("\n  ", offenders));
     }
 
+    /// <summary>
+    /// Every action a workflow uses is pinned to a full commit SHA, as SECURITY.md says under "Dependencies and supply
+    /// chain".
+    /// </summary>
+    /// <remarks>
+    /// A tag or a branch can be moved to other code after it was reviewed, and these workflows run with tokens that can
+    /// write and, in the release, sign the build's provenance. A workflow of this repository called by path is its own
+    /// code and is pinned by the commit that runs it.
+    /// </remarks>
+    [Fact]
+    public void EveryActionAWorkflowUses_IsPinnedToAFullCommitSha()
+    {
+        var dir = Path.Combine(TestPaths.RepoRoot(), ".github", "workflows");
+        var used = 0;
+        var offenders = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(dir, "*.yml").OrderBy(p => p, StringComparer.Ordinal))
+        {
+            var lines = File.ReadAllLines(path);
+            foreach (var (index, text) in CodeLines(lines))
+            {
+                var uses = Regex.Match(text, UsesLine);
+                if (!uses.Success) continue;
+                used++;
+                var reference = uses.Groups["ref"].Value.Trim('"', '\'');
+                if (reference.StartsWith("./", StringComparison.Ordinal)) continue;
+                if (!Regex.IsMatch(reference, PinnedAction))
+                    offenders.Add($"{Path.GetFileName(path)}:{index + 1}  {reference}");
+            }
+        }
+
+        // 27 when measured: 26 actions and the release's call to the winget workflow.
+        Assert.True(used >= 27, $"only {used} uses: line(s) were read, out of 27 measured.");
+        Assert.True(offenders.Count == 0,
+            "SECURITY.md says every GitHub Action in every workflow is pinned to a full commit SHA. These are not; pin "
+            + "each to the 40-character SHA of the release it names, with the version in a trailing comment:\n  "
+            + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>A workflow step's <c>uses:</c> line, the reference it names captured as <c>ref</c>.</summary>
+    private const string UsesLine = @"^(?:-\s+)?uses:\s*(?<ref>[^\s#]+)";
+
+    /// <summary>An action by owner, repository and optional path, at a full 40-character commit SHA.</summary>
+    private const string PinnedAction = @"^[\w.-]+/[\w.-]+(?:/[\w./-]+)?@[0-9a-f]{40}$";
+
+    /// <summary>The pin check above refuses a tag, a branch and a short SHA, and accepts the shape the workflows use.</summary>
+    [Theory]
+    [InlineData("uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", true)]
+    [InlineData("- uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3", true)]
+    [InlineData("uses: actions/checkout@v4", false)]
+    [InlineData("uses: actions/checkout@main", false)]
+    [InlineData("uses: actions/checkout@3d3c42e", false)]
+    [InlineData("uses: docker://alpine:3.20", false)]
+    public void ThePinCheck_TellsAPinnedActionFromAMovableOne(string line, bool pinned)
+    {
+        var reference = Regex.Match(line, UsesLine).Groups["ref"].Value;
+
+        Assert.Equal(pinned, Regex.IsMatch(reference, PinnedAction));
+    }
+
+    /// <summary>
+    /// The files a build, a test run, a crash or a code scan leaves behind are ignored, so a commit of everything cannot
+    /// pick one up.
+    /// </summary>
+    /// <remarks>
+    /// A binary log records every environment variable and property the build saw; a dump holds the process's memory;
+    /// a trace, a test-results file and a scan's results carry machine names, user paths and the like. None is text the
+    /// commit checks read as text, so the ignore file is what keeps them out.
+    /// </remarks>
+    [Fact]
+    public void TheFilesABuildOrACrashLeavesBehind_AreIgnored()
+    {
+        var lines = File.ReadAllLines(Path.Combine(TestPaths.RepoRoot(), ".gitignore")).Select(l => l.Trim()).ToList();
+        string[] kept = ["*.binlog", "*.dmp", "*.mdmp", "*.etl", "*.diagsession", "*.trx", "*.sarif"];
+
+        var missing = kept.Where(pattern => !lines.Contains(pattern)).ToList();
+        var reincluded = lines.Where(l => l.StartsWith('!')
+            && kept.Any(pattern => l.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase))).ToList();
+
+        Assert.True(missing.Count == 0, ".gitignore does not ignore " + string.Join(", ", missing));
+        Assert.True(reincluded.Count == 0, ".gitignore takes back what it ignores: " + string.Join(", ", reincluded));
+    }
+
     /// <summary>A workflow's lines, trimmed, with their indexes, leaving out comment lines.</summary>
     private static List<(int Index, string Text)> CodeLines(string[] lines)
         => lines.Select((line, i) => (Index: i, Text: line.Trim())).Where(l => !l.Text.StartsWith('#')).ToList();

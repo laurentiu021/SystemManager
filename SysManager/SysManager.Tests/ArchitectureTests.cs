@@ -8471,8 +8471,9 @@ public partial class ArchitectureTests
     /// Every Linux job in the workflows runs on one pinned Ubuntu image, never on <c>ubuntu-latest</c>.
     /// </summary>
     /// <remarks>
-    /// The four Linux jobs are the tagging path: auto-release computes and pushes the next version tag, CI
-    /// checks that the tag landed, and the release guard and the integrity check read the releases.
+    /// Four of the five Linux jobs are the tagging path: auto-release computes and pushes the next version tag, CI
+    /// checks that the tag landed, and the release guard and the integrity check read the releases. The fifth is
+    /// CodeQL's scan of the workflows.
     /// <c>ubuntu-latest</c> moves to each new Ubuntu release when GitHub decides, which changes the shell
     /// tools under that arithmetic with no diff in this repository. Why they are pinned is written at
     /// auto-release.yml's <c>runs-on</c>. This keeps an edit or a new job from going back to the moving
@@ -8506,11 +8507,11 @@ public partial class ArchitectureTests
             }
         }
 
-        // Nine jobs name a runner when measured: four on Linux, five on Windows. Fewer means the pattern or
+        // Ten jobs name a runner when measured: five on Linux, five on Windows. Fewer means the pattern or
         // the path stopped matching, and every absence below would be an absence of looking. The floor counts
         // runs-on lines whatever their label, so a wrong label can never trip it ahead of the rule.
-        Assert.True(jobs >= 9,
-            $"only {jobs} runs-on line(s) were found in .github/workflows, out of 9 measured. The pattern "
+        Assert.True(jobs >= 10,
+            $"only {jobs} runs-on line(s) were found in .github/workflows, out of 10 measured. The pattern "
             + "or the path is out of date, so a pass proves nothing.");
         Assert.True(linux > 0,
             "no job runs on Ubuntu, so the pin this checks has nothing to apply to. If the Linux jobs moved "
@@ -25876,43 +25877,54 @@ public partial class ArchitectureTests
     private static partial Regex AttributesSetToNormal();
 
     /// <summary>
-    /// No workflow writes a value an event or an input carries into a script: a script reads only what an earlier step
-    /// of its own job computed, and every other value arrives through the step's environment.
+    /// No workflow writes an expression into a script: every value a <c>run:</c> step reads arrives through the step's
+    /// environment, as SECURITY.md says under "Dependencies and supply chain".
     /// </summary>
     /// <remarks>
     /// <c>${{ }}</c> is replaced in the script's text before the shell sees it, so a tag name, a branch name or a
     /// dispatch input written there is read as script. The release guard job wrote <c>github.ref_name</c> into its
     /// script before the tag's shape was checked, though the build job beside it already passed the tag through its
-    /// environment for that reason. Step outputs and outcomes are what the job made itself, from values it validated.
-    /// Read as text, a run block being every line indented past its <c>run:</c>, and the reader is first shown to find
-    /// the expression it exists for.
+    /// environment for that reason. A step's output was allowed at first, as what the job made itself from values it
+    /// validated, but the outputs are made from a tag, a commit message or a dispatch input, and the check that makes one
+    /// safe sits in another step, where a later edit can loosen it without the script seeing. A comment line counts:
+    /// it is replaced too, and a line break in the value ends the comment. Read as text, a run block being every line
+    /// indented past its <c>run:</c>, and the reader is first shown to find the expressions it exists for.
     /// </remarks>
     [Fact]
-    public void NoWorkflowScript_WritesInAValueAnEventOrInputCarries()
+    public void NoWorkflowScript_WritesAnExpressionIntoItsText()
     {
-        string[] sample = ["      - run: |", "          tag=\"${{ github.ref_name }}\"", "      - name: next"];
-        Assert.Equal(["github.ref_name"], WorkflowScriptExpressions(sample));
+        string[] sample =
+        [
+            "      - run: |",
+            "          tag=\"${{ github.ref_name }}\"",
+            "          # from ${{ steps.version.outputs.tag }}",
+            "      - name: next",
+            "        env:",
+            "          VERSION: ${{ steps.version.outputs.version }}",
+            "        if: ${{ always() }}",
+            "        run: echo \"$VERSION\" ${{ inputs.tag }}",
+        ];
+        Assert.Equal(["github.ref_name", "steps.version.outputs.tag", "inputs.tag"], WorkflowScriptExpressions(sample));
 
         var dir = Path.Combine(TestPaths.RepoRoot(), ".github", "workflows");
         var files = Directory.GetFiles(dir, "*.yml");
-        var expressions = 0;
+        var scripts = 0;
         var offenders = new List<string>();
         foreach (var file in files)
         {
-            foreach (var expression in WorkflowScriptExpressions(File.ReadAllLines(file)))
-            {
-                expressions++;
-                if (!StepResult().IsMatch(expression))
-                    offenders.Add($"{Path.GetFileName(file)}: ${{{{ {expression} }}}}");
-            }
+            var lines = File.ReadAllLines(file);
+            scripts += lines.Count(l => RunKey().IsMatch(l));
+            foreach (var expression in WorkflowScriptExpressions(lines))
+                offenders.Add($"{Path.GetFileName(file)}: ${{{{ {expression} }}}}");
         }
 
-        Assert.True(files.Length >= 5 && expressions >= 5,
-            $"{files.Length} workflows and {expressions} expressions in their scripts were read, so the workflows "
+        // 75 run: keys when measured, across the seven workflows.
+        Assert.True(files.Length >= 7 && scripts >= 75,
+            $"{files.Length} workflows and {scripts} run: steps were read, out of 7 and 75 measured, so the workflows "
             + "were not.");
         Assert.True(offenders.Count == 0,
-            "These scripts have a value written into their text that someone other than the job chose. Pass it "
-            + "through the step's env: and read it as a variable:\n  " + string.Join("\n  ", offenders));
+            "These scripts have an expression written into their text. Pass the value through the step's env: and "
+            + "read it as $NAME in bash or $env:NAME in PowerShell:\n  " + string.Join("\n  ", offenders));
     }
 
     /// <summary>The <c>${{ }}</c> expressions inside the <c>run:</c> scripts of a workflow's lines.</summary>
@@ -25945,10 +25957,6 @@ public partial class ArchitectureTests
 
     [GeneratedRegex(@"\$\{\{(?<expr>.*?)\}\}", RegexOptions.CultureInvariant)]
     private static partial Regex WorkflowExpression();
-
-    /// <summary>What an earlier step of the job made: an output, or how the step ended.</summary>
-    [GeneratedRegex(@"\Asteps\.[\w-]+\.(?:outputs\.[\w-]+|outcome|conclusion)\z", RegexOptions.CultureInvariant)]
-    private static partial Regex StepResult();
 
     /// <summary>
     /// How many services sit behind a constructor-injected interface seam is spelled out in ARCHITECTURE.md,

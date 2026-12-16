@@ -484,7 +484,8 @@ public class SecurityPromiseTests
     /// <remarks>
     /// actions/checkout writes the job's token into the clone's git configuration unless told not to, and a restore or
     /// a build runs the MSBuild targets, analyzers and source generators of every package in the graph inside that
-    /// job. release.yml turned it off for its contents: write token (#2743). codeql.yml kept the default for its
+    /// job. release.yml turned it off for its contents: write token (#2743), and its build job has since lost that
+    /// token to the publish job, keeping one that only reads. codeql.yml kept the default for its
     /// security-events: write one, which can dismiss alerts and upload an empty analysis. auto-release's job writes but
     /// builds nothing, and pushes its tag with git, so it keeps its credentials. A job's token is its own
     /// <c>permissions</c>, else the workflow's, else the repository's default, which counts as one that writes.
@@ -517,11 +518,11 @@ public class SecurityPromiseTests
             }
         }
 
-        // Nine checkouts when measured, and two jobs that build with a token that can write: the release build and
-        // the CodeQL analysis.
-        Assert.True(checkouts >= 9, $"only {checkouts} checkout step(s) were read, out of 9 measured.");
-        Assert.True(building >= 2,
-            $"only {building} job(s) were found building packages with a token that can write, out of 2 measured.");
+        // Ten checkouts when measured, and one job that builds with a token that can write: the CodeQL analysis,
+        // whose token can write security events. The release build's can only read.
+        Assert.True(checkouts >= 10, $"only {checkouts} checkout step(s) were read, out of 10 measured.");
+        Assert.True(building >= 1,
+            $"only {building} job(s) were found building packages with a token that can write, out of 1 measured.");
         Assert.True(offenders.Count == 0,
             "SECURITY.md, \"Dependencies and supply chain\", says a job that builds the packages while its token can "
             + "write leaves that token out of git's configuration. These jobs build packages while theirs can, and a "
@@ -642,6 +643,58 @@ public class SecurityPromiseTests
         using var app = JsonDocument.Parse(File.ReadAllText(Path.Combine(TestPaths.AppProject(), "packages.lock.json")));
         var targets = app.RootElement.GetProperty("dependencies").EnumerateObject().Select(t => t.Name).ToList();
         Assert.Contains(targets, t => t.EndsWith("/win-x64", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Promise: no job that restores, builds or runs the NuGet packages' code can write the repository, sign provenance
+    /// or publish, and the job that signs and publishes the release checks nothing out, as SECURITY.md says under
+    /// "Dependencies and supply chain".
+    /// </summary>
+    /// <remarks>
+    /// The packages' MSBuild targets, analyzers, source generators and the tests run inside the job that builds, so
+    /// whatever that job's token can do, they can. The release was built in the job that also held contents, discussions,
+    /// id-token and attestations write, so a package could have replaced a published file, pushed a tag or signed a
+    /// provenance statement for something else. The build now holds a token that only reads, and the publish job takes
+    /// its files. CodeQL's analysis keeps security-events write, which its upload needs and which reaches none of these.
+    /// </remarks>
+    [Fact]
+    public void NoJobThatRunsPackagesCode_CanWriteTheRepository_SignOrPublish()
+    {
+        string[] privileged = [WorkflowJobs.AnyScope, "contents", "id-token", "attestations", "discussions", "packages",
+                               "actions", "pull-requests", "issues", "deployments"];
+        var dir = Path.Combine(TestPaths.RepoRoot(), ".github", "workflows");
+        var building = 0;
+        var signing = 0;
+        var offenders = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(dir, "*.yml").OrderBy(p => p, StringComparer.Ordinal))
+        {
+            var lines = File.ReadAllLines(path);
+            foreach (var key in WorkflowJobs.Keys(lines))
+            {
+                var scopes = WorkflowJobs.WriteScopes(lines, key);
+                var name = $"{Path.GetFileName(path)}, job {lines[key].Trim()}";
+                if (WorkflowJobs.BuildsPackages(lines, key))
+                {
+                    building++;
+                    var held = privileged.Where(scopes.Contains).ToList();
+                    if (held.Count > 0) offenders.Add($"{name} builds packages and can write {string.Join(", ", held)}");
+                }
+                if (scopes.Contains("id-token") || scopes.Contains(WorkflowJobs.AnyScope))
+                {
+                    signing++;
+                    if (WorkflowJobs.Containing(lines, key).Contains("uses: actions/checkout@", StringComparison.Ordinal))
+                        offenders.Add($"{name} can mint an OIDC token and checks the repository out");
+                }
+            }
+        }
+
+        // Five jobs build packages when measured (ci.yml's unit, integration and UI jobs, CodeQL's C# analysis and the
+        // release build), and one can mint an OIDC token: the release's publish job.
+        Assert.True(building >= 5, $"only {building} job(s) that build packages were found, out of 5 measured.");
+        Assert.True(signing >= 1, $"only {signing} job(s) that can mint an OIDC token were found, out of 1 measured.");
+        Assert.True(offenders.Count == 0,
+            "SECURITY.md says the packages' code never runs where the token can write the repository, sign or "
+            + "publish:\n  " + string.Join("\n  ", offenders));
     }
 
     /// <summary>A workflow's lines, trimmed, with their indexes, leaving out comment lines.</summary>

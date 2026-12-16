@@ -10,9 +10,9 @@ on:
         description: "Tag to release (e.g. v0.5.3). Run it on that tag: gh workflow run release.yml --ref v0.5.3 -f tag=v0.5.3. A tag older than this workflow's byte check runs its own copy, which can replace published files: compare the hashes by hand first."
         required: true
 
-# Default for every job in this workflow: read-only. The guard job below only reads
-# release metadata, so it needs nothing more. build-and-release re-declares the
-# writes it actually needs, keeping the privileged token confined to that one job.
+# Default for every job in this workflow: read-only. The guard job only reads release metadata and the build job
+# only builds, so they need nothing more. The publish job re-declares the writes it actually needs, keeping the
+# privileged token confined to the one job that runs no code from the repository or its packages.
 permissions:
   contents: read
 
@@ -80,36 +80,28 @@ jobs:
             exit 1
           fi
 
-  build-and-release:
-    name: Build single-file exe & publish release
+  # Builds, tests, checks and describes the release, with a token that can only read. It restores and builds NuGet
+  # packages, whose MSBuild targets, analyzers and test code run inside it, so it holds nothing they could use to
+  # write to the repository, publish, or sign: those are the publish job's, which takes the files from here.
+  build:
+    name: Build single-file exe
     needs: guard
     if: needs.guard.outputs.should_release == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
 
-    # Read by the winget job, which waits on the release being published rather than on this whole job:
-    # a step after "Create GitHub Release" failing, such as the announcement, leaves a release that
-    # should still reach winget.
     outputs:
       tag: ${{ steps.version.outputs.tag }}
-      published: ${{ steps.release.outcome == 'success' }}
+      version: ${{ steps.version.outputs.version }}
+      hash: ${{ steps.hash.outputs.hash }}
 
-    # Scoped to this job rather than the workflow: the guard job only reads release
-    # metadata and must not be able to mint an OIDC token or write attestations.
-    # id-token/attestations exist solely so the build can sign a provenance statement
-    # binding this exe's digest to this repo, workflow and commit. Neither grants
-    # any write access to repository content.
     permissions:
-      contents: write
-      discussions: write
-      id-token: write
-      attestations: write
+      contents: read
 
     steps:
-      # persist-credentials: false. The default left this job's contents: write token in git's config for every later
-      # step, and this job restores and builds NuGet packages, whose MSBuild targets and analyzers run inside it: any of
-      # them could have read it and replaced a published exe together with its .sha256 (#2743). No step needs git to be
-      # signed in: the release and script actions take the token as an input, and the gh steps read GH_TOKEN.
+      # persist-credentials: false. The default left the job's token in git's config for every later step, where the
+      # packages the build restores could read it; when this job also published, that token could write and replace a
+      # published exe together with its .sha256 (#2743). It can only read now, and no step needs git signed in.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -897,6 +889,87 @@ jobs:
             echo "What $TAG published matches this build ($compared hashes compared); the release step adds only the files it lacks."
           fi
 
+      # Everything the publish job needs, so it runs nothing from the repository: the exe, its .sha256, the SBOM, the
+      # notices it embeds, and the release notes. Kept a day: a re-dispatch builds again rather than reusing them.
+      - name: Hand the release files to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-files
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            publish/SysManager-v${{ steps.version.outputs.version }}.exe
+            publish/SysManager-v${{ steps.version.outputs.version }}.exe.sha256
+            publish/SysManager-v${{ steps.version.outputs.version }}.sbom.json
+            THIRD-PARTY-NOTICES.txt
+            release-notes.md
+
+  # Signs the provenance, publishes the release and posts the announcement, the only job here with a token that can
+  # write. It checks out nothing and builds nothing: it takes the build job's files, checks each against the hash the
+  # build computed, and hands them to GitHub. Linux, pinned like the other Linux jobs here (auto-release.yml says why):
+  # nothing in it needs Windows.
+  build-and-release:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    # Read by the winget job, which waits on the release being published rather than on this whole job:
+    # a step after "Create GitHub Release" failing, such as the announcement, leaves a release that
+    # should still reach winget.
+    outputs:
+      tag: ${{ needs.build.outputs.tag }}
+      published: ${{ steps.release.outcome == 'success' }}
+
+    # Scoped to this job rather than the workflow: the guard and build jobs must not be able to mint an OIDC token,
+    # write attestations, or write to the repository. id-token/attestations exist solely so this job can sign a
+    # provenance statement binding the exe's digest to this repo, workflow and commit. Neither grants any write access
+    # to repository content.
+    permissions:
+      contents: write
+      discussions: write
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Take the build's files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+
+      # The files are the ones the build hashed and smoke-checked: the exe by its own digest, and the .sha256 by what
+      # it says, since that is the file a person compares a download with.
+      - name: Check the files are the ones the build hashed
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          HASH: ${{ needs.build.outputs.hash }}
+        run: |
+          set -euo pipefail
+          exe="publish/SysManager-v${VERSION}.exe"
+          expected=$(printf '%s' "$HASH" | tr 'A-F' 'a-f')
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::The build's SHA256 is not a hash, so the files cannot be checked against it."
+            exit 1
+          fi
+          for f in "$exe" "$exe.sha256" "publish/SysManager-v${VERSION}.sbom.json" THIRD-PARTY-NOTICES.txt release-notes.md; do
+            if [ ! -s "$f" ]; then
+              echo "::error::$f did not arrive from the build, so nothing is published."
+              exit 1
+            fi
+          done
+          actual=$(sha256sum "$exe" | cut -d' ' -f1)
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::$exe arrived with SHA256 $actual, but the build hashed $expected. Nothing is published."
+            exit 1
+          fi
+          listed=$(tr -d '\r' < "$exe.sha256" | cut -d' ' -f1 | tr 'A-F' 'a-f')
+          if [ "$listed" != "$expected" ]; then
+            echo "::error::$exe.sha256 says $listed, but the build hashed $expected. Nothing is published."
+            exit 1
+          fi
+          echo "The exe and its .sha256 match the build's SHA256 $expected."
+
       # Latest used to follow creation date: with no make_latest, GitHub makes every newly created release Latest, so a
       # re-dispatch of an older tag, or two tags whose runs overlap, made the older build Latest, and with it the README
       # download link and the in-app update check, which reads releases/latest (#2743). Only the highest published
@@ -907,7 +980,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           # Every release, not the first page: there were 978 when this was written. Drafts and pre-releases are left
           # out because GitHub never makes either Latest, so a higher one would keep every real release from it.
@@ -933,14 +1006,14 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: publish/SysManager-v${{ steps.version.outputs.version }}.exe
+          subject-path: publish/SysManager-v${{ needs.build.outputs.version }}.exe
 
       - name: Create GitHub Release
         id: release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: SysManager ${{ steps.version.outputs.version }}
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: SysManager ${{ needs.build.outputs.version }}
           body_path: release-notes.md
           draft: false
           prerelease: false
@@ -951,9 +1024,9 @@ jobs:
           # short is deleted by hand first (gh release delete-asset).
           overwrite_files: false
           files: |
-            publish/SysManager-v${{ steps.version.outputs.version }}.exe
-            publish/SysManager-v${{ steps.version.outputs.version }}.exe.sha256
-            publish/SysManager-v${{ steps.version.outputs.version }}.sbom.json
+            publish/SysManager-v${{ needs.build.outputs.version }}.exe
+            publish/SysManager-v${{ needs.build.outputs.version }}.exe.sha256
+            publish/SysManager-v${{ needs.build.outputs.version }}.sbom.json
             THIRD-PARTY-NOTICES.txt
 
       # One announcement per release turned Discussions into a wall: every one of the 645 discussions
@@ -969,7 +1042,7 @@ jobs:
         id: announce
         shell: bash
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           patch="${VERSION##*.}"
           if [ "$patch" = "0" ]; then
@@ -983,13 +1056,15 @@ jobs:
       - name: Post announcement to Discussions
         if: steps.announce.outputs.post == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          RELEASE_URL: ${{ steps.release.outputs.url }}
         with:
           script: |
             const fs = require('fs');
-            const version = '${{ steps.version.outputs.version }}';
-            const tag = '${{ steps.version.outputs.tag }}';
+            const version = process.env.VERSION;
             const notes = fs.readFileSync('release-notes.md', 'utf8');
-            const releaseUrl = '${{ steps.release.outputs.url }}';
+            const releaseUrl = process.env.RELEASE_URL;
 
             // Find the Announcements discussion category
             const query = `

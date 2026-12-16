@@ -42,6 +42,7 @@ public sealed partial class BrowserCleanerViewModel : ViewModelBase, ISearchDest
 
     private readonly BrowserCleanerService _service;
     private readonly Func<CancellationToken, Task<IReadOnlyList<BrowserCleanupItem>>> _scan;
+    private readonly Func<IReadOnlyList<BrowserCleanupItem>, CancellationToken, Task<int>> _clean;
     private readonly IBrowserExtensionService _extensions;
     private readonly Func<string, bool> _copyText;
     private readonly IDialogService _dialog;
@@ -133,15 +134,21 @@ public sealed partial class BrowserCleanerViewModel : ViewModelBase, ISearchDest
     /// Whether SysManager runs as the account signed in to Windows; <see cref="AdminHelper.RunsAsTheSignedInAccount"/>
     /// unless a test decides it.
     /// </param>
+    /// <param name="clean">
+    /// Removes the selected categories' files and says how many; <paramref name="service"/>'s own clean unless a test
+    /// passes its own, to decide what a clean removes and when it is cancelled.
+    /// </param>
     public BrowserCleanerViewModel(BrowserCleanerService service, IBrowserExtensionService extensions,
         Func<string, bool>? copyText = null, IDialogService? dialog = null, IOperationLock? operationLock = null,
         IToastService? toast = null, IActivityLog? activityLog = null,
         Func<CancellationToken, Task<IReadOnlyList<BrowserCleanupItem>>>? scan = null,
-        Func<bool>? runsAsTheSignedInAccount = null)
+        Func<bool>? runsAsTheSignedInAccount = null,
+        Func<IReadOnlyList<BrowserCleanupItem>, CancellationToken, Task<int>>? clean = null)
     {
         _runsAsTheSignedInAccount = runsAsTheSignedInAccount ?? AdminHelper.RunsAsTheSignedInAccount;
         _service = service;
         _scan = scan ?? service.ScanAsync;
+        _clean = clean ?? service.CleanAsync;
         _extensions = extensions;
         _copyText = copyText ?? CopyToClipboard;
         _dialog = dialog ?? DialogService.Instance;
@@ -380,17 +387,21 @@ public sealed partial class BrowserCleanerViewModel : ViewModelBase, ISearchDest
         _cts = new CancellationTokenSource();
         try
         {
-            var deleted = await _service.CleanAsync(selected, _cts.Token).ConfigureAwait(true);
+            var deleted = await _clean(selected, _cts.Token).ConfigureAwait(true);
+            // Read before the rescan replaces the token: a cancelled clean returns what it removed rather than
+            // throwing, and was reported, announced and recorded as a finished one.
+            var cancelled = _cts.Token.IsCancellationRequested;
             StatusMessage = $"Removed {deleted} file(s). Re-scanning…";
-            var (toastTitle, toastDetail) = CleanToast(deleted);
+            var (toastTitle, toastDetail) = CleanToast(deleted, cancelled);
             _toast.Show(toastTitle, toastDetail);
             // Counts only. Naming the categories would record which browser/profile data the user
             // chose to erase, and activity.json is plain text under %LocalAppData%.
-            _activityLog.Log("Browser Cleaner",
-                string.Create(CultureInfo.InvariantCulture,
-                    $"Removed {deleted:N0} file{(deleted == 1 ? "" : "s")} from {selected.Count} categor{(selected.Count == 1 ? "y" : "ies")}"));
-            Log.Information("BrowserCleaner: cleaned {Count} categories, {Deleted} files", selected.Count, deleted);
+            _activityLog.Log("Browser Cleaner", CleanActivity(deleted, selected.Count, cancelled));
+            Log.Information("BrowserCleaner: cleaned {Count} categories, {Deleted} files{Cancelled}",
+                selected.Count, deleted, cancelled ? ", then cancelled" : "");
             await ScanAsync().ConfigureAwait(true);
+            // After the rescan, whose summary would otherwise be all that is said.
+            if (cancelled) StatusMessage = CancelledAfter(deleted);
         }
         catch (OperationCanceledException) { StatusMessage = "Cancelled."; }
         finally
@@ -404,9 +415,24 @@ public sealed partial class BrowserCleanerViewModel : ViewModelBase, ISearchDest
     /// The toast after a clean. The rescan replaces the "Removed N file(s)" status at once, so the toast is often
     /// all that is left of the result — and with nothing removed it must not say the data was cleaned (#2456).
     /// </summary>
-    internal static (string Title, string Detail) CleanToast(int deleted) => deleted > 0
-        ? ("Browser data cleaned", $"{deleted} files removed.")
+    internal static (string Title, string Detail) CleanToast(int deleted, bool cancelled = false) =>
+        cancelled ? ("Browser clean stopped", CancelledAfter(deleted))
+        : deleted > 0 ? ("Browser data cleaned", $"{deleted} files removed.")
         : ("Nothing was removed", "A browser that is still open keeps its files locked. Close it and clean again.");
+
+    /// <summary>What the status line and the toast say of a clean that was cancelled.</summary>
+    internal static string CancelledAfter(int deleted) => string.Create(CultureInfo.InvariantCulture,
+        $"Cancelled after removing {deleted:N0} file{(deleted == 1 ? "" : "s")}.");
+
+    /// <summary>
+    /// What Recent activity records of a clean: how many files, and from how many categories when it finished. A
+    /// cancelled one names no categories, since it may have stopped before some of them.
+    /// </summary>
+    internal static string CleanActivity(int deleted, int categories, bool cancelled) => cancelled
+        ? string.Create(CultureInfo.InvariantCulture,
+            $"Removed {deleted:N0} file{(deleted == 1 ? "" : "s")}, then the clean was cancelled")
+        : string.Create(CultureInfo.InvariantCulture,
+            $"Removed {deleted:N0} file{(deleted == 1 ? "" : "s")} from {categories} categor{(categories == 1 ? "y" : "ies")}");
 
     [RelayCommand]
     private void Cancel() => _cts?.Cancel();

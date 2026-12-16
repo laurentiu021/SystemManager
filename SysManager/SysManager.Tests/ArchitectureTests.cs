@@ -24764,7 +24764,7 @@ public partial class ArchitectureTests
     /// alternative is trusting whoever adds the third caller to remember, which is the class of thing
     /// that has to be mechanical.</para>
     /// <para>Scoped to <see cref="SysManager.Helpers.ExplorerShell.Stop()"/> and
-    /// <see cref="SysManager.Helpers.ExplorerShell.Restart"/>. <see cref="SysManager.Helpers.ExplorerShell.Start"/>
+    /// <see cref="SysManager.Helpers.ExplorerShell.Restart()"/>. <see cref="SysManager.Helpers.ExplorerShell.Start"/>
     /// alone is NOT gated: relaunching a shell that is already running is a no-op, and the fail-safe relaunch
     /// inside a <c>finally</c> must never be blocked by a lock — leaving the user without a desktop is the outcome
     /// the lock exists to prevent.</para>

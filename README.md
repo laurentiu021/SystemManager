@@ -816,6 +816,9 @@ Explorer windows; the taskbar and desktop come back on their own within a few se
   cache files open — a delete with the shell running clears only the files that are
   *not* the problem. Explorer is brought back even if the delete fails, and Windows
   rebuilds the cache as you browse
+- Both, and Right-Click Menu's restart, refuse when SysManager runs as administrator with another
+  account's password: the shell started from it would run as that administrator, with their files,
+  inside your session
 
 **Sign-in** — **Set up Auto Sign-in** opens the built-in User Accounts dialog (netplwiz), so
 Windows stores the credential securely and SysManager never handles your password. SysManager does

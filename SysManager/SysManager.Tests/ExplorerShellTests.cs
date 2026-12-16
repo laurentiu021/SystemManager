@@ -292,4 +292,49 @@ public class ExplorerShellTests : IDisposable
             if (Directory.Exists(link)) Directory.Delete(link, recursive: false);
         }
     }
+    [Fact]
+    public void Restart_AsAnotherAccountThanTheSignedInOne_EndsNoShell_AndStartsNone()
+    {
+        var calls = new List<string>();
+
+        var restarted = ExplorerShell.Restart(() => false, () => calls.Add("stop"), () => calls.Add("start"));
+
+        Assert.False(restarted);
+        Assert.Empty(calls);
+    }
+
+    [Fact]
+    public void Restart_AsTheSignedInAccount_StopsThenStarts()
+    {
+        var calls = new List<string>();
+
+        var restarted = ExplorerShell.Restart(() => true, () => calls.Add("stop"), () => calls.Add("start"));
+
+        Assert.True(restarted);
+        Assert.Equal(["stop", "start"], calls);
+    }
+
+    [Fact]
+    public void EveryStopOfTheShellOutsideTheHelper_IsAskedOfMayRestartFirst()
+    {
+        // Restart asks itself; a caller that stops the shell on its own (Rebuild icon cache) has to ask too, or the
+        // shell comes back as the administrator's account in the signed-in person's session.
+        var stops = 0;
+        foreach (var file in Directory.EnumerateFiles(TestPaths.AppProject(), "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || Path.GetFileName(file) == "ExplorerShell.cs") continue;
+            var source = File.ReadAllText(file);
+            for (var at = source.IndexOf("ExplorerShell.Stop()", StringComparison.Ordinal); at >= 0;
+                 at = source.IndexOf("ExplorerShell.Stop()", at + 1, StringComparison.Ordinal))
+            {
+                stops++;
+                var asked = source.LastIndexOf("ExplorerShell.MayRestart()", at, StringComparison.Ordinal);
+                var method = source.LastIndexOf("[RelayCommand", at, StringComparison.Ordinal);
+                Assert.True(asked > method,
+                    $"{Path.GetFileName(file)} stops the shell without asking ExplorerShell.MayRestart() first");
+            }
+        }
+        Assert.True(stops > 0, "no call that stops the shell was found, so this checks nothing");
+    }
 }

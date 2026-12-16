@@ -282,6 +282,7 @@ public sealed partial class ContextMenuViewModel : ElevatedViewModelBase
             // (Explorer restart especially) — run them off the UI thread so the window
             // stays responsive. No UI state is touched inside the Task.Run body: the rows written are collected, and
             // their state is set below, on this thread (#2765).
+            var restarted = true;
             var (styleSet, disabled, enabled) = await Task.Run(async () =>
             {
                 // The style first, and nothing else when Windows refuses it. Its result was dropped, so a refused
@@ -309,7 +310,7 @@ public sealed partial class ContextMenuViewModel : ElevatedViewModelBase
                 }
 
                 if (needsRestart)
-                    ExplorerShell.Restart();
+                    restarted = ExplorerShell.Restart();
 
                 return (true, dis, en);
             });
@@ -333,6 +334,9 @@ public sealed partial class ContextMenuViewModel : ElevatedViewModelBase
             StatusMessage = changes > 0
                 ? $"\"{preset.Name}\" applied — {disabled.Count} disabled, {enabled.Count} re-enabled."
                 : $"\"{preset.Name}\" applied.";
+            if (!restarted)
+                StatusMessage += " Explorer was not restarted, so the new menu shows after you sign out and back in. "
+                    + AdminHelper.NotTheSignedInAccountAdvice;
             ToastService.Instance.Show("Preset Applied", $"\"{preset.Name}\" — clean default restored");
             Log.Information("Context menu preset applied: {Preset}, {Disabled} disabled, {Enabled} enabled", preset.Name,
                 disabled.Count, enabled.Count);
@@ -388,7 +392,11 @@ public sealed partial class ContextMenuViewModel : ElevatedViewModelBase
 
         try
         {
-            await Task.Run(ExplorerShell.Restart);
+            if (!await Task.Run(ExplorerShell.Restart))
+            {
+                StatusMessage = "Explorer was not restarted. " + AdminHelper.NotTheSignedInAccountAdvice;
+                return;
+            }
             StatusMessage = "Explorer restarted — right-click menu changes are now in effect.";
             ToastService.Instance.Show("Explorer restarted", "Right-click menu changes are now in effect");
         }

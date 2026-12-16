@@ -16578,7 +16578,7 @@ public partial class ArchitectureTests
     {
         var source = File.ReadAllText(
             Path.Combine(TestPaths.AppProject(), "Services", "FileShredderService.cs"));
-        var slice = WithoutComments(MemberSlice(source, "public async Task<int> ShredFileAsync"));
+        var slice = WithoutComments(MemberSlice(source, "private async Task<int> ShredFileAsync"));
 
         Assert.True(slice.Length > 500,
             $"the ShredFileAsync slice is {slice.Length} chars — not the method, so this guard would "

@@ -83,6 +83,88 @@ public static class SignedInAccount
         }
     }
 
+    /// <summary>
+    /// The values under an account's <c>User Shell Folders</c> that name where its own things are, each with the place
+    /// Windows gives every account when the value is not there: Documents, Desktop, Downloads, Pictures, Music, Videos
+    /// and the two AppData folders.
+    /// </summary>
+    internal static readonly (string Value, string Default)[] OwnFolderValues =
+    [
+        ("Personal", @"%USERPROFILE%\Documents"),
+        ("Desktop", @"%USERPROFILE%\Desktop"),
+        ("{374DE290-123F-4565-9164-39C4925E467B}", @"%USERPROFILE%\Downloads"),
+        ("My Pictures", @"%USERPROFILE%\Pictures"),
+        ("My Music", @"%USERPROFILE%\Music"),
+        ("My Video", @"%USERPROFILE%\Videos"),
+        ("AppData", @"%USERPROFILE%\AppData\Roaming"),
+        ("Local AppData", @"%USERPROFILE%\AppData\Local"),
+    ];
+
+    /// <summary>Every profile folder in the machine's profile list under <paramref name="machine"/>.</summary>
+    /// <remarks>Empty when the list cannot be read; an entry that names no full path is left out.</remarks>
+    internal static IReadOnlyList<string> ProfileFolders(RegistryKey machine)
+    {
+        try
+        {
+            using var list = machine.OpenSubKey(ProfileListKey);
+            if (list is null) return [];
+            List<string> found = [];
+            foreach (var sid in list.GetSubKeyNames())
+            {
+                using var entry = list.OpenSubKey(sid);
+                if (entry?.GetValue("ProfileImagePath") is not string raw) continue;
+                var path = Environment.ExpandEnvironmentVariables(raw.Trim());
+                if (Path.IsPathFullyQualified(path)) found.Add(Path.GetFullPath(path));
+            }
+            return found;
+        }
+        catch (Exception ex)
+            when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            Log.Warning("Signed-in account: the profile list could not be read. {ExceptionType}", ex.GetType().Name);
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// The signed-in account's own folders (see <see cref="OwnFolderValues"/>), the AppData folder above them and
+    /// <c>LocalLow</c>, read from its own hive, when SysManager runs as another account.
+    /// </summary>
+    /// <remarks>
+    /// Empty when SysManager runs as the signed-in account, whose folders are the process's own, and when the account
+    /// cannot be told or its hive read.
+    /// </remarks>
+    internal static IReadOnlyList<string> OwnFoldersOfAnother(Account who, RegistryKey users, RegistryKey machine)
+    {
+        if (who.IsSysManagersOwn || !IsSid(who.Sid)) return [];
+        try
+        {
+            string? profile;
+            using (var entry = machine.OpenSubKey($@"{ProfileListKey}\{who.Sid}"))
+                profile = entry?.GetValue("ProfileImagePath") as string;
+            using var folders = users.OpenSubKey($@"{who.Sid}\{ShellFoldersKey}");
+
+            List<string> found = [];
+            foreach (var (value, fallback) in OwnFolderValues)
+            {
+                var raw = folders?.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+                if (Expand(string.IsNullOrWhiteSpace(raw) ? fallback : raw, profile) is { } path) found.Add(path);
+            }
+            if (Expand(@"%USERPROFILE%\AppData", profile) is { } appData)
+            {
+                found.Add(appData);
+                found.Add(Path.Join(appData, "LocalLow"));
+            }
+            return found;
+        }
+        catch (Exception ex)
+            when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            Log.Warning("Signed-in account: its folders could not be read. {ExceptionType}", ex.GetType().Name);
+            return [];
+        }
+    }
+
     /// <summary><see cref="UserKey(string)"/> for <paramref name="who"/>, under <paramref name="users"/>.</summary>
     internal static (RegistryKey Hive, string Path)? UserKey(Account who, RegistryKey users, string subKey)
     {

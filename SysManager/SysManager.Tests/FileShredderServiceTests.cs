@@ -5,6 +5,7 @@
 using System.Globalization;
 using System.IO;
 using System.Security;
+using SysManager.Helpers;
 using SysManager.Models;
 using SysManager.Services;
 
@@ -1129,6 +1130,141 @@ public class FileShredderServiceTests
         Assert.False(Directory.Exists(dir), "both files were destroyed, so the now-empty folder should be gone too");
         Assert.NotNull(report.Notice);
         Assert.Contains("write error", report.Notice, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ShredFolderAsync_LeavesAFile_WhoseHandleIsOutsideTheFolderConfirmed()
+    {
+        // The walk lists names first and the overwrite opens each one later, so a folder on the way to a listed file
+        // can lead somewhere else by then. The opener stands in for that: asked for the listed file, it opens one in
+        // another folder. The handle's own path decides, so that file keeps its bytes.
+        var root = Path.Combine(Path.GetTempPath(), "smtest_confined_" + Guid.NewGuid().ToString("N"));
+        var picked = Path.Combine(root, "picked");
+        var elsewhere = Path.Combine(root, "elsewhere");
+        Directory.CreateDirectory(picked);
+        Directory.CreateDirectory(elsewhere);
+        var listed = Path.Combine(picked, "listed.dat");
+        var outside = Path.Combine(elsewhere, "outside.dat");
+        await File.WriteAllTextAsync(listed, "listed");
+        await File.WriteAllTextAsync(outside, "not part of the shred");
+        try
+        {
+            var svc = new FileShredderService(p => new FileStream(
+                p.Equals(listed, StringComparison.OrdinalIgnoreCase) ? outside : p,
+                FileMode.Open, FileAccess.Write, FileShare.None, 64 * 1024,
+                FileOptions.WriteThrough | FileOptions.SequentialScan));
+
+            var ex = await Assert.ThrowsAsync<IOException>(
+                () => svc.ShredFolderAsync(picked, ShredMethod.Quick, null, CancellationToken.None));
+
+            Assert.Equal("not part of the shred", await File.ReadAllTextAsync(outside));
+            Assert.Contains("left in place", ex.Message, StringComparison.Ordinal);
+            Assert.True(File.Exists(listed), "a file refused before its overwrite stays where it was");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ShredFolderAsync_RefusesTheSignedInPersonsDocuments_WhenElevatedAsAnotherAccount()
+    {
+        // Elevated with another account's password, the process's own folders are the administrator's. The person's
+        // profile and their moved Documents are read from their own hive and the machine's profile list.
+        const string sid = "S-1-5-21-1000-2000-3000-1001";
+        var hive = @"Software\SysManagerTests\ShredHeld_" + Guid.NewGuid().ToString("N");
+        var documents = Path.Combine(Path.GetTempPath(), "smtest_heldother_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(documents);
+        await File.WriteAllTextAsync(Path.Combine(documents, "letter.txt"), "theirs");
+        try
+        {
+            using var users = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(hive + @"\Users", writable: true);
+            using var machine = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(hive + @"\Machine", writable: true);
+            using (var entry = machine.CreateSubKey($@"{SignedInAccount.ProfileListKey}\{sid}"))
+                entry.SetValue("ProfileImagePath", @"C:\Users\Someone Else", Microsoft.Win32.RegistryValueKind.ExpandString);
+            using (var folders = users.CreateSubKey($@"{sid}\{SignedInAccount.ShellFoldersKey}"))
+                folders.SetValue("Personal", documents, Microsoft.Win32.RegistryValueKind.ExpandString);
+
+            var held = FileShredderService.HeldRoots(new SignedInAccount.Account(false, sid), users, machine);
+            Assert.Contains(@"C:\Users\Someone Else", held);
+            var svc = new FileShredderService(openExclusiveWrite: null, heldRoots: held);
+
+            await Assert.ThrowsAsync<SecurityException>(
+                () => svc.ShredFolderAsync(documents, ShredMethod.Quick, null, CancellationToken.None));
+            Assert.True(File.Exists(Path.Combine(documents, "letter.txt")));
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(hive, throwOnMissingSubKey: false);
+            Directory.Delete(documents, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ShredFileAsync_RefusesAFileInsideProgramData()
+    {
+        var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        Assert.False(string.IsNullOrEmpty(programData), "ProgramData does not resolve, so this proves nothing");
+        // Never created: the path check comes before the file is looked for, so nothing in ProgramData is touched.
+        var path = Path.Combine(programData, "SysManagerTests_" + Guid.NewGuid().ToString("N"), "key.dat");
+
+        await Assert.ThrowsAsync<SecurityException>(
+            () => new FileShredderService().ShredFileAsync(path, ShredMethod.Quick, null, CancellationToken.None));
+    }
+
+    [Fact]
+    public void TryRemoveIfEmpty_LeavesAnEmptyFolder_ThatAFolderAboveItNowLeadsOutsideTheFolderConfirmed()
+    {
+        // The emptied folders are listed by name and removed after every file. A folder above one can be a junction
+        // to somewhere else by then, and by name the removal followed it.
+        var root = Path.Combine(Path.GetTempPath(), "smtest_confinedrm_" + Guid.NewGuid().ToString("N"));
+        var picked = Path.Combine(root, "picked");
+        var outsideEmpty = Path.Combine(root, "elsewhere", "empty");
+        Directory.CreateDirectory(picked);
+        Directory.CreateDirectory(outsideEmpty);
+        try
+        {
+            Symlinks.RequireJunction(Path.Combine(picked, "sub"), Path.Combine(root, "elsewhere"));
+            var confinedTo = FileShredderService.ExpandShortPath(FileShredderService.ResolveFinalPath(picked)!);
+
+            FileShredderService.TryRemoveIfEmpty(Path.Combine(picked, "sub", "empty"), confinedTo);
+
+            Assert.True(Directory.Exists(outsideEmpty), "the folder the junction leads to is outside the shred");
+        }
+        finally
+        {
+            var link = Path.Combine(picked, "sub");
+            if (Symlinks.IsReparsePoint(link)) Directory.Delete(link);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TryRemoveIfEmpty_RemovesAnEmptyReadOnlyFolder_InsideTheFolderConfirmed_AndKeepsOneThatHoldsAFile()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "smtest_confinedrm_" + Guid.NewGuid().ToString("N"));
+        var empty = Path.Combine(root, "empty");
+        var holding = Path.Combine(root, "holding");
+        Directory.CreateDirectory(empty);
+        Directory.CreateDirectory(holding);
+        File.WriteAllText(Path.Combine(holding, "kept.txt"), "kept");
+        new DirectoryInfo(empty).Attributes |= FileAttributes.ReadOnly;
+        try
+        {
+            var confinedTo = FileShredderService.ExpandShortPath(FileShredderService.ResolveFinalPath(root)!);
+
+            FileShredderService.TryRemoveIfEmpty(empty, confinedTo);
+            FileShredderService.TryRemoveIfEmpty(holding, confinedTo);
+
+            Assert.False(Directory.Exists(empty));
+            Assert.True(File.Exists(Path.Combine(holding, "kept.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(empty)) new DirectoryInfo(empty).Attributes &= ~FileAttributes.ReadOnly;
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     // ---------- the file removed is the file overwritten ----------

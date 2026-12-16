@@ -63,8 +63,10 @@ public sealed partial class WingetService : IWingetService
                 Source = string.IsNullOrWhiteSpace(row.Source) ? "winget" : row.Source,
                 Status = AppPackage.PendingStatus
             };
-            // Listed, but not ticked: winget cannot tell whether what it offers is newer than what is installed.
-            package.IsSelected = !package.HasUnknownVersion;
+            // Listed, but not ticked: winget cannot tell whether what it offers is newer than what is installed, or
+            // gave an ID cut short, which it cannot be asked to upgrade.
+            package.IsSelected = !package.HasUnknownVersion && !package.HasShortenedId;
+            if (package.HasShortenedId) package.Status = AppPackage.ShortenedIdStatus;
             packages.Add(package);
         }
         return packages;
@@ -109,6 +111,7 @@ public sealed partial class WingetService : IWingetService
     /// By id rather than <c>upgrade --all</c>, which took SysManager's own package too and had winget replace the file
     /// SysManager runs from (#2889). An app whose installed version winget cannot read is left out, as
     /// <c>upgrade --all</c> leaves it: it was reinstalled on every press, and the Dashboard's count leaves it out too.
+    /// So is an app whose ID winget's table cut short, which no upgrade can name (#3640).
     /// A failure is reported with the code <c>upgrade --all</c> ends on when one of its apps fails, and, when none
     /// failed, an app that needs Windows restarted to finish with the code winget ends that upgrade on.
     /// <para>A stop is checked between apps only. The app being upgraded runs on <paramref name="running"/>, because
@@ -122,7 +125,8 @@ public sealed partial class WingetService : IWingetService
     {
         var failed = false;
         var restart = false;
-        var packages = (await ListUpgradableAsync(ct).ConfigureAwait(false)).Where(p => !p.HasUnknownVersion).ToList();
+        var packages = (await ListUpgradableAsync(ct).ConfigureAwait(false))
+            .Where(p => !p.HasUnknownVersion && !p.HasShortenedId).ToList();
         var reached = 0;
         foreach (var package in packages)
         {

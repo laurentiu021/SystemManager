@@ -246,6 +246,13 @@ public sealed partial class AppUpdatesViewModel : ViewModelBase
                     stopped = true;
                     break;
                 }
+                // Ticked by hand: no upgrade can name it, so it says why rather than "Error: Invalid package ID." (#3640).
+                if (pkg.HasShortenedId)
+                {
+                    pkg.Status = AppPackage.ShortenedIdStatus;
+                    pkg.IsSelected = false;
+                    continue;
+                }
                 pkg.Status = "Upgrading…";
                 StatusMessage = $"Upgrading {pkg.Name} ({attempted + 1}/{toUpgrade.Count})";
                 Progress = (int)((attempted / (double)toUpgrade.Count) * 100);

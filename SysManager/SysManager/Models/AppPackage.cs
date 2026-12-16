@@ -13,7 +13,9 @@ public sealed partial class AppPackage : ObservableObject, Helpers.ISelectableRo
 
     [ObservableProperty] private bool _isSelected = true;
     [ObservableProperty] private string _name = string.Empty;
-    [ObservableProperty] private string _id = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasShortenedId))]
+    private string _id = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUnknownVersion))]
     private string _currentVersion = string.Empty;
@@ -36,4 +38,15 @@ public sealed partial class AppPackage : ObservableObject, Helpers.ISelectableRo
     /// arrives unticked and is left out of the Dashboard's count.
     /// </summary>
     public bool HasUnknownVersion => string.Equals(CurrentVersion, UnknownVersion, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True when winget's table cut the ID short with "…", which is no ID winget can be given back. Such a row arrives
+    /// unticked with <see cref="ShortenedIdStatus"/>, and Update All and the Dashboard's count leave it out: it was
+    /// upgraded as "Invalid package ID." and counted as a failure on every run (#3640).
+    /// </summary>
+    public bool HasShortenedId => Id.EndsWith('\u2026');
+
+    /// <summary>What a row with a shortened ID says, in place of <see cref="PendingStatus"/>.</summary>
+    public const string ShortenedIdStatus =
+        "winget shortened this app's ID, so SysManager cannot update it. Update it from the app itself, or with winget.";
 }

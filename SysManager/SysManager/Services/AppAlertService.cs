@@ -237,13 +237,18 @@ public sealed partial class AppAlertService : IDisposable
         return Spaces().Replace(stripped, " ").Trim(' ', '-');
     }
 
-    /// <summary>A version: digits with at least one dot, as "24.08" or "v3.12.4", standing as a word of its own.</summary>
+    /// <summary>
+    /// A version: digits with at least one dot, as "24.08" or "v3.12.4", standing as a word of its own, with a build
+    /// number after a plus, as "17.0.9+9".
+    /// </summary>
     /// <remarks>
     /// The digits and dots are taken whole, in an atomic group. Giving any back would leave a digit or a dot next,
     /// which neither the letter that may follow nor the end of the version can be, so it could never make a match,
-    /// and the matcher keeps nothing to give back.
+    /// and the matcher keeps nothing to give back. The build number was left: "Eclipse Temurin JDK with Hotspot
+    /// 17.0.9+9 (x64)" read "… +9 (x64)", so each update of a JDK named that way was a program never seen before
+    /// (#3747).
     /// </remarks>
-    [GeneratedRegex(@"(?<![\w.])v?(?>\d+(?:\.\d+)+)[a-z]?(?![\w.])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![\w.])v?(?>\d+(?:\.\d+)+)(?:\+\d+)?[a-z]?(?![\w.+])", RegexOptions.IgnoreCase)]
     private static partial Regex VersionNumber();
 
     /// <summary>

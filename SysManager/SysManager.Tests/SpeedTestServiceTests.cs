@@ -598,6 +598,42 @@ public class SpeedTestServiceTests
             http, window.Token, new TenSecondsOn(), null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
+    /// <summary>Answers the first request by failing its connection, and every other with <paramref name="body"/>.</summary>
+    private sealed class FailingTheFirst(byte[] body, bool failingAll = false) : HttpMessageHandler
+    {
+        private int _requests;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _requests) == 1 || failingAll)
+                throw new HttpRequestException("The connection was reset.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) });
+        }
+    }
+
+    /// <summary>One of the eight streams failing leaves the download measured on the other seven (#3648).</summary>
+    [Fact]
+    public async Task Download_WithOneStreamFailing_IsMeasuredOnTheOthers()
+    {
+        using var http = new HttpClient(new FailingTheFirst(new byte[128 * 1024]));
+
+        var mbps = await SpeedTestService.MeasureDownloadAsync(http, CancellationToken.None, new TenSecondsOn(), null,
+                                                               CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        // 7 streams of 128 KiB in 10 s: 917,504 bytes × 8 / 1,000,000 / 10.
+        Assert.Equal(0.7340032, mbps, precision: 6);
+    }
+
+    /// <summary>With every stream failing, the download fails with the connection's error.</summary>
+    [Fact]
+    public async Task Download_WithEveryStreamFailing_Fails()
+    {
+        using var http = new HttpClient(new FailingTheFirst([], failingAll: true));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => SpeedTestService.MeasureDownloadAsync(
+            http, CancellationToken.None, new TenSecondsOn(), null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
     [Fact]
     public async Task Download_TheBarMovesWhileItRuns()
     {
@@ -694,6 +730,21 @@ public class SpeedTestServiceTests
 
         Assert.Null(await SpeedTestService.MeasureUploadAsync(http, window.Token, new TenSecondsOn(), null,
                                                               CancellationToken.None));
+    }
+
+    /// <summary>
+    /// An upload whose connection drops has no figure, and the test goes on with its ping and download (#3648).
+    /// </summary>
+    [Fact]
+    public async Task Upload_WhoseConnectionDrops_IsNotMeasured_AndDoesNotEndTheTest()
+    {
+        using var http = new HttpClient(new UploadServer(64 * 1024,
+            _ => throw new HttpRequestException("The connection was reset.")));
+        var reports = new Reports();
+
+        Assert.Null(await SpeedTestService.MeasureUploadAsync(http, CancellationToken.None, new TenSecondsOn(), reports,
+                                                              CancellationToken.None));
+        Assert.Contains(reports.Made, r => r.Message == "Upload measurement failed: the connection dropped");
     }
 
     [Fact]

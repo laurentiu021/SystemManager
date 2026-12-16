@@ -6641,8 +6641,8 @@ public partial class ArchitectureTests
             }
         }
 
-        // 44 when this was written.
-        Assert.True(chains >= 40,
+        // 44 when this was written, 39 once Battery Health's three root\WMI reads became one (#3785).
+        Assert.True(chains >= 39,
             $"only {chains} try statements catching ManagementException were found, so the scan no longer finds "
             + "them — fix the pattern rather than trusting the pass");
         Assert.True(offenders.Count == 0,

@@ -994,7 +994,8 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
     /// winget cannot read is offered on every scan, so counting it kept the alert yellow for good, and Update All Apps,
     /// which leaves those apps out, could never clear it.
     /// </summary>
-    internal static int CountForTheAlert(IEnumerable<AppPackage> upgradable) => upgradable.Count(p => !p.HasUnknownVersion);
+    internal static int CountForTheAlert(IEnumerable<AppPackage> upgradable) =>
+        upgradable.Count(p => !p.HasUnknownVersion && !p.HasShortenedId);
 
     /// <summary>Pure decision for the App Updates alert. Testable without WPF.</summary>
     /// <remarks>

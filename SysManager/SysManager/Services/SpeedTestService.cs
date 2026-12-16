@@ -213,19 +213,31 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
                 progress.Report((percent, $"Download: {bytes / 1024 / 1024} MB"));
         }
 
+        // A stream whose connection fails or is refused stops on its own, and the others go on: the download is
+        // measured on what arrived, and fails only when nothing did. The first failure was rethrown once every stream
+        // had ended, up to 30 seconds later, and the ping and the other streams' bytes went with it (#3648).
+        Exception? failed = null;
         var tasks = Enumerable.Range(0, DownloadConnections).Select(async _ =>
         {
-            var url = string.Format(CfDownloadUrl, perStream);
-            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, download.Token)
-                .ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
-            var buffer = new byte[81920];
-            using var stream = await resp.Content.ReadAsStreamAsync(download.Token).ConfigureAwait(false);
-            int read;
-            while ((read = await stream.ReadAsync(buffer, download.Token).ConfigureAwait(false)) > 0)
+            try
             {
-                Interlocked.Add(ref totalBytes, read);
-                Report();
+                var url = string.Format(CfDownloadUrl, perStream);
+                using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, download.Token)
+                    .ConfigureAwait(false);
+                resp.EnsureSuccessStatusCode();
+                var buffer = new byte[81920];
+                using var stream = await resp.Content.ReadAsStreamAsync(download.Token).ConfigureAwait(false);
+                int read;
+                while ((read = await stream.ReadAsync(buffer, download.Token).ConfigureAwait(false)) > 0)
+                {
+                    Interlocked.Add(ref totalBytes, read);
+                    Report();
+                }
+            }
+            catch (Exception ex) when ((ex is HttpRequestException or IOException) && !download.IsCancellationRequested)
+            {
+                Interlocked.CompareExchange(ref failed, ex, null);
+                Log.Debug("Speed test: a download stream failed: {Error}", ex.Message);
             }
         });
 
@@ -240,6 +252,8 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
             // lets it through, a test that timed out.
         }
         var elapsed = time.GetElapsedTime(started);
+        if (Interlocked.Read(ref totalBytes) == 0 && Volatile.Read(ref failed) is { } failure)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
 
         var downloaded = Interlocked.Read(ref totalBytes);
         progress?.Report((50, $"Download: {downloaded / 1024 / 1024} MB"));
@@ -298,6 +312,14 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
                 ? "Upload measurement failed: nothing was sent in time"
                 : $"Upload: {sentBytes / 1024 / 1024} MB before the time limit"));
             return mbps;
+        }
+        // The connection dropped, was reset, or a proxy closed it: no upload figure, as for a refused upload, and the
+        // test keeps the ping and download it measured. The exception left the test, which lost both (#3648).
+        catch (Exception ex) when ((ex is HttpRequestException or IOException) && !ct.IsCancellationRequested)
+        {
+            Log.Warning("Speed test: the upload's connection failed: {Error}", ex.Message);
+            progress?.Report((95, "Upload measurement failed: the connection dropped"));
+            return null;
         }
     }
 

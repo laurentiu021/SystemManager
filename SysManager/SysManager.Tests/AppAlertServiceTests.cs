@@ -264,6 +264,8 @@ public class AppAlertServiceTests
     [InlineData("Contoso Player (v2.1)", "Contoso Player")]
     [InlineData("Visual Studio 2022", "Visual Studio 2022")]
     [InlineData("Notepad++ (64-bit x64)", "Notepad++ (64-bit x64)")]
+    [InlineData("Eclipse Temurin JDK with Hotspot 17.0.9+9 (x64)", "Eclipse Temurin JDK with Hotspot (x64)")]
+    [InlineData("Microsoft Build of OpenJDK with Hotspot 21.0.2+13 (x64)", "Microsoft Build of OpenJDK with Hotspot (x64)")]
     [InlineData("Contoso Tool 1.2.3b", "Contoso Tool")]
     [InlineData("Contoso Tool 1.2.3ab", "Contoso Tool 1.2.3ab")]
     [InlineData("Contoso Tool 1.2.3.beta", "Contoso Tool 1.2.3.beta")]

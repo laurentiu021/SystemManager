@@ -50,7 +50,7 @@ public sealed class LeftoverServiceTests : IDisposable
             });
     }
 
-    /// <summary>The file a <c>reg export "HKCU\…" "file" /y</c> command line writes to.</summary>
+    /// <summary>The file a <c>reg export "HKCU\…" "file"</c> command line writes to.</summary>
     private static string ExportTarget(string arguments) => arguments.Split('"')[3];
 
     // ── Finding ───────────────────────────────────────────────────────────
@@ -399,7 +399,7 @@ public sealed class LeftoverServiceTests : IDisposable
         Assert.Single(result.Removed);
         var backup = Assert.Single(Directory.GetFiles(service.BackupDirectory, "*.reg"));
         await _runner.Received(1).RunProcessAsync("reg.exe",
-            $"export \"HKCU\\Software\\Acme\\Notes\" \"{backup}\" /y", Arg.Any<CancellationToken>(), Arg.Any<System.Text.Encoding?>());
+            $"export \"HKCU\\Software\\Acme\\Notes\" \"{backup}\"", Arg.Any<CancellationToken>(), Arg.Any<System.Text.Encoding?>());
     }
 
     [Theory]

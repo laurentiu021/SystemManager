@@ -329,12 +329,12 @@ public sealed class LeftoverService : ILeftoverService
     {
         try
         {
-            Directory.CreateDirectory(_backupDir);
             var safeName = string.Join("_", subKey.Split(Path.GetInvalidFileNameChars()));
             var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-            var file = Path.Combine(_backupDir, $"{safeName}_{stamp}.reg");
+            // A new file, never one through a link, and never overwritten (ContextMenuService.NewBackupFile).
+            if (ContextMenuService.NewBackupFile(_backupDir, safeName, stamp) is not { } file) return null;
             var exit = await _ps.RunProcessAsync(
-                    "reg.exe", $"export \"HKCU\\{subKey}\" \"{file}\" /y", ct, PowerShellRunner.OemEncoding)
+                    "reg.exe", $"export \"HKCU\\{subKey}\" \"{file}\"", ct, PowerShellRunner.OemEncoding)
                 .ConfigureAwait(false);
             if (exit != 0 || !File.Exists(file) || new FileInfo(file).Length == 0) return null;
 

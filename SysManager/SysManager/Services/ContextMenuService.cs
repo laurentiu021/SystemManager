@@ -820,6 +820,8 @@ public sealed partial class ContextMenuService : IContextMenuService
     {
         try
         {
+            // Deleted by name: never in a folder that leads somewhere else (NewBackupFile).
+            if (SafeFileWalk.IsReachedThroughLink(backupDir)) return;
             var stale = Directory
                 .EnumerateFiles(backupDir, $"{safeName}_*.reg", SearchOption.TopDirectoryOnly)
                 .Where(f => BackupStamp().IsMatch(Path.GetFileName(f)[safeName.Length..]))
@@ -840,8 +842,33 @@ public sealed partial class ContextMenuService : IContextMenuService
         }
     }
 
-    /// <summary>The <c>_yyyyMMdd_HHmmss.reg</c> tail a backup file name ends with, anchored at both ends.</summary>
-    [System.Text.RegularExpressions.GeneratedRegex(@"\A_\d{8}_\d{6}\.reg\z",
+    /// <summary>
+    /// The new file a registry export for the key named <paramref name="safeName"/> is written to, in
+    /// <paramref name="backupDir"/>, or null when that folder is reached through a link.
+    /// </summary>
+    /// <remarks>
+    /// The folder is in the user's profile, which anything running as the user can change, and reg.exe writes with
+    /// SysManager's rights, administrator's ones included. A folder turned into a link sent the export, and the prune
+    /// after it, wherever the link led, at a name anyone could work out from the key and the clock, with <c>/y</c>
+    /// overwriting what was there. The name now ends in a random part, and the export is asked never to overwrite.
+    /// Shared by Right-Click Menu and the Uninstaller's leftovers, which keep their exports the same way.
+    /// </remarks>
+    internal static string? NewBackupFile(string backupDir, string safeName, string stamp)
+    {
+        Directory.CreateDirectory(backupDir);
+        if (SafeFileWalk.IsReachedThroughLink(backupDir))
+        {
+            Log.Warning("Registry backup not written: its folder is reached through a link");
+            return null;
+        }
+        return Path.Combine(backupDir, $"{safeName}_{stamp}_{Guid.NewGuid():N}.reg");
+    }
+
+    /// <summary>
+    /// The <c>_yyyyMMdd_HHmmss.reg</c> tail a backup file name ends with, or <c>_yyyyMMdd_HHmmss_&lt;32 hex&gt;.reg</c>
+    /// since the name took a random part, anchored at both ends.
+    /// </summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"\A_\d{8}_\d{6}(?:_[0-9a-f]{32})?\.reg\z",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex BackupStamp();
 
@@ -875,18 +902,19 @@ public sealed partial class ContextMenuService : IContextMenuService
 
         try
         {
-            Directory.CreateDirectory(_backupDir);
-
             var timestamp = _time.GetLocalNow().ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
             var safeName = string.Join("_", registryPath.Split(Path.GetInvalidFileNameChars()));
-            var backupFile = Path.Combine(_backupDir, $"{safeName}_{timestamp}.reg");
+            if (NewBackupFile(_backupDir, safeName, timestamp) is not { } backupFile) return;
 
-            // Convert HKCR path to full form for reg.exe
-            var fullPath = registryPath.Replace("HKCR", "HKEY_CLASSES_ROOT", StringComparison.OrdinalIgnoreCase);
+            // The root's short name in full for reg.exe, and only the root: a key whose own name holds "hkcr" was
+            // rewritten too, and its export named a key that does not exist.
+            var fullPath = registryPath.StartsWith(@"HKCR\", StringComparison.OrdinalIgnoreCase)
+                ? "HKEY_CLASSES_ROOT" + registryPath[4..]
+                : registryPath;
 
             using var timeout = new CancellationTokenSource(BackupTimeout, _time);
-            // reg.exe writes the OEM code page.
-            var exitCode = await _runner.RunProcessAsync("reg.exe", $"export \"{fullPath}\" \"{backupFile}\" /y",
+            // reg.exe writes the OEM code page. No /y: the file is new, and an export never overwrites one.
+            var exitCode = await _runner.RunProcessAsync("reg.exe", $"export \"{fullPath}\" \"{backupFile}\"",
                 timeout.Token, PowerShellRunner.OemEncoding).ConfigureAwait(false);
 
             if (exitCode == 0)

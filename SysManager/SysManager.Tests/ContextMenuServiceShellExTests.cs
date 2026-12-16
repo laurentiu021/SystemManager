@@ -589,7 +589,7 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
 
         await _runner.Received(1).RunProcessAsync("reg.exe",
             Arg.Is<string>(a => a.StartsWith($"export \"HKLM\\{BlockedListPath}\" \"{_backups}\\", StringComparison.Ordinal)
-                                && a.EndsWith(".reg\" /y", StringComparison.Ordinal)),
+                                && a.EndsWith(".reg\"", StringComparison.Ordinal)),
             Arg.Any<CancellationToken>(), PowerShellRunner.OemEncoding);
     }
 

@@ -529,6 +529,42 @@ public class BrowserCleanerViewModelTests
         Assert.Equal(FormatHelper.FormatSize(1024 + 2048), vm.TotalSelectedDisplay);
     }
 
+    /// <summary>
+    /// A clean that is cancelled says so in the status line after the rescan, in the toast and in Recent activity,
+    /// instead of reporting a finished clean or blaming an open browser (#3654).
+    /// </summary>
+    [Theory]
+    [InlineData(0, "Cancelled after removing 0 files.", "Removed 0 files, then the clean was cancelled")]
+    [InlineData(3, "Cancelled after removing 3 files.", "Removed 3 files, then the clean was cancelled")]
+    public async Task ACleanThatIsCancelled_SaysSo_InTheStatusTheToastAndTheActivity(
+        int removed, string says, string recorded)
+    {
+        var dialog = Substitute.For<IDialogService>();
+        dialog.Confirm(Arg.Any<string>(), Arg.Any<string>()).Returns(true);
+        var toast = Substitute.For<IToastService>();
+        var activityLog = Substitute.For<IActivityLog>();
+        var root = Path.Combine(Path.GetTempPath(), "smtest_browsercleaner_" + Guid.NewGuid().ToString("N"));
+        BrowserCleanerViewModel? vm = null;
+        vm = new BrowserCleanerViewModel(
+            new BrowserCleanerService(Path.Combine(root, "Local"), Path.Combine(root, "Roaming")),
+            Substitute.For<IBrowserExtensionService>(),
+            dialog: dialog, toast: toast, activityLog: activityLog,
+            scan: _ => Task.FromResult<IReadOnlyList<BrowserCleanupItem>>([Row("Cache", 1024, true), Row("History", 2048, true)]),
+            clean: (_, _) =>
+            {
+                // Cancel pressed during the clean, which stops at the next file and says what it removed.
+                vm!.CancelCommand.Execute(null);
+                return Task.FromResult(removed);
+            });
+        await vm.InitializationComplete;
+
+        await vm.CleanCommand.ExecuteAsync(null);
+
+        Assert.Equal(says, vm.StatusMessage);
+        toast.Received(1).Show("Browser clean stopped", says, Arg.Any<int>());
+        activityLog.Received(1).Log("Browser Cleaner", recorded);
+    }
+
     [Fact]
     public void CleanToast_WhenNothingWasRemoved_DoesNotSayTheDataWasCleaned()
     {

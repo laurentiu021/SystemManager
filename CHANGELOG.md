@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.70] - 2026-12-16
+
+**Browser Cleaner says when you cancelled a clean, instead of reporting it as finished or blaming an open browser.**
+
+### Fixed
+- A clean you cancelled stops at the next file and keeps count of what it removed, but the tab reported it as
+  a finished clean: the status line went straight to the refreshed list, the notification said "Browser data
+  cleaned", or, cancelled before anything was removed, that a browser left open was holding its files, and
+  Recent activity counted every category you had selected. The status line now ends on "Cancelled after
+  removing N files.", the notification says the clean was stopped, and Recent activity records the files
+  removed and that the clean was cancelled (#3654). Present since 1.31.0.
+
 ## [1.137.69] - 2026-12-16
 
 **Restore default on Windows Update puts back the feature-update deferral your PC had before, instead of removing it.**

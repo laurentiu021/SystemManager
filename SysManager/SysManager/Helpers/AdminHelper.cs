@@ -2,6 +2,7 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
@@ -137,7 +138,12 @@ public static partial class AdminHelper
     /// when it cannot name the signed-in one: safe for where a setting is written, wrong for what is deleted. The rule
     /// <c>DefenderService</c> checks an exclusion's folders by.
     /// </remarks>
-    public static bool RunsAsTheSignedInAccount() => IsTheSignedInAccount(IsElevated(), TokenSid(), OwnSessionSid());
+    /// <remarks>
+    /// Not elevated, it answers without asking for the session's account: a process that is not elevated runs as the
+    /// account signed in to its session, and the lookup is a call to Windows that App Alerts made every 30 seconds.
+    /// </remarks>
+    public static bool RunsAsTheSignedInAccount() =>
+        !IsElevated() || IsTheSignedInAccount(elevated: true, TokenSid(), OwnSessionSid());
 
     /// <summary>
     /// Whether a process that is <paramref name="elevated"/> or not, running as <paramref name="tokenSid"/> in a session
@@ -195,9 +201,16 @@ public static partial class AdminHelper
     /// <summary>
     /// Resolves the user name of SysManager's own session via <c>WTSQuerySessionInformationW</c> and translates it to
     /// a SID. Fails to null rather than throwing: a session with no interactive user (a service session) is not an
-    /// error, and nor is a name <see cref="NTAccount"/> cannot translate.
+    /// error, and nor is a name <see cref="NTAccount"/> cannot translate or a lookup Windows denies or fails.
     /// </summary>
-    private static string? QueryOwnSessionSid() => SessionSid(NativeMethods.WtsCurrentSession);
+    /// <remarks>
+    /// Read once: the session's account cannot change for the life of the process. A read that found none is not
+    /// kept, so a lookup that failed, with the domain unreachable say, is tried again the next time.
+    /// </remarks>
+    private static string? QueryOwnSessionSid() => _ownSessionSid ??= SessionSid(NativeMethods.WtsCurrentSession);
+
+    /// <summary>What <see cref="QueryOwnSessionSid"/> read, once it read one.</summary>
+    private static volatile string? _ownSessionSid;
 
     /// <summary>The SID of a session's user, or null when it has none or the name cannot be translated.</summary>
     private static string? SessionSid(uint sessionId)
@@ -205,15 +218,35 @@ public static partial class AdminHelper
         var userName = QuerySessionString(sessionId, NativeMethods.WtsUserName);
         if (string.IsNullOrEmpty(userName)) return null;
         var domainName = QuerySessionString(sessionId, NativeMethods.WtsDomainName);
+        var account = string.IsNullOrEmpty(domainName) ? userName : $@"{domainName}\{userName}";
+        return SidOf(account, name => ((SecurityIdentifier)new NTAccount(name).Translate(typeof(SecurityIdentifier))).Value);
+    }
 
+    /// <summary>
+    /// The SID <paramref name="translate"/> gives <paramref name="account"/>, or null when it gives none: a name with no
+    /// account, a lookup Windows denies, or one that fails, as on a domain-joined PC whose trust relationship with the
+    /// domain is broken.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="NTAccount.Translate"/> throws <see cref="UnauthorizedAccessException"/> for a denied lookup and
+    /// <see cref="Win32Exception"/> for a failed one. Only <see cref="IdentityNotMappedException"/> was caught, so the
+    /// other two reached App Alerts' background check, which does not catch them, and SysManager closed, for someone
+    /// who never ran it as administrator.
+    /// </remarks>
+    internal static string? SidOf(string account, Func<string, string> translate)
+    {
         try
         {
-            var account = string.IsNullOrEmpty(domainName) ? userName : $@"{domainName}\{userName}";
-            return ((SecurityIdentifier)new NTAccount(account).Translate(typeof(SecurityIdentifier))).Value;
+            return translate(account);
         }
         catch (IdentityNotMappedException ex)
         {
             Log.Debug(ex, "InteractiveSessionSid: could not translate the session account to a SID");
+            return null;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or Win32Exception)
+        {
+            Log.Warning(ex, "InteractiveSessionSid: Windows could not look up the session account's SID");
             return null;
         }
     }

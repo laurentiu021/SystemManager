@@ -551,11 +551,16 @@ reviews, and who approves a release for signing.
 - Dependencies are tracked via NuGet, every version pinned in one central file, and kept
   current by [Dependabot](.github/dependabot.yml), which also keeps the GitHub Actions
   current.
+- Every project restores from a lock file (`packages.lock.json`) that records each
+  package it resolves, the ones other packages bring in included, with its content
+  hash. CI restores in locked mode, so a build there that would resolve a different
+  version, or a package whose content changed under the same version, fails instead
+  of going ahead.
 - CI builds and runs the unit test suite on every pull request. The integration tests,
   which use real OS APIs, and the UI automation tests run in CI too, as non-blocking
   jobs: a failure there is reported but does not stop a merge.
-- CodeQL scans the C# code with its security-and-quality queries on every pull request,
-  on every push to `main` and weekly.
+- CodeQL scans the C# code and the GitHub Actions workflows with its security-and-quality
+  queries on every pull request, on every push to `main` and weekly.
 - Before anything is published, the release workflow runs the unit tests again, checks
   that the version stamped into the binary matches the tag, and starts the published
   `.exe` to confirm it runs. A separate job, run after every release and daily, confirms
@@ -588,7 +593,6 @@ reviews, and who approves a release for signing.
 - No workflow writes an expression into a script. A tag, a version, a pull request's
   title or a dispatch input reaches a `run:` step through that step's environment, so a
   quote or a line break in it stays part of the value instead of becoming a command.
-  CodeQL scans the workflows as well as the C# code.
 - **The winget publishing credential, and what it cannot reach.** Publishing to winget
   means opening a pull request against `microsoft/winget-pkgs`, which no token belonging
   to this repository can do — so the winget workflow uses a separate maintainer-held

@@ -105,7 +105,8 @@ tools/
 
 Changed a package in `Directory.Packages.props`? Run `dotnet run tools/ThirdPartyNotices.cs` from the
 repository root and commit `THIRD-PARTY-NOTICES.txt` with the change; `ThirdPartyNoticesTests` fails the
-pull request otherwise.
+pull request otherwise. Commit the `packages.lock.json` files the restore updated as well: CI restores in
+locked mode and fails on a lock file that does not match.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the deeper tour.
 

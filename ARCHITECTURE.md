@@ -14,6 +14,7 @@ Built by [laurentiu021](https://github.com/laurentiu021) · MIT licensed.
 SystemManager/                      # the repository
 ├── SysManager/                     # the solution: SysManager.sln, Directory.Build.props, and
 │   │                               #   Directory.Packages.props, which pins every package version
+│   │                               #   (each project below keeps a packages.lock.json)
 │   ├── SysManager/                 # main WPF app
 │   │   ├── Data/                   # static data files (ProcessDescriptions.json)
 │   │   ├── Models/                 # POCOs (snapshots, samples, reports, cleanup categories)

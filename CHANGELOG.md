@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.77] - 2026-12-16
+
+**A connection that drops during the speed test no longer throws away the ping and download already measured.**
+
+### Fixed
+- The HTTP speed test lost its whole result when the upload's connection dropped or was reset: the card showed an
+  error and nothing reached the history, though the ping and download were already measured. The upload now has
+  no figure in that case and the rest is kept, as for an upload the server refuses (#3648).
+- One of the download's eight connections failing made the test wait until the others finished, up to 30
+  seconds, and then fail. The download is now measured on what the other connections brought, and fails only
+  when none brought anything. The Dashboard's quick speed test runs the same test. Present since 0.16.1.
+
 ## [1.137.76] - 2026-12-16
 
 **On a laptop with two batteries, Battery Health now shows the PC's charge and a health worked out from each battery's own figures.**

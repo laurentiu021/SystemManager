@@ -684,7 +684,10 @@ Key services:
   Injectable registry root for tests; deliberately offers no permanent
   disable-updates option, only a bounded pause. `Read` returns null for a read Windows refused,
   which the tab reports as not known (`WindowsUpdateViewModel.DescribePolicy`); no policy key at all
-  is the defaults.
+  is the defaults. Before its first deferral it keeps the two deferral values as they were, kind and data, in
+  `HKLM\SOFTWARE\SysManagerWindowsUpdateBackup`, created and checked through `ProtectedMachineKey`, and writes
+  nothing when it cannot; Restore default puts them back, removing only the ones that were absent, and removes the
+  copy (#3625).
 - `DiskHealthService` — pulls SMART data through WMI. Its verdict is the sentence for
   `DiskHealthReport.Finding`, the first of Windows' failing or warning status, 90% wear, 70 °C or I/O errors, and
   `DiskHealthReport.Condition` (Fine, Watch, Failing, Unknown) follows the same finding, so every tab judges a drive

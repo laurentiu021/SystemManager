@@ -297,7 +297,8 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
         if (!DialogService.Instance.Confirm(
                 $"Defer Windows feature updates by {WindowsUpdatePolicyService.ClampDeferDays(DeferDays)} days?\n\n" +
                 "Security and quality updates keep installing normally — only large feature upgrades are held back. " +
-                "Reversible any time with \"Restore default\".",
+                "Reversible any time with \"Restore default\", which puts back the deferral this PC had before " +
+                "SysManager first set one.",
                 "Defer feature updates"))
             return;
         PolicySummary = _policy.DeferFeatureUpdates(DeferDays)
@@ -330,9 +331,13 @@ public sealed partial class WindowsUpdateViewModel : ViewModelBase
         // configuration — it clears whatever deferral and pause window the user set — and it was the
         // only one of the three that did not ask. The summary line describes the state being thrown
         // away, so the user can see what they are giving up before agreeing to it.
+        var deferral = _policy.KeepsPriorDeferral
+            ? "This clears any pause, and puts the feature-update deferral back the way it was before SysManager first "
+              + "set one."
+            : "This clears any deferral or pause you have configured.";
         if (!DialogService.Instance.Confirm(
                 "Restore Windows Update to its default settings?\n\n" +
-                $"This clears any deferral or pause you have configured. Current state: {PolicySummary}",
+                $"{deferral} Current state: {PolicySummary}",
                 "Restore update defaults"))
             return;
         PolicySummary = _policy.RestoreDefault()

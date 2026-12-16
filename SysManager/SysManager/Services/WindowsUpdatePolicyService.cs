@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.Globalization;
+using System.IO;
 using Microsoft.Win32;
 using Serilog;
 using SysManager.Helpers;
@@ -13,9 +14,10 @@ namespace SysManager.Services;
 /// <summary>
 /// Reads and writes when Windows installs updates: the documented deferral policy for feature updates
 /// (HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate), and a bounded pause through the values the Settings
-/// app's own Pause updates writes (HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings). Every change is fully
-/// reversible by clearing those values. There is intentionally NO "disable all updates" option: the strongest action
-/// is a clearly-bounded pause, so a machine is never left permanently unpatched.
+/// app's own Pause updates writes (HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings). Every change is reversible:
+/// the deferral is put back as it was before SysManager first set it, from a copy kept in
+/// <see cref="PriorDeferralPath"/>, and the pause is cleared. There is intentionally NO "disable all updates" option:
+/// the strongest action is a clearly-bounded pause, so a machine is never left permanently unpatched.
 ///
 /// The registry root is injectable so the logic can be unit-tested against a redirected
 /// HKCU subkey without administrator rights or touching real machine policy (mirrors
@@ -64,15 +66,44 @@ public sealed class WindowsUpdatePolicyService
         "PauseQualityUpdatesStartTime", "PauseQualityUpdatesEndTime",
     ];
 
+    /// <summary>The two policy values a deferral sets, which <see cref="RestoreDefault"/> puts back as they were.</summary>
+    internal static readonly string[] DeferralValues = ["DeferFeatureUpdates", "DeferFeatureUpdatesPeriodInDays"];
+
+    /// <summary>
+    /// Where <see cref="DeferralValues"/> are kept as they were before SysManager first set a deferral, relative to the
+    /// base key: under HKLM a key only administrators and Windows can change, as the other copies an elevated put-back
+    /// reads are.
+    /// </summary>
+    internal const string PriorDeferralPath = @"SOFTWARE\SysManagerWindowsUpdateBackup";
+
+    /// <summary>Set in <see cref="PriorDeferralPath"/> once the copy is complete; a value absent then was absent.</summary>
+    internal const string PriorRecordedValue = "RecordedAtUtc";
+
+    private const string PriorLabel = "Windows Update backup";
+
     private readonly RegistryKey _baseKey;
+    private readonly bool _enforceProtection;
 
     /// <summary>
     /// Creates the service over a registry root. Defaults to
     /// <see cref="Registry.LocalMachine"/> (real machine policy, needs admin); tests pass a
     /// redirected root (an HKCU subkey) to avoid admin and machine writes.
     /// </summary>
-    public WindowsUpdatePolicyService(RegistryKey? baseKey = null)
-        => _baseKey = baseKey ?? Registry.LocalMachine;
+    /// <param name="baseKey">The registry root: HKLM unless a test passes another.</param>
+    /// <param name="enforceProtection">
+    /// Whether the kept copy's key must be protected from standard-user writes; always over HKLM.
+    /// </param>
+    public WindowsUpdatePolicyService(RegistryKey? baseKey = null, bool enforceProtection = false)
+    {
+        _baseKey = baseKey ?? Registry.LocalMachine;
+        _enforceProtection = ProtectedMachineKey.MustEnforce(_baseKey, enforceProtection);
+    }
+
+    /// <summary>
+    /// Whether a copy of the deferral as it was before SysManager first set one is kept, so <see cref="RestoreDefault"/>
+    /// puts that back rather than removing the deferral.
+    /// </summary>
+    public bool KeepsPriorDeferral => ReadPriorDeferral() is not null;
 
     /// <summary>
     /// Whether this edition of Windows applies a feature-update deferral. Windows Update for Business, which the
@@ -139,9 +170,15 @@ public sealed class WindowsUpdatePolicyService
     /// Defers feature updates by the given number of days (quality/security updates keep
     /// flowing). Returns false if the write was denied (no elevation).
     /// </summary>
+    /// <remarks>
+    /// The deferral values are kept first as they are, the first time only, and nothing is written when they cannot
+    /// be. It used to write over a deferral the user, another program or a work policy had set, and Restore default
+    /// then removed it, so a PC with its own 90-day deferral had none afterwards.
+    /// </remarks>
     public bool DeferFeatureUpdates(int days)
     {
         var clamped = ClampDeferDays(days);
+        if (!KeepPriorDeferral()) return false;
         return Write(PolicyPath, key =>
         {
             key.SetValue("DeferFeatureUpdates", 1, RegistryValueKind.DWord);
@@ -170,21 +207,102 @@ public sealed class WindowsUpdatePolicyService
     }
 
     /// <summary>
-    /// Restores default behavior by removing all the values SysManager sets: the deferral, the pause, and the pause an
-    /// earlier version wrote into the policy key. Returns false if the write was denied.
+    /// Restores default behavior: puts the deferral back as it was before SysManager first set one, or removes it when
+    /// no copy is kept, and clears the pause and the pause an earlier version wrote into the policy key. Returns false
+    /// if the write was denied.
     /// </summary>
     public bool RestoreDefault()
     {
-        string[] names = ["DeferFeatureUpdates", "DeferFeatureUpdatesPeriodInDays", .. PolicyPauseValues];
+        var prior = ReadPriorDeferral();
         var policy = Write(PolicyPath, key =>
         {
-            foreach (var name in names)
+            foreach (var name in DeferralValues)
+            {
+                if (prior is not null && prior.TryGetValue(name, out var was)) key.SetValue(name, was.Data, was.Kind);
+                else key.DeleteValue(name, throwOnMissingValue: false);
+            }
+            foreach (var name in PolicyPauseValues)
             {
                 try { key.DeleteValue(name, throwOnMissingValue: false); }
                 catch (System.Security.SecurityException) { /* best-effort per-value */ }
             }
-        }, "restore default update policy");
+        }, prior is null ? "restore default update policy" : "put back the update policy it had before");
+        if (policy && prior is not null) ForgetPriorDeferral();
         return ClearSettingsPause() && policy;
+    }
+
+    /// <summary>
+    /// Keeps <see cref="DeferralValues"/> as they are in <see cref="PriorDeferralPath"/>, unless a copy is kept already:
+    /// the first one is what was there before SysManager. True when the copy is kept.
+    /// </summary>
+    private bool KeepPriorDeferral()
+    {
+        try
+        {
+            using (var kept = _baseKey.OpenSubKey(PriorDeferralPath))
+            {
+                if (kept?.GetValue(PriorRecordedValue) is not null) return true;
+            }
+
+            using var policy = _baseKey.OpenSubKey(PolicyPath);
+            using var prior = ProtectedMachineKey.OpenOrCreate(_baseKey, PriorDeferralPath, _enforceProtection, PriorLabel);
+            foreach (var name in DeferralValues)
+            {
+                // A copy cut short before it was marked complete is written again from the start.
+                prior.DeleteValue(name, throwOnMissingValue: false);
+                if (policy?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is { } data)
+                    prior.SetValue(name, data, policy.GetValueKind(name));
+            }
+            prior.SetValue(PriorRecordedValue,
+                DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture), RegistryValueKind.String);
+            Log.Information("WU policy: kept the deferral as it was before SysManager first set one");
+            return true;
+        }
+        catch (System.Security.SecurityException ex) { Log.Warning("WU policy: the deferral could not be kept: {Error}", ex.Message); }
+        catch (UnauthorizedAccessException ex) { Log.Warning("WU policy: the deferral could not be kept: {Error}", ex.Message); }
+        catch (InvalidDataException ex) { Log.Warning("WU policy: the deferral could not be kept: {Error}", ex.Message); }
+        catch (IOException ex) { Log.Warning("WU policy: the deferral could not be kept: {Error}", ex.Message); }
+        return false;
+    }
+
+    /// <summary>
+    /// The deferral values as they were before SysManager first set one, by name, with their kind; a name absent was
+    /// absent. Null when no complete copy is kept, or when its key could be changed by a standard user, since Restore
+    /// default would write what it holds as administrator.
+    /// </summary>
+    private Dictionary<string, (object Data, RegistryValueKind Kind)>? ReadPriorDeferral()
+    {
+        try
+        {
+            using var prior = _baseKey.OpenSubKey(PriorDeferralPath);
+            if (prior?.GetValue(PriorRecordedValue) is null) return null;
+            if (_enforceProtection && !ProtectedMachineKey.IsTrusted(_baseKey, prior))
+            {
+                Log.Warning("WU policy: the kept deferral is in a key a standard user can change, so it is not used");
+                return null;
+            }
+
+            Dictionary<string, (object Data, RegistryValueKind Kind)> values = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in DeferralValues)
+            {
+                if (prior.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is { } data)
+                    values[name] = (data, prior.GetValueKind(name));
+            }
+            return values;
+        }
+        catch (System.Security.SecurityException ex) { Log.Debug("WU policy: the kept deferral could not be read: {Error}", ex.Message); }
+        catch (UnauthorizedAccessException ex) { Log.Debug("WU policy: the kept deferral could not be read: {Error}", ex.Message); }
+        catch (IOException ex) { Log.Debug("WU policy: the kept deferral could not be read: {Error}", ex.Message); }
+        return null;
+    }
+
+    /// <summary>Removes the kept copy once it is put back, so the next deferral keeps what is there then.</summary>
+    private void ForgetPriorDeferral()
+    {
+        try { _baseKey.DeleteSubKeyTree(PriorDeferralPath, throwOnMissingSubKey: false); }
+        catch (System.Security.SecurityException ex) { Log.Warning("WU policy: the kept deferral could not be removed: {Error}", ex.Message); }
+        catch (UnauthorizedAccessException ex) { Log.Warning("WU policy: the kept deferral could not be removed: {Error}", ex.Message); }
+        catch (IOException ex) { Log.Warning("WU policy: the kept deferral could not be removed: {Error}", ex.Message); }
     }
 
     private bool ClearPolicyPause() => ClearIfPresent(PolicyPath, PolicyPauseValues, "clear the pause in the update policy");

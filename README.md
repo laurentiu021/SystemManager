@@ -928,7 +928,8 @@ Across the tab:
   Windows auto-resumes), or restore defaults. The deferral uses the documented Windows
   Update policy, and the pause the same values as Pause updates in Windows Settings,
   which shows it and can resume it early. Windows Home does not apply the deferral, so
-  on Home it is not offered and the tab says why; pausing works on every edition. Both are fully reversible. No "disable
+  on Home it is not offered and the tab says why; pausing works on every edition. Both are fully reversible:
+  restoring defaults puts back the deferral the PC had before SysManager first set one, or none. No "disable
   updates forever" option by design — the strongest action is a bounded pause, so
   the machine is never left permanently unpatched. If Windows will not let it read
   the current settings, the tab says so rather than showing the defaults.
@@ -3351,8 +3352,13 @@ To remove it completely:
      variable (needs administrator rights)
    - `HKEY_LOCAL_MACHINE\SOFTWARE\SysManagerServiceStartupLedger`, only if you turned a service off
      (needs administrator rights)
-   - `%SystemRoot%\System32\drivers\etc\hosts.bak`, only if DNS & Hosts saved the hosts file (needs
-     administrator rights)
+   - `HKEY_LOCAL_MACHINE\SOFTWARE\SysManagerWindowsUpdateBackup`, only if you deferred feature updates on
+     **Windows Update** and have not pressed **Restore default** since (needs administrator rights)
+   - `%SystemRoot%\System32\drivers\etc\hosts.bak`, only if SysManager made it (needs administrator
+     rights). A save in DNS & Hosts keeps a copy only when there is none yet, so a `hosts.bak` you or
+     another program made earlier stays yours: the save says when it kept a copy, and the question
+     **Restore original** asks says when the copy was made. If it is older than your first save, keep it.
+     To have the hosts file back as it was, press **Restore original** before deleting anything
 
    Do step 1 first: deleting these removes the copies Undo Changes puts back from.
 
@@ -3419,9 +3425,11 @@ pull request whose notices no longer match the packages the exe carries.
 2. If the PC feels slow, press **Why is it slow?** at the top of the Dashboard. It lists what it
    found, worst first, each with the tab that deals with it.
 3. Open **Network › Ping** and press **Start** — live ping begins.
-4. For anything in Windows Update, System Fixes (SFC/DISM), or system-wide app
-   updates, press **Run as administrator** in the banner at the top of the page. The app
-   relaunches elevated, and the banner turns golden to show it.
+4. To install updates, change when they install, run System Fixes (SFC/DISM) or update apps
+   system-wide, press **Run as administrator** in the banner at the top of the page. The app
+   relaunches elevated, and the banner turns golden to show it. The one exception is the
+   PSWindowsUpdate module that Windows Update's history view uses: install it from a normal,
+   non-administrator session (see [Windows Update](#windows-update-windows-update-agent-com-api)).
 
 ## Documentation
 

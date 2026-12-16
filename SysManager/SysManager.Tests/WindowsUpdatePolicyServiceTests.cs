@@ -101,6 +101,82 @@ public sealed class WindowsUpdatePolicyServiceTests : IDisposable
         Assert.Empty(settings.GetValueNames());
     }
 
+    // ── The deferral the PC had before (#3625) ──
+
+    /// <summary>A deferral as Windows Update for Business, another tool or a work policy sets it.</summary>
+    private void GivenADeferralOf(int days)
+    {
+        using var policy = _root.CreateSubKey(PolicyKey, writable: true)!;
+        policy.SetValue("DeferFeatureUpdates", 1, RegistryValueKind.DWord);
+        policy.SetValue("DeferFeatureUpdatesPeriodInDays", days, RegistryValueKind.DWord);
+    }
+
+    /// <summary>
+    /// Restore default puts back the deferral the PC had before SysManager first set one, not none (#3625). The copy is
+    /// the first one: a second deferral does not replace it.
+    /// </summary>
+    [Fact]
+    public void RestoreDefault_PutsBackTheDeferralThePcHadBefore()
+    {
+        GivenADeferralOf(90);
+
+        Assert.True(_svc.DeferFeatureUpdates(30));
+        Assert.Equal(30, _svc.Read(Now)?.FeatureDeferDays);
+        Assert.True(_svc.DeferFeatureUpdates(60));
+        Assert.True(_svc.KeepsPriorDeferral);
+        Assert.True(_svc.RestoreDefault());
+
+        var restored = _svc.Read(Now);
+        Assert.NotNull(restored);
+        Assert.True(restored.DeferFeatureUpdates);
+        Assert.Equal(90, restored.FeatureDeferDays);
+        using (var policy = _root.OpenSubKey(PolicyKey)!)
+            Assert.Equal(RegistryValueKind.DWord, policy.GetValueKind("DeferFeatureUpdatesPeriodInDays"));
+        Assert.Null(_root.OpenSubKey(WindowsUpdatePolicyService.PriorDeferralPath));
+        Assert.False(_svc.KeepsPriorDeferral);
+    }
+
+    /// <summary>With no deferral before, Restore default removes the one SysManager set, and the copy with it.</summary>
+    [Fact]
+    public void RestoreDefault_WithNoDeferralBefore_RemovesTheOneSet()
+    {
+        Assert.True(_svc.DeferFeatureUpdates(30));
+        Assert.True(_svc.RestoreDefault());
+
+        using (var policy = _root.OpenSubKey(PolicyKey)!)
+            Assert.Empty(policy.GetValueNames());
+        Assert.Null(_root.OpenSubKey(WindowsUpdatePolicyService.PriorDeferralPath));
+    }
+
+    /// <summary>
+    /// A deferral whose copy cannot be kept is not written: the deferral already there stays as it was, since nothing
+    /// could put it back.
+    /// </summary>
+    [Fact]
+    public void DeferFeatureUpdates_WhenTheCopyCannotBeKept_ChangesNothing()
+    {
+        GivenADeferralOf(90);
+        using var software = _root.OpenSubKey("SOFTWARE",
+            RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryRights.ReadKey | RegistryRights.ChangePermissions)!;
+        using var identity = WindowsIdentity.GetCurrent();
+        var deny = new RegistryAccessRule(identity.User!, RegistryRights.CreateSubKey, AccessControlType.Deny);
+        var security = software.GetAccessControl(AccessControlSections.Access);
+        security.AddAccessRule(deny);
+        software.SetAccessControl(security);
+        try
+        {
+            Assert.False(_svc.DeferFeatureUpdates(30));
+        }
+        finally
+        {
+            security.RemoveAccessRuleSpecific(deny);
+            software.SetAccessControl(security);
+        }
+
+        Assert.Equal(90, _svc.Read(Now)?.FeatureDeferDays);
+        Assert.Null(_root.OpenSubKey(WindowsUpdatePolicyService.PriorDeferralPath));
+    }
+
     // ── The pause Windows applies (#2726) ──
     //
     // The pause went into the policy key as start and end times. The policy has only a start date, and a pause there

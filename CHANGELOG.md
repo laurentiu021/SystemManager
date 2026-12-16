@@ -10,6 +10,30 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.63] - 2026-12-16
+
+**Run as administrator with another account's password, SysManager no longer opens a network share named in that account's settings.**
+
+### Fixed
+- Elevated as another account, New App Alerts watches the signed-in person's own install folder, read from their
+  settings, which that person can change. A network share named there was opened as the administrator, so Windows
+  signed in to the computer holding it with the administrator's account. Only a path on one of this PC's drives is
+  taken now, for New App Alerts and everything else that reads the signed-in person's folders.
+
+## [1.137.62] - 2026-12-16
+
+**An update starts the new version only if it is still the one checked, and Go back is refused while SysManager runs as administrator.**
+
+### Fixed
+- An update checked the new build on the way in, then wrote it beside SysManager's own file and moved it over it by
+  name, in a folder your account can write to, and started whatever was there, with SysManager's elevation and no
+  prompt. The installed file is now opened so it cannot be changed, checked against the same checksum, and started
+  only if it matches. A build that does not match is not started, and the next start says why.
+- Go back to the previous version starts the copy kept in your profile, checked only against a checksum kept beside
+  it in the same folder, which anything running as your account can replace along with it. From an elevated
+  SysManager that ran as administrator with no prompt. It is refused while SysManager runs as administrator, and
+  says to go back from a normal session.
+
 ## [1.137.61] - 2026-12-16
 
 **Restarting Explorer and rebuilding the icon cache no longer hand your desktop to another account.**

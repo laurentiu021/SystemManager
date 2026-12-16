@@ -16,6 +16,52 @@ namespace SysManager.Tests;
 /// </summary>
 public class ProcessManagerServiceTests
 {
+    [Fact]
+    public void ImagePath_OfThisProcess_IsItsExe_AndAnotherStartTimeGivesNothing()
+    {
+        using var self = Process.GetCurrentProcess();
+        var created = self.StartTime.ToFileTime();
+
+        Assert.Equal(Environment.ProcessPath, ProcessManagerService.ImagePath(self.Id, created), ignoreCase: true);
+        Assert.Equal(Environment.ProcessPath, ProcessManagerService.ImagePath(self.Id, 0), ignoreCase: true);
+        // The ID now names a process that did not start then: a program that took a reused ID.
+        Assert.Equal("", ProcessManagerService.ImagePath(self.Id, created - TimeSpan.TicksPerSecond));
+    }
+
+    [Fact]
+    public void ImagePath_OfAProtectedProcess_IsRead()
+    {
+        // Windows refuses a protected process the right to read its memory, which MainModule asks for, even to an
+        // administrator; the limited-information handle is granted. Defender's engine runs as SYSTEM, which a standard
+        // user cannot open at all, so the case needs an administrator.
+        using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+        {
+            if (!new System.Security.Principal.WindowsPrincipal(identity)
+                    .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))
+            {
+                Assert.Skip("Not run as administrator, and a standard user cannot open a SYSTEM process.");
+                return;
+            }
+        }
+        var defender = Process.GetProcessesByName("MsMpEng");
+        try
+        {
+            if (defender.Length == 0)
+            {
+                Assert.Skip("Microsoft Defender's engine is not running here, so there is no protected process to read.");
+                return;
+            }
+
+            var path = ProcessManagerService.ImagePath(defender[0].Id, 0);
+
+            Assert.EndsWith("MsMpEng.exe", path, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            foreach (var p in defender) p.Dispose();
+        }
+    }
+
     private readonly ProcessManagerService _service = new();
 
     [Fact]

@@ -10,6 +10,25 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.66] - 2026-12-16
+
+**Process Manager shows where your administrator and protected programs run from, Standby List Cleaner no longer leaves a Windows privilege switched on after a purge, and Right-Click Menu reads an entry you hid as hidden.**
+
+### Fixed
+- Standby List Cleaner switched on the Windows privilege that empties the standby list and never switched it off,
+  so every program SysManager started after a purge (PowerShell, winget, DISM, the file checker, Explorer) ran
+  with it on. It is now on only while the purge runs, and put back the way it was right after. Present since the
+  tab was added in 1.42.0.
+- Process Manager read a program's file through a request for the right to read its memory, which Windows
+  refuses for protected processes such as Microsoft Defender's engine, so those rows had no path, no signature
+  and no Open file location. It now asks only for what it needs, and checks the start time on the same handle:
+  when Windows had already given the process's ID to another program, the row showed that program's path,
+  description and signature. Present since the tab was added in 0.9.0.
+- Run as administrator with another account's password, Right-Click Menu read the administrator's view of the
+  menu, which leaves out the per-user key it writes to hide a verb Windows protects. A verb hidden that way read
+  as shown, and turning it back on reported success without reading that key. It now reads the signed-in
+  account's key as well. Present since 1.137.42.
+
 ## [1.137.65] - 2026-12-16
 
 **Run as administrator with another account's password, the clean-up tabs no longer act on that administrator's files as if they were yours.**

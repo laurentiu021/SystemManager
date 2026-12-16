@@ -128,7 +128,7 @@ public sealed partial class ProcessManagerService
             // FileVersionInfo / File.Exists cost for a process it doesn't.
             if (known is null || !known.Contains(new ProcessIdentity(p.Pid, entry.StartTime, entry.Name)))
             {
-                entry.FilePath = MainModulePath(p.Pid);
+                entry.FilePath = ImagePath(p.Pid, p.Created);
                 // Its own read, so a program whose file was renamed while it runs loses only its description,
                 // not the whole list (#2718).
                 entry.Description = FileDescription.Of(entry.FilePath, _readDescription);
@@ -224,24 +224,61 @@ public sealed partial class ProcessManagerService
             if (started is { } expected && StartTimeOf(p) is { } actual
                 && Math.Abs((actual - expected).TotalSeconds) >= 1)
                 return (null, null);
-            return (p.ProcessName, MainModulePath(pid));
+            return (p.ProcessName, ImagePath(pid, 0));
         }
         catch (ArgumentException) { return (null, null); }                // it exited
         catch (InvalidOperationException) { return (null, null); }        // it exited while being read
     }
 
-    /// <summary>The file process <paramref name="pid"/> runs from, or "" when Windows will not say.</summary>
-    private static string MainModulePath(int pid)
+    /// <summary>
+    /// The file process <paramref name="pid"/> runs from, or "" when Windows will not say or the process with that ID
+    /// did not start at <paramref name="created"/> (a FILETIME; 0 checks nothing).
+    /// </summary>
+    /// <remarks>
+    /// Through <c>QueryFullProcessImageNameW</c> on a handle opened only for limited information, which Windows grants
+    /// for the user's own elevated processes and for protected ones. <c>Process.MainModule</c> asked for the right to
+    /// read the process's memory, so those rows had no path, no signature and no Open file location. The start time is
+    /// read from the same handle: an ID Windows gave to another program since the list was read leaves the row without
+    /// a path rather than with that program's path, description and signature.
+    /// </remarks>
+    internal static string ImagePath(int pid, long created)
     {
-        try
+        using var handle = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (handle.IsInvalid) return "";
+        if (created != 0
+            && (!GetProcessTimes(handle, out var started, out _, out _, out _) || started != created))
+            return "";
+
+        for (var size = 512; size <= 32768; size *= 4)
         {
-            using var p = Process.GetProcessById(pid);
-            return p.MainModule?.FileName ?? "";
+            var buffer = new char[size];
+            var length = size;
+            if (QueryFullProcessImageName(handle, 0, buffer, ref length)) return new string(buffer, 0, length);
+            if (Marshal.GetLastPInvokeError() != ErrorInsufficientBuffer) return "";
         }
-        catch (ArgumentException) { return ""; }                        // it exited
-        catch (InvalidOperationException) { return ""; }                // access denied or process exited
-        catch (System.ComponentModel.Win32Exception) { return ""; }    // access denied or process exited
+        return "";
     }
+
+    /// <summary>PROCESS_QUERY_LIMITED_INFORMATION.</summary>
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    /// <summary>ERROR_INSUFFICIENT_BUFFER.</summary>
+    private const int ErrorInsufficientBuffer = 122;
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial Microsoft.Win32.SafeHandles.SafeProcessHandle OpenProcess(
+        uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetProcessTimes(Microsoft.Win32.SafeHandles.SafeProcessHandle process,
+        out long creationTime, out long exitTime, out long kernelTime, out long userTime);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", SetLastError = true,
+        StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool QueryFullProcessImageName(Microsoft.Win32.SafeHandles.SafeProcessHandle process,
+        uint flags, [Out] char[] exeName, ref int size);
 
     // ── The system's process list ────────────────────────────────────────────
 

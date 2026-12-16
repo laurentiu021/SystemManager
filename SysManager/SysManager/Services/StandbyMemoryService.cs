@@ -75,67 +75,142 @@ public sealed partial class StandbyMemoryService
     /// Enable the required privilege and purge the standby list. Returns true on success;
     /// otherwise sets <paramref name="error"/> (typically "needs administrator").
     /// </summary>
-    public bool TryPurgeStandbyList(out string error)
+    public bool TryPurgeStandbyList(out string error) => TryPurgeStandbyList(PurgeStandbyList, out error);
+
+    /// <summary>
+    /// <see cref="TryPurgeStandbyList(out string)"/> with the purge itself given by <paramref name="purge"/>, which
+    /// returns an NTSTATUS, so a test can see the privilege's state around it without emptying the real list.
+    /// </summary>
+    /// <remarks>
+    /// The privilege is enabled for the purge and put back as it was right after. It used to stay enabled for the rest
+    /// of the elevated process's life, and every program SysManager started after a purge (PowerShell, winget, DISM,
+    /// SFC, Explorer) got a copy of the token with it on.
+    /// </remarks>
+    internal static bool TryPurgeStandbyList(Func<int> purge, out string error)
     {
         error = "";
+        ProfilePrivilege privilege;
         try
         {
-            EnableProfilePrivilege();
+            privilege = ProfilePrivilege.Enable();
         }
         catch (UnauthorizedAccessException ex) { error = ex.Message; return false; }
         catch (Win32Exception ex) { error = $"Could not enable the required privilege ({ex.Message})."; return false; }
         catch (DllNotFoundException ex) { error = $"Memory API unavailable: {ex.Message}"; return false; }
 
+        using (privilege)
+        {
+            try
+            {
+                int status = purge();
+                if (status != NativeMethods.StatusSuccess)
+                {
+                    error = status == NativeMethods.StatusPrivilegeNotHeld
+                        ? "Purging the standby list requires administrator rights."
+                        : $"The system rejected the purge (NTSTATUS 0x{status:X8}).";
+                    return false;
+                }
+                return true;
+            }
+            catch (DllNotFoundException ex) { error = $"Memory API unavailable: {ex.Message}"; return false; }
+        }
+    }
+
+    private static int PurgeStandbyList()
+    {
         IntPtr buffer = Marshal.AllocHGlobal(sizeof(int));
         try
         {
             Marshal.WriteInt32(buffer, NativeMethods.MemoryPurgeStandbyList);
-            int status = NativeMethods.NtSetSystemInformation(NativeMethods.SystemMemoryListInformation, buffer, sizeof(int));
-            if (status != NativeMethods.StatusSuccess)
-            {
-                error = status == NativeMethods.StatusPrivilegeNotHeld
-                    ? "Purging the standby list requires administrator rights."
-                    : $"The system rejected the purge (NTSTATUS 0x{status:X8}).";
-                return false;
-            }
-            return true;
+            return NativeMethods.NtSetSystemInformation(NativeMethods.SystemMemoryListInformation, buffer, sizeof(int));
         }
-        catch (DllNotFoundException ex) { error = $"Memory API unavailable: {ex.Message}"; return false; }
         finally { Marshal.FreeHGlobal(buffer); }
     }
 
-    private static void EnableProfilePrivilege()
+    /// <summary>
+    /// Whether SeProfileSingleProcessPrivilege is enabled on SysManager's own token now; null when the token cannot be
+    /// asked.
+    /// </summary>
+    internal static bool? IsProfilePrivilegeEnabled()
     {
-        if (!NativeMethods.OpenProcessToken(NativeMethods.GetCurrentProcess(),
-                NativeMethods.TOKEN_QUERY | NativeMethods.TOKEN_ADJUST_PRIVILEGES, out IntPtr hToken))
-            throw new Win32Exception(Marshal.GetLastPInvokeError(), "OpenProcessToken failed.");
+        if (!NativeMethods.OpenProcessToken(NativeMethods.GetCurrentProcess(), NativeMethods.TOKEN_QUERY, out var raw))
+            return null;
+        using var token = new Microsoft.Win32.SafeHandles.SafeAccessTokenHandle(raw);
+        if (!NativeMethods.LookupPrivilegeValue(null, ProfilePrivilege.Name, out var luid)) return null;
+        var set = new NativeMethods.PRIVILEGE_SET { PrivilegeCount = 1, Control = 0, Luid = luid };
+        return NativeMethods.PrivilegeCheck(token, ref set, out var enabled) ? enabled : null;
+    }
 
-        try
+    /// <summary>
+    /// SeProfileSingleProcessPrivilege enabled on SysManager's own token for as long as this is held; disposing it puts
+    /// the privilege back as it was.
+    /// </summary>
+    private sealed class ProfilePrivilege : IDisposable
+    {
+        internal const string Name = "SeProfileSingleProcessPrivilege";
+
+        private readonly Microsoft.Win32.SafeHandles.SafeAccessTokenHandle _token;
+        private NativeMethods.TOKEN_PRIVILEGES _previous;
+
+        private ProfilePrivilege(Microsoft.Win32.SafeHandles.SafeAccessTokenHandle token,
+            NativeMethods.TOKEN_PRIVILEGES previous)
         {
-            if (!NativeMethods.LookupPrivilegeValue(null, "SeProfileSingleProcessPrivilege", out NativeMethods.LUID luid))
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "LookupPrivilegeValue failed.");
-
-            var privileges = new NativeMethods.TOKEN_PRIVILEGES
-            {
-                PrivilegeCount = 1,
-                Luid = luid,
-                Attributes = NativeMethods.SE_PRIVILEGE_ENABLED,
-            };
-
-            // AdjustTokenPrivileges returns true even when the privilege isn't held —
-            // the real signal is GetLastError == ERROR_NOT_ALL_ASSIGNED.
-            if (!NativeMethods.AdjustTokenPrivileges(hToken, false, ref privileges, 0, IntPtr.Zero, IntPtr.Zero))
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "AdjustTokenPrivileges failed.");
-
-            int lastError = Marshal.GetLastPInvokeError();
-            if (lastError == NativeMethods.ERROR_NOT_ALL_ASSIGNED)
-                throw new UnauthorizedAccessException("Purging the standby list requires administrator rights.");
-            if (lastError != NativeMethods.ERROR_SUCCESS)
-                throw new Win32Exception(lastError, "AdjustTokenPrivileges reported an error.");
+            _token = token;
+            _previous = previous;
         }
-        finally
+
+        internal static ProfilePrivilege Enable()
         {
-            NativeMethods.CloseHandle(hToken);
+            if (!NativeMethods.OpenProcessToken(NativeMethods.GetCurrentProcess(),
+                    NativeMethods.TOKEN_QUERY | NativeMethods.TOKEN_ADJUST_PRIVILEGES, out IntPtr raw))
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "OpenProcessToken failed.");
+            var token = new Microsoft.Win32.SafeHandles.SafeAccessTokenHandle(raw);
+            var handedOver = false;
+
+            try
+            {
+                if (!NativeMethods.LookupPrivilegeValue(null, Name, out NativeMethods.LUID luid))
+                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "LookupPrivilegeValue failed.");
+
+                var privileges = new NativeMethods.TOKEN_PRIVILEGES
+                {
+                    PrivilegeCount = 1,
+                    Luid = luid,
+                    Attributes = NativeMethods.SE_PRIVILEGE_ENABLED,
+                };
+
+                // AdjustTokenPrivileges returns true even when the privilege isn't held —
+                // the real signal is GetLastError == ERROR_NOT_ALL_ASSIGNED. The state before is kept, so that it is
+                // the state put back: a privilege that was already on stays on.
+                if (!NativeMethods.AdjustTokenPrivileges(token, false, ref privileges,
+                        (uint)Marshal.SizeOf<NativeMethods.TOKEN_PRIVILEGES>(), out var previous, out _))
+                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "AdjustTokenPrivileges failed.");
+
+                int lastError = Marshal.GetLastPInvokeError();
+                if (lastError == NativeMethods.ERROR_NOT_ALL_ASSIGNED)
+                    throw new UnauthorizedAccessException("Purging the standby list requires administrator rights.");
+                if (lastError != NativeMethods.ERROR_SUCCESS)
+                    throw new Win32Exception(lastError, "AdjustTokenPrivileges reported an error.");
+
+                handedOver = true;
+                return new ProfilePrivilege(token, previous);
+            }
+            finally
+            {
+                if (!handedOver) token.Dispose();
+            }
+        }
+
+        public void Dispose()
+        {
+            // A previous state with no entry means nothing changed (the privilege was on already).
+            if (_previous.PrivilegeCount > 0
+                && !NativeMethods.AdjustTokenPrivileges(_token, false, ref _previous, 0, IntPtr.Zero, IntPtr.Zero))
+            {
+                Log.Warning("The standby purge's privilege could not be put back. (Win32 {Error})",
+                    Marshal.GetLastPInvokeError());
+            }
+            _token.Dispose();
         }
     }
 
@@ -215,10 +290,6 @@ public sealed partial class StandbyMemoryService
         [LibraryImport("kernel32.dll")]
         internal static partial IntPtr GetCurrentProcess();
 
-        [LibraryImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool CloseHandle(IntPtr hObject);
-
         [LibraryImport("advapi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static partial bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
@@ -231,11 +302,37 @@ public sealed partial class StandbyMemoryService
         [LibraryImport("advapi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static partial bool AdjustTokenPrivileges(
-            IntPtr tokenHandle,
+            Microsoft.Win32.SafeHandles.SafeAccessTokenHandle tokenHandle,
             [MarshalAs(UnmanagedType.Bool)] bool disableAllPrivileges,
             ref TOKEN_PRIVILEGES newState,
             uint bufferLength,
             IntPtr previousState,
             IntPtr returnLength);
+
+        [LibraryImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool AdjustTokenPrivileges(
+            Microsoft.Win32.SafeHandles.SafeAccessTokenHandle tokenHandle,
+            [MarshalAs(UnmanagedType.Bool)] bool disableAllPrivileges,
+            ref TOKEN_PRIVILEGES newState,
+            uint bufferLength,
+            out TOKEN_PRIVILEGES previousState,
+            out uint returnLength);
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct PRIVILEGE_SET
+        {
+            public uint PrivilegeCount;
+            public uint Control;
+            public LUID Luid;
+            public uint Attributes;
+        }
+
+        [LibraryImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool PrivilegeCheck(
+            Microsoft.Win32.SafeHandles.SafeAccessTokenHandle clientToken,
+            ref PRIVILEGE_SET requiredPrivileges,
+            [MarshalAs(UnmanagedType.Bool)] out bool pfResult);
     }
 }

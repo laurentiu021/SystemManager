@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.61] - 2026-12-16
+
+**Restarting Explorer and rebuilding the icon cache no longer hand your desktop to another account.**
+
+### Fixed
+- Run as administrator with another account's password, SysManager is that administrator inside your session.
+  Restart Explorer (System Fixes and Right-Click Menu) and Rebuild icon cache ended your Explorer and started a new
+  one from SysManager, so the taskbar and desktop that came back ran as the administrator, with their Start menu and
+  files, and everything opened from them ran as that account; the icon cache cleared was the administrator's too.
+  All three now refuse in that case and say how to run them, and a Right-Click Menu preset that needs a restart
+  says the new menu shows after you sign out and back in.
+
 ## [1.137.60] - 2026-12-16
 
 **SysManager loads NVIDIA's driver library only from Windows' own folder.**

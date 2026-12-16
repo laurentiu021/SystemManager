@@ -17,7 +17,7 @@ namespace SysManager.Helpers;
 /// "my taskbar is frozen" and "my desktop disappeared" are what a user actually reports. Routing both
 /// through one helper keeps the kill loop from drifting between copies, the same reason
 /// <see cref="RecycleBinHelper"/> exists.
-/// <para><see cref="Stop()"/> and <see cref="Start"/> are separate from <see cref="Restart"/> because
+/// <para><see cref="Stop()"/> and <see cref="Start"/> are separate from <see cref="Restart()"/> because
 /// rebuilding the icon cache has to happen BETWEEN them: Explorer holds those .db files open, so a
 /// delete attempted while it runs fails on exactly the files that are caching the wrong icons.</para>
 /// </remarks>
@@ -141,11 +141,38 @@ public static class ExplorerShell
         }
     }
 
-    /// <summary>Stops the Explorer in SysManager's own session and brings one back.</summary>
-    public static void Restart()
+    /// <summary>
+    /// Whether SysManager may end and start the shell in its session: only when it runs as the account signed in to it.
+    /// </summary>
+    /// <remarks>
+    /// Run as administrator with another account's password, SysManager is that administrator inside the signed-in
+    /// person's session (#2826). Ending their Explorer and starting <c>explorer.exe</c> from here gave them a shell
+    /// running as the administrator, with the administrator's profile, Start menu and files, and everything they then
+    /// opened from it ran as that account. The icon cache swept was the administrator's as well. Fails closed, as
+    /// <see cref="AdminHelper.RunsAsTheSignedInAccount"/> does.
+    /// </remarks>
+    public static bool MayRestart() => AdminHelper.RunsAsTheSignedInAccount();
+
+    /// <summary>
+    /// Stops the Explorer in SysManager's own session and brings one back; false, with nothing done, when
+    /// <see cref="MayRestart"/> says no.
+    /// </summary>
+    public static bool Restart() => Restart(MayRestart, Stop, Start);
+
+    /// <summary><see cref="Restart()"/> over <paramref name="mayRestart"/>, <paramref name="stop"/> and
+    /// <paramref name="start"/>.</summary>
+    /// <remarks>A seam, so a test can pin the refusal without ending a real shell.</remarks>
+    internal static bool Restart(Func<bool> mayRestart, Action stop, Action start)
     {
-        Stop();
-        Start();
+        if (!mayRestart())
+        {
+            Log.Warning("Explorer not restarted: SysManager does not run as the account signed in to this session");
+            return false;
+        }
+
+        stop();
+        start();
+        return true;
     }
 
     /// <summary>What one sweep of the cache folder managed to remove.</summary>

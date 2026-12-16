@@ -500,11 +500,9 @@ public sealed partial class SystemFixesViewModel : ElevatedViewModelBase
             return;
         }
 
-        await RunShellFixAsync("Explorer restart", () =>
-        {
-            ExplorerShell.Restart();
-            return "Explorer restarted — the taskbar and desktop have been rebuilt.";
-        });
+        await RunShellFixAsync("Explorer restart", () => ExplorerShell.Restart()
+            ? "Explorer restarted — the taskbar and desktop have been rebuilt."
+            : "Explorer was not restarted. " + AdminHelper.NotTheSignedInAccountAdvice);
     }
 
     /// <summary>
@@ -535,6 +533,10 @@ public sealed partial class SystemFixesViewModel : ElevatedViewModelBase
 
         await RunShellFixAsync("Icon cache rebuild", () =>
         {
+            // Ended and started as another account, the shell would come back as that account (ExplorerShell.MayRestart).
+            if (!ExplorerShell.MayRestart())
+                return "The icon cache was not rebuilt. " + AdminHelper.NotTheSignedInAccountAdvice;
+
             // Stop -> delete -> start, and the start happens even if the delete throws: leaving the
             // user without a desktop would be far worse than a cache that did not clear.
             ExplorerShell.Stop();

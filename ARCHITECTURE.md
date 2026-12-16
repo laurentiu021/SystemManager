@@ -2645,7 +2645,8 @@ Key utility classes that don't fit neatly into Services or ViewModels (not an ex
   of truth and their tests never touch the real bin. `SendToRecycleBin` is the one `SHFileOperation` recycle, shared by Shortcut Cleaner and the
   Uninstaller's leftovers; its `RecycleFlags` include `FOF_WANTNUKEWARNING`, so an item the bin cannot
   take is never deleted for good without Windows asking.
-- `ExplorerShell` — stops, starts and restarts the Windows shell, and owns the
+- `ExplorerShell` — stops, starts and restarts the Windows shell, only when `MayRestart()` (SysManager runs as the
+  account signed in to the session; elevated as another, the shell started would be that account's), and owns the
   `thumbcache_*.db` / `iconcache_*.db` pattern list that Deep Cleanup's cache category
   shares. Shared by Right-Click Menu (applying a menu style) and System Fixes (a frozen
   taskbar, a rebuilt icon cache) so the kill loop has one source of truth — it ends each

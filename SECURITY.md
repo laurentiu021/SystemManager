@@ -229,7 +229,8 @@ What the app can and cannot do by design:
   first, and that folder is yours to write to.
 - **Windows libraries come from System32**: every Windows library SysManager's own code calls is
   loaded by its full path from System32, never from the exe's folder or the folder the single-file
-  exe unpacks into, both of which your account can write to. The libraries those Windows DLLs load
+  exe unpacks into, both of which your account can write to. So is NVIDIA's `nvapi64.dll`, which the
+  bundled NvAPIWrapper library imports with no search rule of its own. The libraries those Windows DLLs load
   for themselves, and the native files the .NET host and WPF load, follow Windows' own search order
   (#2746).
 - **A kernel driver for temperatures, only as administrator, and only if you installed it**:

@@ -2586,7 +2586,9 @@ Key utility classes that don't fit neatly into Services or ViewModels (not an ex
   runtime's search. AssemblyInfo's `[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]` is the
   declarative half. Held by `ArchitectureTests.EveryNativeImport_LoadsItsLibraryFromSystem32Only` and
   `TheAppAssembly_ResolvesItsNativeLibrariesItself`. Libraries a Windows DLL loads for itself, and the host's and
-  WPF's own native files, are outside it (#2746).
+  WPF's own native files, are outside it (#2746). `PinToSystem32` gives a third-party assembly whose imports are all
+  Windows' or a driver's own DLLs the same resolver, once, before its first native call: NvAPIWrapper, whose
+  `nvapi64` has no search-path attribute (held by `SystemLibrariesTests`).
 - `SystemPaths` — the one place the tools SysManager launches are resolved. A bare tool
   name becomes a full path under System32 (or the Windows PowerShell 5.1 folder), then the
   Windows folder, and one found in neither stays a rooted System32 path, so its start fails

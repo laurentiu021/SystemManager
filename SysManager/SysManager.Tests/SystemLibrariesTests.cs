@@ -2,6 +2,7 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.IO;
 using SysManager.Helpers;
 
 namespace SysManager.Tests;
@@ -48,5 +49,33 @@ public class SystemLibrariesTests
         // Never 0: that would hand the name back to the runtime, which searches the exe's folder first.
         Assert.Throws<DllNotFoundException>(() => SystemLibraries.Resolve(@"C:\Downloads\pdh.dll", System32, Load));
         Assert.Single(loaded);
+    }
+
+    [Fact]
+    public void PinToSystem32_GivesTheAssemblyAResolver_Once()
+    {
+        var nvidia = typeof(NvAPIWrapper.NVIDIA).Assembly;
+
+        SystemLibraries.PinToSystem32(nvidia);
+        SystemLibraries.PinToSystem32(nvidia);
+
+        // The runtime refuses a second resolver for an assembly that has one, which is how this one is seen to be set.
+        Assert.Throws<InvalidOperationException>(
+            () => System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(nvidia, (_, _, _) => 0));
+    }
+
+    [Fact]
+    public void TheNvidiaReader_PinsNvApiWrapper_BeforeItsFirstNativeCall()
+    {
+        // NvAPIWrapper imports nvapi64 with no search path of its own; its first native call is in Initialize.
+        var source = File.ReadAllText(Path.Combine(TestPaths.AppProject(), "Services", "NvidiaGpuReader.cs"));
+        var start = source.IndexOf("public void Initialize()", StringComparison.Ordinal);
+        Assert.True(start >= 0, "NvApi.Initialize was not found, so this checks nothing");
+        var body = source[start..source.IndexOf("public IReadOnlyList<INvidiaGpu> Gpus()", start, StringComparison.Ordinal)];
+
+        var pin = body.IndexOf("SystemLibraries.PinToSystem32(typeof(NvAPIWrapper.NVIDIA).Assembly);", StringComparison.Ordinal);
+        var call = body.IndexOf("NvAPIWrapper.NVIDIA.Initialize();", StringComparison.Ordinal);
+        Assert.True(call >= 0, "the wrapper's Initialize call was not found, so this checks nothing");
+        Assert.True(pin >= 0 && pin < call, "NvAPIWrapper is not pinned to System32 before its first native call");
     }
 }

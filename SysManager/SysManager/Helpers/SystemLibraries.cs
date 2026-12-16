@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -21,7 +22,8 @@ namespace SysManager.Helpers;
 /// construction and resources included. It touches nothing else of SysManager's: it runs inside the first native call,
 /// and another class's static initializer would run inside it.</para>
 /// <para>Libraries that a Windows DLL loads for itself, and the native files the host and WPF load, are outside it:
-/// this decides only the libraries SysManager's own declarations name.</para>
+/// this decides only the libraries SysManager's own declarations name, and those of a library that imports only
+/// Windows' own (<see cref="PinToSystem32"/>).</para>
 /// </remarks>
 internal static class SystemLibraries
 {
@@ -30,6 +32,30 @@ internal static class SystemLibraries
     internal static void Register() =>
         NativeLibrary.SetDllImportResolver(typeof(SystemLibraries).Assembly,
             (name, _, _) => Resolve(name, Environment.SystemDirectory, NativeLibrary.Load));
+
+    // The other assemblies pinned already: the runtime takes one resolver per assembly and throws on a second.
+    private static readonly HashSet<Assembly> Pinned = [];
+
+    /// <summary>
+    /// Hands <paramref name="assembly"/>'s imports to <see cref="Resolve"/> too, once, for a library whose imports are
+    /// all Windows' or a driver's own DLLs: in System32, or nowhere.
+    /// </summary>
+    /// <remarks>
+    /// Without one, the runtime looks for an import in the exe's folder and the unpacking folder first, both of them
+    /// folders the user's account can write to. NvAPIWrapper imports <c>nvapi64</c>, which is not a known DLL and is
+    /// not on a PC without NVIDIA's driver at all, and SysManager starts it on every launch, elevated ones included.
+    /// Called before the library's first native call, not from the module initializer, so a PC that never reads an
+    /// NVIDIA card never loads it.
+    /// </remarks>
+    internal static void PinToSystem32(Assembly assembly)
+    {
+        lock (Pinned)
+        {
+            if (!Pinned.Add(assembly)) return;
+            NativeLibrary.SetDllImportResolver(assembly,
+                (name, _, _) => Resolve(name, Environment.SystemDirectory, NativeLibrary.Load));
+        }
+    }
 
     /// <summary>
     /// The library <paramref name="libraryName"/> loaded from <paramref name="systemDirectory"/> through

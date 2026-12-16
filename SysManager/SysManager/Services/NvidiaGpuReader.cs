@@ -3,6 +3,7 @@
 // License: MIT
 
 using Serilog;
+using SysManager.Helpers;
 
 namespace SysManager.Services;
 
@@ -204,7 +205,12 @@ public sealed class NvidiaGpuReader : INvidiaGpuReader
     /// <summary>The real NVIDIA API, through NvAPIWrapper.</summary>
     private sealed class NvApi : INvidiaApi
     {
-        public void Initialize() => NvAPIWrapper.NVIDIA.Initialize();
+        public void Initialize()
+        {
+            // nvapi64 comes from System32 or not at all, never from a folder the user's account can write to.
+            SystemLibraries.PinToSystem32(typeof(NvAPIWrapper.NVIDIA).Assembly);
+            NvAPIWrapper.NVIDIA.Initialize();
+        }
 
         public IReadOnlyList<INvidiaGpu> Gpus() =>
             NvAPIWrapper.GPU.PhysicalGPU.GetPhysicalGPUs().Select(gpu => (INvidiaGpu)new NvGpu(gpu)).ToList();

@@ -154,12 +154,13 @@ public sealed class ContextMenuBackupRetentionTests : IDisposable
 internal static class ContextMenuTestHelper
 {
     /// <summary>
-    /// True when <paramref name="fileName"/> is <c>{safeName}_yyyyMMdd_HHmmss.reg</c> — the same shape the
+    /// True when <paramref name="fileName"/> is <c>{safeName}_yyyyMMdd_HHmmss.reg</c>, with or without the random
+    /// <c>_&lt;32 hex&gt;</c> a backup's name has ended in since — the same shape the
     /// service requires, restated here so the test does not lean on the implementation to decide what it is
     /// asserting about.
     /// </summary>
     internal static bool BelongsTo(string fileName, string safeName) =>
         fileName.StartsWith(safeName + "_", StringComparison.Ordinal)
         && System.Text.RegularExpressions.Regex.IsMatch(
-            fileName[safeName.Length..], @"\A_\d{8}_\d{6}\.reg\z");
+            fileName[safeName.Length..], @"\A_\d{8}_\d{6}(?:_[0-9a-f]{32})?\.reg\z");
 }

@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.64] - 2026-12-16
+
+**The registry copies Right-Click Menu and the Uninstaller save before a change stay in their own folder.**
+
+### Fixed
+- Right-Click Menu and the Uninstaller's leftovers export a registry key to a `.reg` file before changing it, into a
+  folder in your profile, which anything running as you can change, with reg.exe running with SysManager's rights.
+  The file's name could be worked out from the key and the clock, and the export overwrote what was there. A folder
+  that leads somewhere else now gets no export and no pruning, each export goes to a new file with a random part in
+  its name, and it never overwrites one.
+- Right-Click Menu's copy of a key whose own name held the letters "hkcr" named a key that does not exist, so it
+  was never saved. Only the root's short name is written out in full now.
+
 ## [1.137.63] - 2026-12-16
 
 **Run as administrator with another account's password, SysManager no longer opens a network share named in that account's settings.**

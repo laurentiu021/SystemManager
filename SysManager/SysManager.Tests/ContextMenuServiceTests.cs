@@ -71,7 +71,7 @@ public class ContextMenuServiceTests
     }
 
     // ── Registry paths reach a reg.exe command line ─────────────────────────────────────────────────
-    // BackupRegistry interpolates the path into `reg export "{path}" "{file}" /y`. The path is built
+    // BackupRegistry interpolates the path into `reg export "{path}" "{file}"`. The path is built
     // from a subkey NAME enumerated out of HKEY_CLASSES_ROOT, and HKCR\*\shell merges
     // HKCU\Software\Classes — which an unprivileged user can write. A key name may legally contain a
     // double quote, which closed the intended argument early and let further reg.exe arguments through,
@@ -115,6 +115,62 @@ public class ContextMenuServiceTests
 
         await runner.DidNotReceiveWithAnyArgs().RunProcessAsync(default!, default!, default, default);
         Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public async Task ABackup_NamesOnlyTheRootInFull_NotTheSameLettersInsideAKeyName()
+    {
+        var runner = Substitute.For<IPowerShellRunner>();
+        var folder = Path.Combine(Path.GetTempPath(), "SysManagerCtxExports", Guid.NewGuid().ToString("N"));
+        try
+        {
+            await new ContextMenuService(runner, backupDir: folder).BackupAsync(@"HKCR\*\shell\OpenInHkcrTool");
+
+            await runner.Received(1).RunProcessAsync("reg.exe",
+                Arg.Is<string>(a => a.StartsWith(@"export ""HKEY_CLASSES_ROOT\*\shell\OpenInHkcrTool"" ", StringComparison.Ordinal)),
+                Arg.Any<CancellationToken>(), Arg.Any<System.Text.Encoding?>());
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ABackup_IntoAFolderReachedThroughALink_IsNotWritten()
+    {
+        // The folder is in the user's profile, and reg.exe writes with SysManager's rights.
+        var runner = Substitute.For<IPowerShellRunner>();
+        var root = Path.Combine(Path.GetTempPath(), "SysManagerCtxExports", Guid.NewGuid().ToString("N"));
+        var elsewhere = Path.Combine(root, "elsewhere");
+        var link = Path.Combine(root, "Backups");
+        Directory.CreateDirectory(elsewhere);
+        try
+        {
+            Symlinks.RequireJunction(link, elsewhere);
+
+            await new ContextMenuService(runner, backupDir: link).BackupAsync(@"HKCR\*\shell\cmd");
+
+            await runner.DidNotReceiveWithAnyArgs().RunProcessAsync(default!, default!, default, default);
+        }
+        finally
+        {
+            if (Symlinks.IsReparsePoint(link)) Directory.Delete(link);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void NewBackupFile_IsANewNameEachTime_ThatThePruneStillCounts()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "SysManagerCtxExports", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = ContextMenuService.NewBackupFile(folder, "A", "20260101_000001");
+            var second = ContextMenuService.NewBackupFile(folder, "A", "20260101_000001");
+
+            Assert.NotNull(first);
+            Assert.NotEqual(first, second);
+            Assert.True(ContextMenuTestHelper.BelongsTo(Path.GetFileName(first!), "A"), first);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
     }
 
     // ---------- the menu style, over a stand-in for HKEY_CURRENT_USER (#2804) ----------

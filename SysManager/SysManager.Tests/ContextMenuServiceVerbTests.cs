@@ -105,9 +105,11 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
         Assert.True(await Service().WriteStateAsync(VerbRow(enabled: true), enabled: false));
 
         var stamp = _clock.GetLocalNow().ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        var file = Path.Combine(_backups, $"HKCR___shell_TestExample_{stamp}.reg");
+        var file = Path.Combine(_backups, $"HKCR___shell_TestExample_{stamp}_");
         await _runner.Received(1).RunProcessAsync("reg.exe",
-            $"export \"HKEY_CLASSES_ROOT\\{Verb}\" \"{file}\" /y", Arg.Any<CancellationToken>(), PowerShellRunner.OemEncoding);
+            Arg.Is<string>(a => a.StartsWith($"export \"HKEY_CLASSES_ROOT\\{Verb}\" \"{file}", StringComparison.Ordinal)
+                                && a.EndsWith(".reg\"", StringComparison.Ordinal)),
+            Arg.Any<CancellationToken>(), PowerShellRunner.OemEncoding);
     }
 
     /// <summary>

@@ -166,7 +166,7 @@
                 <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}"
                         AutomationProperties.Name="Cancel the task scan"
                         Style="{StaticResource GhostButton}" Margin="0,0,12,0" Padding="10,2"
-                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+                        Visibility="{Binding IsReading, Converter={StaticResource BoolToVis}}"/>
                 <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusLine}" TextWrapping="Wrap"/>
             </DockPanel>
             <Button Grid.Column="1" Content="Enable / Disable" Command="{Binding ToggleEnabledCommand}"

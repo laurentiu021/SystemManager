@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.71] - 2026-12-16
+
+**Task Scheduler waits for Enable or Disable to finish before it can refresh, so the list no longer shows a task in its old state after the change.**
+
+### Fixed
+- While Enable/Disable waited for Windows, Refresh and F5 stayed available. A refresh that read the list before
+  the change and finished after it showed the task in its old state, under a status line saying it had been
+  changed, and a row selected during the wait was taken back to the changed task. The tab is now busy until
+  the change is read back, and its Cancel button and Escape, which stop only a scan, are offered only while
+  one runs (#3624). Present since 1.40.0.
+
 ## [1.137.70] - 2026-12-16
 
 **Browser Cleaner says when you cancelled a clean, instead of reporting it as finished or blaming an open browser.**

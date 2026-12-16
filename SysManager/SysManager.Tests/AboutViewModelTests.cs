@@ -1379,7 +1379,8 @@ public sealed class AboutViewModelRollbackTests : IDisposable
             new SystemReportService(new SystemInfoService(), new DiskHealthService(), new BatteryService(), new EventLogService()),
             autoCheck: false,
             preferences: new UpdateCheckPreferenceService(_dir),
-            updatesDir: _dir);
+            updatesDir: _dir,
+            isElevated: static () => false);
 
     private string PreviousBuild => Path.Combine(_dir, UpdateApplier.PreviousBuildFileName);
 

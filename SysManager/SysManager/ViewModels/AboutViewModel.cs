@@ -43,6 +43,9 @@ public sealed partial class AboutViewModel : ViewModelBase
     /// <summary>The running executable's full path, or null when Windows does not say.</summary>
     private readonly Func<string?> _processPath;
 
+    /// <summary>Whether SysManager runs as administrator. A test answers either way.</summary>
+    private readonly Func<bool> _isElevated;
+
     /// <summary>Where Open-source components writes the notices before Notepad opens them. A test's own folder.</summary>
     private readonly string _noticesDir;
 
@@ -198,6 +201,11 @@ public sealed partial class AboutViewModel : ViewModelBase
     /// <summary>What the tab says while Go back checks the saved version against its checksum.</summary>
     internal const string CheckingSavedVersionLine = "Checking the saved version…";
 
+    /// <summary>What Go back says when SysManager runs as administrator.</summary>
+    internal const string RollBackNotElevated =
+        "Go back from a normal SysManager, not one running as administrator: the saved version is kept in a folder "
+        + "your account can change, so SysManager does not start it with administrator rights.";
+
     [ObservableProperty] private string _rollBackStatus = string.Empty;
 
     /// <summary>
@@ -279,8 +287,10 @@ public sealed partial class AboutViewModel : ViewModelBase
         Action? shutdown = null,
         IDialogService? dialog = null,
         Func<string?>? processPath = null,
-        string? noticesDir = null)
+        string? noticesDir = null,
+        Func<bool>? isElevated = null)
     {
+        _isElevated = isElevated ?? AdminHelper.IsElevated;
         _updates = updates;
         _reportService = reportService;
         _preferences = preferences ?? new UpdateCheckPreferenceService();
@@ -1432,6 +1442,15 @@ public sealed partial class AboutViewModel : ViewModelBase
         if (IsManagedByWinGet)
         {
             RollBackStatus = "This copy is managed by winget — going back through SysManager is not offered for it.";
+            return;
+        }
+
+        // The kept copy and its checksum sit in a folder the signed-in account can write to, so anything running as
+        // that account could have replaced both. Started from an elevated SysManager it would run as administrator
+        // with no prompt; from a normal one it runs with the rights the account already has.
+        if (_isElevated())
+        {
+            RollBackStatus = RollBackNotElevated;
             return;
         }
 

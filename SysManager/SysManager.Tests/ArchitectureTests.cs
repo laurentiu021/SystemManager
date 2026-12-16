@@ -15594,7 +15594,7 @@ public partial class ArchitectureTests
         Assert.False(string.IsNullOrWhiteSpace(run), "Run was not found.");
         Assert.Contains("var sourceExe = Environment.ProcessPath;", run, StringComparison.Ordinal);
         Assert.Contains("var isRollback = IsTheKeptCopy(sourceExe, updatesDir);", run, StringComparison.Ordinal);
-        Assert.Contains("SwapAndRelaunch(verified, targetExe, oldPid, isRollback, start, updatesDir);", run,
+        Assert.Contains("SwapAndRelaunch(verified, expectedHash, targetExe, oldPid, isRollback, start, updatesDir);", run,
             StringComparison.Ordinal);
 
         var swap = MemberSlice(source, "private static void SwapAndRelaunch(");

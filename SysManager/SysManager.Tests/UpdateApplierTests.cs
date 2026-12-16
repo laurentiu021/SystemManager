@@ -1154,6 +1154,50 @@ public class UpdateApplierTests
     }
 
     [Fact]
+    public void RelaunchChecked_ABuildThatIsNotTheOneChecked_IsNotStarted_AndTheNextStartSaysWhy()
+    {
+        // The new build is written beside the target and moved over it by name, in a folder the user's account can
+        // write to; the start inherits the applier's elevation. Whatever is at the target by then is checked again.
+        var dir = Directory.CreateTempSubdirectory("ApplierRelaunchChecked_");
+        try
+        {
+            var target = Path.Combine(dir.FullName, "SysManager.exe");
+            File.WriteAllText(target, "not the build that was checked");
+            var started = new List<ProcessStartInfo>();
+
+            UpdateApplier.RelaunchChecked(target, new string('A', 64), isRollback: false, started.Add, Updates(dir));
+
+            Assert.Empty(started);
+            Assert.True(UpdateApplier.TryTakeFailedSwap(Updates(dir), out var failed));
+            Assert.Contains("not the version checked", failed!.Reason, StringComparison.Ordinal);
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void RelaunchChecked_TheBuildChecked_IsStarted_WithTheFileHeldAgainstWritesUntilThen()
+    {
+        var dir = Directory.CreateTempSubdirectory("ApplierRelaunchChecked_");
+        try
+        {
+            var target = Path.Combine(dir.FullName, "SysManager.exe");
+            File.WriteAllText(target, "the build that was checked");
+            var writable = true;
+
+            UpdateApplier.RelaunchChecked(target, Sha256(target), isRollback: false, info =>
+            {
+                Assert.Equal(target, info.FileName);
+                try { using var _ = new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.ReadWrite); }
+                catch (IOException) { writable = false; }
+            }, Updates(dir));
+
+            Assert.False(writable, "the file could be written to while it was being started");
+            Assert.False(File.Exists(UpdateApplier.FailedSwapPath(Updates(dir))));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void Run_WhenTheSwapFails_StartsTheBuildThatWasThere_AndRecordsWhy()
     {
         // A read-only target refuses the move at once, as a folder Windows protects would, without waiting out the

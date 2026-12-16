@@ -2666,6 +2666,8 @@ offers, "rate us" prompts:
 - **Go back to the previous version** — the build you updated from is kept, and this button
   restores it, naming the version it goes back to. It appears only when that build is actually
   on disk, and refuses with a reason rather than half-doing it when the swap would not be safe.
+  It is refused while SysManager runs as administrator: the kept build sits in a folder your
+  account can change, so it is never started with administrator rights
 - **Export or copy a full system report**, and a separate "Copy environment info" for
   pasting into a bug report
 - **Save diagnostics bundle** writes one `.zip` with everything a bug report needs: the

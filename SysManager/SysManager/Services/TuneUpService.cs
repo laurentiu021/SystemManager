@@ -180,7 +180,7 @@ public sealed class TuneUpService : ITuneUpService
             return [.. reports.Select(r => new DiskHealthSummary
             {
                 Name = r.FriendlyName,
-                // Verdict, NOT HealthStatus. HealthStatus is the raw WMI enum word that MapHealth
+                // Verdict, NOT HealthStatus. HealthStatus is the raw WMI enum word that StorageLabels.Health
                 // produces ("Healthy" / "Warning" / "Unhealthy"); Verdict is the plain-English
                 // sentence ApplyVerdict writes, which is what every other surface shows and what
                 // ColorHex on the next line is derived from. Taking the enum here put an amber

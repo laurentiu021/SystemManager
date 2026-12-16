@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.74] - 2026-12-16
+
+**A drive Windows gives no health status for is no longer shown as Healthy.**
+
+### Fixed
+- Both reads of the drives turned a missing health status into the value that means Healthy, so a drive Windows
+  said nothing about read "Healthy." in green on System Health, counted as healthy in the health score, the
+  Dashboard's disk alert and System Report, and passed the notification area's disk check. A missing status is
+  now Unknown, and the verdict says Windows could not report the drive's health. Both reads name the status
+  through one table (#3777). Present since 0.3.0.
+
 ## [1.137.73] - 2026-12-16
 
 **File Shredder refuses files it cannot really overwrite on ReFS drives, and says what a restore point keeps instead of promising a file cannot be recovered.**

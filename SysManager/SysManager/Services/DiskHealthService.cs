@@ -119,7 +119,7 @@ public sealed class DiskHealthService
                             MediaType = StorageLabels.Media(Convert.ToUInt32(mo["MediaType"] ?? 0u)),
                             BusType = StorageLabels.Bus(Convert.ToUInt32(mo["BusType"] ?? 0u)),
                             SizeGB = Math.Round(Convert.ToDouble(mo["Size"] ?? 0) / 1024d / 1024d / 1024d, 0),
-                            HealthStatus = MapHealth(Convert.ToUInt32(mo["HealthStatus"] ?? 0u))
+                            HealthStatus = StorageLabels.Health(mo["HealthStatus"])
                         };
 
                         // Get reliability counters for this disk by navigating the
@@ -285,12 +285,4 @@ public sealed class DiskHealthService
         catch (OverflowException) { return null; }
         catch (InvalidCastException) { return null; }
     }
-
-    private static string MapHealth(uint v) => v switch
-    {
-        0 => "Healthy",
-        1 => "Warning",
-        2 => "Unhealthy",
-        _ => "Unknown"
-    };
 }

@@ -15,22 +15,6 @@ namespace SysManager.Tests;
 /// </summary>
 public class DiskHealthServiceTests
 {
-    // ---------- MapHealth ----------
-
-    private static string InvokeMapHealth(uint v)
-    {
-        var m = typeof(DiskHealthService).GetMethod("MapHealth", BindingFlags.NonPublic | BindingFlags.Static)!;
-        return (string)m.Invoke(null, new object[] { v })!;
-    }
-
-    [Theory]
-    [InlineData(0u, "Healthy")]
-    [InlineData(1u, "Warning")]
-    [InlineData(2u, "Unhealthy")]
-    [InlineData(99u, "Unknown")]
-    public void MapHealth_ReturnsExpected(uint input, string expected)
-        => Assert.Equal(expected, InvokeMapHealth(input));
-
     // ---------- ApplyVerdict ----------
 
     private static void InvokeApplyVerdict(DiskHealthReport r)

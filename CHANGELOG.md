@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.75] - 2026-12-16
+
+**New App Alerts no longer reports each update of Eclipse Temurin or Microsoft's OpenJDK as a newly installed app.**
+
+### Fixed
+- New App Alerts tells an update from a new install by the program's name without its version. A version with a
+  build number after a plus, as in "Eclipse Temurin JDK with Hotspot 17.0.9+9 (x64)", kept the "+9", so
+  every update read as a program never seen before and was announced as a new install. The build number is now
+  removed with the version, and updates of these JDKs are learned without an alert (#3747). Present since
+  1.136.89.
+
 ## [1.137.74] - 2026-12-16
 
 **A drive Windows gives no health status for is no longer shown as Healthy.**

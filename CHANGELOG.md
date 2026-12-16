@@ -10,6 +10,21 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.69] - 2026-12-16
+
+**Restore default on Windows Update puts back the feature-update deferral your PC had before, instead of removing it.**
+
+### Fixed
+- Deferring feature updates wrote over a deferral the PC already had, set by you, another program or a work
+  policy, and Restore default then removed it, so a PC with its own 90-day deferral had none afterwards. The
+  first deferral now keeps the deferral as it was, in a registry key only administrators can change, and writes
+  nothing when that copy cannot be kept. Restore default puts it back, or removes the deferral when there was
+  none, and its confirmation says which (#3625). Present since 1.30.0.
+
+### Changed
+- README's uninstall steps say to keep a `hosts.bak` that SysManager did not make, and how to tell, and its
+  first-time steps say that Windows Update's history module is installed without administrator rights (#3627).
+
 ## [1.137.68] - 2026-12-16
 
 **When Windows does not give Process Manager the list of running programs, the tab keeps what it showed and says the read failed, instead of emptying the list.**

@@ -1254,6 +1254,35 @@ public sealed class WindowsUpdateViewModelTests : IDisposable
     // The policy service writes under the class's throwaway key, so even a confirmed Restore could not reach
     // this PC's own update policy.
 
+    /// <summary>
+    /// Restore default says it puts back the deferral the PC had, once a copy of it is kept, and that it clears the
+    /// deferral when there is none (#3625).
+    /// </summary>
+    [Theory]
+    [InlineData(true, "puts the feature-update deferral back the way it was before SysManager first set one")]
+    [InlineData(false, "This clears any deferral or pause you have configured.")]
+    public void RestoreDefault_SaysWhetherItPutsTheDeferralBack(bool deferredBefore, string says)
+    {
+        if (deferredBefore) Assert.True(Policy().DeferFeatureUpdates(30));
+        var vm = new WindowsUpdateViewModel(
+            Substitute.For<IPowerShellRunner>(), new WindowsUpdateService(), Policy(), static () => true);
+
+        var prevDialog = DialogService.Instance;
+        var dialog = Substitute.For<IDialogService>();
+        dialog.Confirm(Arg.Any<string>(), Arg.Any<string>()).Returns(false);
+        DialogService.Instance = dialog;
+        try
+        {
+            vm.RestoreUpdatePolicyCommand.Execute(null);
+
+            dialog.Received(1).Confirm(Arg.Is<string>(m => m.Contains(says, StringComparison.Ordinal)), Arg.Any<string>());
+        }
+        finally
+        {
+            DialogService.Instance = prevDialog;
+        }
+    }
+
     [Theory]
     [InlineData("RestoreUpdatePolicyCommand")]
     [InlineData("DeferFeatureUpdatesCommand")]

@@ -427,8 +427,9 @@ see the last three rows.
 | The original hosts file | `%SystemRoot%\System32\drivers\etc\hosts.bak` | Copied once, the first time SysManager saves the hosts file, and kept beside it so the original can be restored |
 | A copy of your environment variables | Registry: `HKCU\Software\SysManager\Backups\Environment`; machine-wide ones in `HKLM\SOFTWARE\SysManagerEnvironmentBackup` | Taken before SysManager first changes them. The machine-wide copy is locked so a standard user cannot change it |
 | The startup type of each service SysManager turned off | Registry: `HKLM\SOFTWARE\SysManagerServiceStartupLedger` | Written when the Services tab disables a service, so Enable and Undo Changes can put it back. Locked like the machine-wide environment copy, and its permissions are checked on every read, because Undo Changes turns services back on as administrator from it |
+| The feature-update deferral the PC had before | Registry: `HKLM\SOFTWARE\SysManagerWindowsUpdateBackup` | Taken the first time Windows Update defers feature updates, so **Restore default** puts back the deferral the PC had, or none. Locked and checked like the service records, and removed once it is put back |
 
-Apart from those last three, everything sits inside your own user profile. SysManager's own files
+Apart from those last four, everything sits inside your own user profile. SysManager's own files
 are in two folders, because Windows separates roaming settings from machine-local data, plus the
 folder .NET unpacks its native libraries into under `%TEMP%`; nothing is hidden in any of them.
 Ookla's CLI record and the PSWindowsUpdate module are written by those programs, and only once you

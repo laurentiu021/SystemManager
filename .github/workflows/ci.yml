@@ -28,6 +28,14 @@ concurrency:
 env:
   TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  # The test-count floors, each 95% of the cases its suite ran on 2026-12-16 (unit 12391, integration 1004, UI 151):
+  # close enough to catch a suite that stopped discovering tests, with room to delete a few. Each is written once and
+  # read by every check of its suite. The count checks below also fail once a suite has grown past what its floor
+  # still guards, under 90% of the cases, and say what to raise it to, so the floor rises with the suite rather than
+  # when someone remembers (#3657). release.yml carries the unit floor too, and a test holds the two equal.
+  UNIT_TEST_FLOOR: 11770
+  INTEGRATION_TEST_FLOOR: 953
+  UI_TEST_FLOOR: 143
 
 jobs:
   build-and-test:
@@ -405,8 +413,8 @@ jobs:
       # the run when fewer tests execute than that, so a change that stops DISCOVERING tests can no
       # longer pass as a green run of nothing. The real count measured from this job's own JUnit report
       # on 2026-10-26 was 9134 — 5000 had drifted to 55% of it, below even the ~5471 test METHODS, so a
-      # run in which theory rows stopped expanding would have passed. 8700 is 95% of 9134: close enough
-      # to catch a real collapse, with room to delete a few tests without editing CI (#2862).
+      # run in which theory rows stopped expanding would have passed. The floor is UNIT_TEST_FLOOR, 95% of the
+      # count, set at the top of this file (#2862, #3657).
       #
       # --hangdump: this is the job that gates every merge, and until now a hung unit test ran silently
       # to this job's 25-minute ceiling with nothing naming it — the step below that claimed to cover
@@ -421,7 +429,7 @@ jobs:
           dotnet test --project SysManager/SysManager.Tests/SysManager.Tests.csproj
           -c Release --no-build
           --results-directory TestResults
-          --minimum-expected-tests 8700
+          --minimum-expected-tests $env:UNIT_TEST_FLOOR
           --hangdump --hangdump-timeout 5m
           --report-xunit-trx --report-xunit-trx-filename unit-results.trx
           --report-xunit-junit --report-xunit-junit-filename unit-results.junit.xml
@@ -541,7 +549,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         env:
-          HELPERS_COVERAGE_FLOOR: '83.0'
+          HELPERS_COVERAGE_FLOOR: '87.2'
         run: |
           $report = Get-ChildItem TestResults -Recurse -Filter '*.cobertura.xml' |
                     Sort-Object Length -Descending | Select-Object -First 1
@@ -570,6 +578,12 @@ jobs:
           if ($percent -lt $floor) {
               throw "Helpers/ line coverage is $percent%, under its floor of $floor%. Test the helper code this " +
                     "change adds or leaves untested; the floor is not lowered to let it through."
+          }
+          # Two points over and the floor no longer holds what the tests reached, so the step fails and names the
+          # figure to raise it to, half a point under the measured one; a notice at one point changed nothing (#3657).
+          if ($percent -ge $floor + 2) {
+              throw "Helpers/ line coverage is $percent%, two points or more above its floor of $floor%. Raise " +
+                    "HELPERS_COVERAGE_FLOOR in ci.yml to $([math]::Floor(($percent - 0.5) * 10) / 10) to hold it there."
           }
           if ($percent -ge $floor + 1) {
               Write-Host "::notice::Helpers/ line coverage is $percent%, a point or more above its floor of $floor%. Raise HELPERS_COVERAGE_FLOOR in ci.yml to hold it there."
@@ -602,11 +616,15 @@ jobs:
           fi
           cases=$({ grep -o "<testcase " "$report" || true; } | wc -l)
           echo "JUnit report: $(wc -c < "$report") bytes, $cases test cases."
-          # 8700, the same number --minimum-expected-tests above uses — this is the identical suite,
+          # UNIT_TEST_FLOOR, the floor --minimum-expected-tests above uses — this is the identical suite,
           # measured through a different report format, so the two floors move together rather than
           # drifting apart the way 4000 (44% of the real 9134 measured 2026-10-26) had (#2862).
-          if [ "$cases" -lt 8700 ]; then
-            echo "::error::the JUnit report holds only $cases test cases, under the floor of 8700. Either the run was truncated or the junit logger stopped recording; a report this small would upload cleanly and tell Codecov nothing."
+          if [ "$cases" -lt "$UNIT_TEST_FLOOR" ]; then
+            echo "::error::the JUnit report holds only $cases test cases, under the floor of $UNIT_TEST_FLOOR. Either the run was truncated or the junit logger stopped recording; a report this small would upload cleanly and tell Codecov nothing."
+            exit 1
+          fi
+          if [ $((UNIT_TEST_FLOOR * 100)) -lt $((cases * 90)) ]; then
+            echo "::error::the unit suite has grown to $cases cases, and its floor of $UNIT_TEST_FLOOR is under 90% of that, so a large loss of tests would pass. Raise UNIT_TEST_FLOOR at the top of ci.yml and in release.yml to $((cases * 95 / 100))."
             exit 1
           fi
 
@@ -833,7 +851,8 @@ jobs:
       # two are not the same finding: a failure means the job worked and found something, while a
       # collapsed count means this job's green says nothing at all. Nothing distinguished them until
       # now, so a runner or package change that stopped finding tests would have looked like a clean
-      # pass. 140 is 93% of the 150 test results this job's own TRX measured on 2026-10-26 — moved from
+      # pass. UI_TEST_FLOOR, set at the top of this file, is 95% of the results this job's TRX measured; it was
+      # 140, 93% of the 150 measured on 2026-10-26 — moved from
       # "between the method count and the case count" (64 and 136 when last written, 75 and 150 by the
       # same measurement) to a straight 90%-of-cases floor, matching the unit and integration floors, so
       # the three track the suite the same way (#2862).
@@ -855,8 +874,12 @@ jobs:
           fi
           cases=$({ grep -o "<UnitTestResult " "$report" || true; } | wc -l)
           echo "TRX report: $(wc -c < "$report") bytes, $cases test results."
-          if [ "$cases" -lt 140 ]; then
-            echo "::error::the UI suite recorded only $cases results, under the floor of 140. Tests stopped being discovered rather than failing, so this job's result is meaningless."
+          if [ "$cases" -lt "$UI_TEST_FLOOR" ]; then
+            echo "::error::the UI suite recorded only $cases results, under the floor of $UI_TEST_FLOOR. Tests stopped being discovered rather than failing, so this job's result is meaningless."
+            exit 1
+          fi
+          if [ $((UI_TEST_FLOOR * 100)) -lt $((cases * 90)) ]; then
+            echo "::error::the UI suite has grown to $cases results, and its floor of $UI_TEST_FLOOR is under 90% of that. Raise UI_TEST_FLOOR at the top of ci.yml to $((cases * 95 / 100))."
             exit 1
           fi
 
@@ -1005,7 +1028,8 @@ jobs:
 
       # Same reasoning as "Verify the UI suite actually ran" above, including why the floor is counted
       # here rather than passed to the runner: a failure is a warning, an empty or collapsed run is an
-      # error. 850 is 93% of the 915 test results this job's own TRX measured on 2026-10-26 — same move
+      # error. INTEGRATION_TEST_FLOOR, set at the top of this file, is 95% of the results this job's TRX measured; it
+      # was 850, 93% of the 915 measured on 2026-10-26 — same move
       # as the UI floor above, from "between 497 methods and 623 cases" (stale: 745 methods by the same
       # measurement) to a straight 90%-of-cases floor (#2862).
       - name: Verify the integration suite actually ran
@@ -1020,8 +1044,12 @@ jobs:
           fi
           cases=$({ grep -o "<UnitTestResult " "$report" || true; } | wc -l)
           echo "TRX report: $(wc -c < "$report") bytes, $cases test results."
-          if [ "$cases" -lt 850 ]; then
-            echo "::error::the integration suite recorded only $cases results, under the floor of 850. Tests stopped being discovered rather than failing, so this job's result is meaningless."
+          if [ "$cases" -lt "$INTEGRATION_TEST_FLOOR" ]; then
+            echo "::error::the integration suite recorded only $cases results, under the floor of $INTEGRATION_TEST_FLOOR. Tests stopped being discovered rather than failing, so this job's result is meaningless."
+            exit 1
+          fi
+          if [ $((INTEGRATION_TEST_FLOOR * 100)) -lt $((cases * 90)) ]; then
+            echo "::error::the integration suite has grown to $cases results, and its floor of $INTEGRATION_TEST_FLOOR is under 90% of that. Raise INTEGRATION_TEST_FLOOR at the top of ci.yml to $((cases * 95 / 100))."
             exit 1
           fi
 

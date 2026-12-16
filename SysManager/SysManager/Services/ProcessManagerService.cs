@@ -47,7 +47,7 @@ public sealed partial class ProcessManagerService
     /// so one can fail for a single row.
     /// </param>
     /// <param name="listProcesses">
-    /// Every process, as the system's process list gives it: <see cref="QueryProcesses"/> unless a test passes a list.
+    /// Every process, as the system's process list gives it: <see cref="QueryProcesses()"/> unless a test passes a list.
     /// </param>
     /// <param name="wait">How a read waits out <see cref="CpuWindow"/>: <see cref="Thread.Sleep(TimeSpan)"/>.</param>
     internal ProcessManagerService(Func<IReadOnlyDictionary<int, IntPtr>> mainWindowsByPid,
@@ -296,9 +296,27 @@ public sealed partial class ProcessManagerService
     private const int SystemProcessInformationClass = 5;
     private const int StatusInfoLengthMismatch = unchecked((int)0xC0000004);
 
-    /// <summary>Every process, from one call of <c>NtQuerySystemInformation</c>, or none when it fails.</summary>
+    /// <summary>Every process, from one call of <c>NtQuerySystemInformation</c>.</summary>
     /// <remarks>Called under <see cref="_sampleLock"/>, which guards the buffer it reuses.</remarks>
-    internal IReadOnlyList<ListedProcess> QueryProcesses()
+    /// <exception cref="InvalidOperationException">Windows did not give the list.</exception>
+    internal IReadOnlyList<ListedProcess> QueryProcesses() =>
+        QueryProcesses((IntPtr address, int size, out int length) =>
+            NtQuerySystemInformation(SystemProcessInformationClass, address, size, out length));
+
+    /// <summary>How <see cref="QueryProcesses()"/> asks for the list: an NTSTATUS, and the length the list needs.</summary>
+    internal delegate int ProcessListQuery(IntPtr address, int size, out int length);
+
+    /// <summary>
+    /// <see cref="QueryProcesses()"/> with the call to Windows given by <paramref name="query"/>, so a test can make it
+    /// fail.
+    /// </summary>
+    /// <remarks>
+    /// A failure throws rather than giving no processes. Given none, the tab removed every row, said "Loaded 0
+    /// processes." and showed the message for a list Windows gave empty, and its "could not be read" message, which
+    /// exists for this, never showed. Thrown, the tab keeps the rows it has and says the read failed.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Windows did not give the list.</exception>
+    internal IReadOnlyList<ListedProcess> QueryProcesses(ProcessListQuery query)
     {
         for (var attempt = 0; attempt < 4; attempt++)
         {
@@ -307,8 +325,7 @@ public sealed partial class ProcessManagerService
             try
             {
                 var address = pin.AddrOfPinnedObject();
-                var status = NtQuerySystemInformation(
-                    SystemProcessInformationClass, address, buffer.Length, out var length);
+                var status = query(address, buffer.Length, out var length);
                 if (status == StatusInfoLengthMismatch)
                 {
                     // More processes can start before the next call, so a little room more than it asked for.
@@ -317,18 +334,16 @@ public sealed partial class ProcessManagerService
                 }
 
                 if (status < 0)
-                {
-                    Log.Debug("ProcessManager: NtQuerySystemInformation failed with 0x{Status:X8}", status);
-                    return [];
-                }
+                    throw new InvalidOperationException(
+                        $"Windows did not give the list of running programs (status 0x{status:X8}).");
 
                 return ReadProcesses(buffer.AsSpan(0, Math.Min(length, buffer.Length)), address);
             }
             finally { pin.Free(); }
         }
 
-        Log.Debug("ProcessManager: the process list kept outgrowing its buffer");
-        return [];
+        throw new InvalidOperationException(
+            "Windows did not give the list of running programs: it grew faster than it could be read.");
     }
 
     /// <summary>

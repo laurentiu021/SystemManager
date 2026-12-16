@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.68] - 2026-12-16
+
+**When Windows does not give Process Manager the list of running programs, the tab keeps what it showed and says the read failed, instead of emptying the list.**
+
+### Fixed
+- A process list Windows refused, or one that kept growing faster than it could be read, came back as a list
+  with nothing in it. Process Manager removed every row, a Refresh said "Loaded 0 processes.", and the page
+  showed the message for a PC with nothing running; the once-a-second refresh emptied it the same way. The
+  read now fails instead: the rows stay, a Refresh says the read failed, and the next second tries again. The
+  Dashboard's "Why is it slow?" check still reports the processor as not read in that case (#3608). Present
+  since 1.136.125.
+
 ## [1.137.67] - 2026-12-16
 
 **SysManager no longer closes on a PC where Windows cannot look up the signed-in account, such as a work laptop that has lost its connection to the company domain.**

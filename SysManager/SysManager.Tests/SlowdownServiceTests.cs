@@ -33,10 +33,12 @@ public sealed class SlowdownServiceTests
     private BootRecord? _lastStart;
     private IReadOnlyList<BootDegradation>? _blamed = [];
     private readonly InstantClock _clock = new(Now);
+    private Exception? _listFails;
 
     private SlowdownService NewService() => new(
         (known, _) =>
         {
+            if (_listFails is not null) throw _listFails;
             _asked.Add(known);
             var sample = _asked.Count == 1 ? _first : _second;
             return Task.FromResult(known is null ? sample : AlreadyRead(sample, known));
@@ -496,6 +498,19 @@ public sealed class SlowdownServiceTests
     public async Task NoProcessList_IsNotRead()
     {
         _first = [];
+
+        var report = await CheckAsync();
+
+        Assert.Equal([SlowdownProbe.Processor], report.NotRead);
+    }
+
+    /// <summary>
+    /// A process list Windows did not give leaves the processor unread, and the other checks still report (#3608).
+    /// </summary>
+    [Fact]
+    public async Task AProcessListThatFails_IsNotRead_AndTheRestIsStillChecked()
+    {
+        _listFails = new InvalidOperationException("Windows did not give the list of running programs.");
 
         var report = await CheckAsync();
 

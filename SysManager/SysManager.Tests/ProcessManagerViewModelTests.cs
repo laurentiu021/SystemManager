@@ -2,6 +2,7 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 using NSubstitute;
@@ -41,6 +42,38 @@ public class ProcessManagerViewModelTests
         var loop = typeof(ProcessManagerViewModel).GetField("_autoRefreshCts",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         Assert.NotNull(loop.GetValue(vm));
+    }
+
+    /// <summary>
+    /// A refresh whose process list fails keeps the rows on screen and says the read failed (#3608).
+    /// </summary>
+    /// <remarks>
+    /// The list came back empty instead: every row went, and the status line said "Loaded 0 processes." The list here
+    /// is SysManager's own process, so nothing outside the test is read or changed.
+    /// </remarks>
+    [Fact]
+    public async Task ARefreshWhoseProcessListFails_KeepsTheRows_AndSaysItFailed()
+    {
+        using var self = Process.GetCurrentProcess();
+        var listed = new ProcessManagerService.ListedProcess(
+            self.Id, self.ProcessName, 1, 1024, self.StartTime.ToFileTime(), 0);
+        var fails = false;
+        var service = new ProcessManagerService(() => new Dictionary<int, IntPtr>(), _ => false,
+            listProcesses: () => fails
+                ? throw new InvalidOperationException("Windows did not give the list of running programs.")
+                : [listed],
+            wait: _ => { });
+        using var vm = new ProcessManagerViewModel(service);
+        await vm.InitializationComplete;
+        vm.IsActive = false;
+        Assert.Single(vm.Processes);
+
+        fails = true;
+        await vm.RefreshListAsync(announce: true);
+
+        Assert.Single(vm.Processes);
+        Assert.True(vm.ListFailed);
+        Assert.StartsWith("Failed: Windows did not give the list", vm.StatusMessage, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1009,7 +1009,7 @@ internal static class UpdateApplier
             }
 
             // A rollback runs from the kept copy itself, so the build it replaces is the newer one (#2725).
-            SwapAndRelaunch(verified, targetExe, oldPid, isRollback, start, updatesDir);
+            SwapAndRelaunch(verified, expectedHash, targetExe, oldPid, isRollback, start, updatesDir);
         }
     }
 
@@ -1029,8 +1029,8 @@ internal static class UpdateApplier
     /// The rest of the applier sequence, on an executable already verified through <paramref name="verified"/>.
     /// </summary>
     private static void SwapAndRelaunch(
-        FileStream verified, string targetExe, int oldPid, bool isRollback, Action<ProcessStartInfo> start,
-        string? updatesDir)
+        FileStream verified, string expectedHash, string targetExe, int oldPid, bool isRollback,
+        Action<ProcessStartInfo> start, string? updatesDir)
     {
         Log.Information("Update apply: waiting for old process {Pid} to exit", oldPid);
         WaitForProcessExit(oldPid, TimeSpan.FromSeconds(30));
@@ -1043,10 +1043,54 @@ internal static class UpdateApplier
         // The build that reopens started with no argument, so a failure is recorded for it to read (#2725).
         if (!applied) RecordFailedSwap(new FailedSwap(isRollback, UpdateService.CurrentVersion, failure), updatesDir);
 
-        // Relaunch whatever is at the target path. On success it's the new
-        // build; on failure it's the original — either way the user gets a
-        // working app rather than a dead one.
-        Relaunch(targetExe, start);
+        // On failure the original is still there, and it is started again, so the user gets a working app rather than
+        // a dead one. On success, the build at the target is started only if it is still the build checked.
+        if (applied) RelaunchChecked(targetExe, expectedHash, isRollback, start, updatesDir);
+        else Relaunch(targetExe, start);
+    }
+
+    /// <summary>
+    /// Starts the build just installed at <paramref name="targetExe"/> only when its bytes are still
+    /// <paramref name="expectedHash"/>, read through a handle that is held, deny-write, until it has started.
+    /// </summary>
+    /// <remarks>
+    /// The bytes were checked on the way in, then written to a file beside the target and moved over it by name, in a
+    /// folder the user's account can write to, and the start inherits this process's elevation without a prompt.
+    /// Nothing tied what was started to what was checked. While the handle is open, Windows refuses to replace the
+    /// file or rename the folder above it. A build that is not the one checked is not started, and the next start
+    /// says why.
+    /// </remarks>
+    internal static void RelaunchChecked(
+        string targetExe, string expectedHash, bool isRollback, Action<ProcessStartInfo> start, string? updatesDir)
+    {
+        FileStream held;
+        try
+        {
+            held = new FileStream(targetExe, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error(ex, "Update apply: could not open the installed build to check it, so it is not started");
+            RecordFailedSwap(new FailedSwap(isRollback, UpdateService.CurrentVersion,
+                "the installed version could not be opened to check it"), updatesDir);
+            return;
+        }
+
+        using (held)
+        {
+            var actual = Convert.ToHexString(SHA256.HashData(held));
+            if (!actual.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
+            {
+                Log.Error(
+                    "Update apply: the installed build is not the build checked (expected {Expected}, got {Actual}), "
+                    + "so it is not started", expectedHash, actual);
+                RecordFailedSwap(new FailedSwap(isRollback, UpdateService.CurrentVersion,
+                    "the installed file was not the version checked, so SysManager did not start it"), updatesDir);
+                return;
+            }
+
+            Relaunch(targetExe, start);
+        }
     }
 
     /// <summary>

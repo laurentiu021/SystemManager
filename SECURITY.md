@@ -308,11 +308,17 @@ What the app can and cannot do by design:
   installs nothing. The swap is then performed
   from within the downloaded executable itself (no intermediate script on
   disk) using a staged atomic file move, so an interrupted update cannot
-  leave a half-written, unstartable binary. Separately, the build being replaced
+  leave a half-written, unstartable binary. The installed file is then opened deny-write and
+  checked against the same checksum once more, and started only if it matches, with the handle
+  held until it has started, so the build that reopens, with SysManager's elevation if it had
+  any, is the one checked. Separately, the build being replaced
   is copied aside first, so an update that *succeeds* into a version that does not
   work is also recoverable: the About tab offers "Go back to the previous version"
   whenever a retained copy and the checksum recorded with it exist, and that recorded checksum is
-  what the applier checks the retained build against before installing it. Exactly one generation is kept, in
+  what the applier checks the retained build against before installing it. That checksum sits in the
+  same folder as the copy, which your account can write to, so it shows the copy was not damaged, not
+  that nobody replaced both: going back is refused while SysManager runs as administrator, and runs
+  only from a normal session, with the rights your account already has. Exactly one generation is kept, in
   `%LocalAppData%\SysManager\updates`, and retaining it is best-effort — if it
   cannot be written the update still proceeds rather than failing. You can also
   download manually and verify the binary yourself.

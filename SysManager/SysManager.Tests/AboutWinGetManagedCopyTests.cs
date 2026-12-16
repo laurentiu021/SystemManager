@@ -65,7 +65,8 @@ public sealed class AboutWinGetManagedCopyTests : IDisposable
         return new AboutViewModel(_updates,
             new SystemReportService(new SystemInfoService(), new DiskHealthService(), new BatteryService(), new EventLogService()),
             autoCheck: false, preferences: new UpdateCheckPreferenceService(_dir), updatesDir: _dir,
-            launch: _launched.Add, shutdown: () => _shutdowns++, processPath: () => processPath);
+            launch: _launched.Add, shutdown: () => _shutdowns++, processPath: () => processPath,
+            isElevated: static () => false);
     }
 
     [Fact]

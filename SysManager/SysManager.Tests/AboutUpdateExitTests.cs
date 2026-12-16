@@ -59,7 +59,7 @@ public sealed class AboutUpdateExitTests : IDisposable
     /// <param name="launch">What starting the new version does; it records the start unless a test says otherwise.</param>
     /// <param name="processPath">Where SysManager runs from; the test host unless a test says otherwise.</param>
     private AboutViewModel NewVm((bool, string?, string?)? verify = null, Action<ProcessStartInfo>? launch = null,
-                                 Func<string?>? processPath = null)
+                                 Func<string?>? processPath = null, bool elevated = false)
     {
         _updates.GetLatestAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<UpdateService.ReleaseInfo?>(Release));
@@ -68,7 +68,8 @@ public sealed class AboutUpdateExitTests : IDisposable
 
         return new AboutViewModel(_updates, new SystemReportService(new SystemInfoService(), new DiskHealthService(), new BatteryService(), new EventLogService()),
             autoCheck: false, preferences: new UpdateCheckPreferenceService(_dir), updatesDir: _dir,
-            launch: launch ?? _launched.Add, shutdown: () => _shutdowns++, processPath: processPath);
+            launch: launch ?? _launched.Add, shutdown: () => _shutdowns++, processPath: processPath,
+            isElevated: () => elevated);
     }
 
     /// <summary>A view-model that has found the update and downloaded it, one click from Install.</summary>
@@ -180,6 +181,23 @@ public sealed class AboutUpdateExitTests : IDisposable
         var shown = Assert.Single(dialog.Messages);
         Assert.StartsWith("Go back to the previous version\n", shown);
         Assert.Contains("still working on: Deep Cleanup.", shown);
+        Assert.Empty(_launched);
+        Assert.Equal(0, _shutdowns);
+    }
+
+    [Fact]
+    public async Task GoingBack_FromAnElevatedSysManager_IsRefused_BeforeAnythingIsAskedOrStarted()
+    {
+        // The kept copy and its checksum are in a folder the signed-in account can write to; started from here it
+        // would run as administrator with no prompt.
+        KeptCopy.Keep(_dir);
+        var vm = NewVm(elevated: true);
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.RollBackCommand.ExecuteAsync(null);
+
+        Assert.Equal(AboutViewModel.RollBackNotElevated, vm.RollBackStatus);
+        Assert.Empty(dialog.Messages);
         Assert.Empty(_launched);
         Assert.Equal(0, _shutdowns);
     }

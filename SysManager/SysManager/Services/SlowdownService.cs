@@ -197,11 +197,22 @@ public sealed class SlowdownService : ISlowdownService
     {
         // Twice, a second apart. One sample cannot tell a program that is busy from one that was busy for a moment — the
         // moment the button was pressed, for one — so a program is named for what it used in both.
-        var first = await _processes(null, ct).ConfigureAwait(false);
-        await Task.Delay(SampleGap, _clock, ct).ConfigureAwait(false);
+        IReadOnlyList<ProcessEntry> first = [];
+        IReadOnlyList<ProcessEntry> second = [];
+        try
+        {
+            first = await _processes(null, ct).ConfigureAwait(false);
+            await Task.Delay(SampleGap, _clock, ct).ConfigureAwait(false);
 
-        // The second pass skips what the first already read about each process, as Process Manager's refresh does.
-        var second = await _processes(first.Select(ProcessManagerService.ProcessIdentity.Of).ToHashSet(), ct).ConfigureAwait(false);
+            // The second pass skips what the first already read about each process, as Process Manager's refresh does.
+            second = await _processes(first.Select(ProcessManagerService.ProcessIdentity.Of).ToHashSet(), ct)
+                .ConfigureAwait(false);
+        }
+        // Windows did not give the process list: the probe is reported as not read, which an empty list also gives.
+        catch (InvalidOperationException ex)
+        {
+            Log.Warning("Slowdown check: the running programs could not be read: {Error}", ex.Message);
+        }
 
         var outcome = Processor(first, second, _ownProcessId, _describe);
         progress?.Report(outcome.Status);

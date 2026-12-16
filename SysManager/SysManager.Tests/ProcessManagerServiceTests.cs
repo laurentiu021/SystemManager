@@ -16,6 +16,28 @@ namespace SysManager.Tests;
 /// </summary>
 public class ProcessManagerServiceTests
 {
+    /// <summary>
+    /// A process list Windows refuses, or one that keeps outgrowing its buffer, is a failure, not a list with nothing
+    /// running in it (#3608).
+    /// </summary>
+    [Fact]
+    public void AProcessListWindowsDoesNotGive_IsAFailure_NotAnEmptyList()
+    {
+        var service = new ProcessManagerService();
+        const int accessDenied = unchecked((int)0xC0000022);
+        const int lengthMismatch = unchecked((int)0xC0000004);
+        var asked = 0;
+
+        var refused = Assert.Throws<InvalidOperationException>(() => service.QueryProcesses(
+            (IntPtr _, int _, out int length) => { length = 0; return accessDenied; }));
+        var outgrowing = Assert.Throws<InvalidOperationException>(() => service.QueryProcesses(
+            (IntPtr _, int size, out int length) => { asked++; length = size + 1; return lengthMismatch; }));
+
+        Assert.Contains("0xC0000022", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("running programs", outgrowing.Message, StringComparison.Ordinal);
+        Assert.Equal(4, asked);
+    }
+
     [Fact]
     public void ImagePath_OfThisProcess_IsItsExe_AndAnotherStartTimeGivesNothing()
     {

@@ -63,3 +63,30 @@ jobs:
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           category: csharp
+
+  # The workflows carry the most privileged code in the repository: the release signs the build's provenance and
+  # publishes it, auto-release pushes tags, and the winget workflow holds a token for another repository. CodeQL reads
+  # them as a language of their own, with no build, so this job needs no .NET and runs on the pinned Linux image.
+  analyze-actions:
+    name: Analyze (actions)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      # Nothing here runs the repository's code, and the CodeQL actions take the token as an input.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          languages: actions
+          build-mode: none
+          queries: security-and-quality
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          category: actions

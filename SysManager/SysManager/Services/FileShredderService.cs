@@ -81,7 +81,7 @@ public sealed partial class FileShredderService
     /// have overwritten and deleted it on any elevated run (#2740).
     /// </param>
     /// <param name="heldRoots">
-    /// Null for the folders no shred may be, or hold (<see cref="HeldRoots"/>). Files inside them can be shredded. A
+    /// Null for the folders no shred may be, or hold (<see cref="HeldRoots()"/>). Files inside them can be shredded. A
     /// test names a temp folder instead.
     /// </param>
     internal FileShredderService(
@@ -95,16 +95,25 @@ public sealed partial class FileShredderService
     }
 
     /// <summary>
-    /// The folders a shred may never be, or hold: the profile, the folder of all profiles, AppData and its parts,
-    /// ProgramData, and the person's own folders (Documents, Downloads, Desktop and the rest, wherever they were
-    /// moved).
+    /// The folders a shred may never be, or hold: the profile, the folder of all profiles, AppData and its parts, and
+    /// the person's own folders (Documents, Downloads, Desktop and the rest, wherever they were moved). Every account's
+    /// profile folder is held too, and when SysManager runs as another account, the signed-in person's own folders
+    /// with it.
     /// </summary>
     /// <remarks>
     /// The folders inside them are the person's to shred, and so are their files. These themselves are not: a shred of
     /// the profile, or of a drive folder that holds a moved Downloads, destroyed everything in it after a question
     /// that counted one item. The leftover search refuses to offer the same folders (LeftoverFinder.ProtectedFolders).
+    /// Started as administrator with another account's password, the process's own folders are the administrator's
+    /// (#2826), and the signed-in person's profile and Documents were not held at all.
     /// </remarks>
-    private static string[] HeldRoots()
+    private static string[] HeldRoots() =>
+        HeldRoots(SignedInAccount.Who(), Microsoft.Win32.Registry.Users, Microsoft.Win32.Registry.LocalMachine);
+
+    /// <summary><see cref="HeldRoots()"/> for <paramref name="signedIn"/>, over <paramref name="users"/> and
+    /// <paramref name="machine"/>.</summary>
+    internal static string[] HeldRoots(
+        SignedInAccount.Account signedIn, Microsoft.Win32.RegistryKey users, Microsoft.Win32.RegistryKey machine)
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -117,10 +126,13 @@ public sealed partial class FileShredderService
             local,
             appData,
             appData is null ? null : Path.Combine(appData, "LocalLow"),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         ];
-        return [.. roots.Concat(KnownFolders.UserFolders().Select(f => f.Path)).OfType<string>()
-            .Where(r => r.Length > 0)];
+        return [.. roots.Concat(KnownFolders.UserFolders().Select(f => f.Path))
+            .Concat(SignedInAccount.ProfileFolders(machine))
+            .Concat(SignedInAccount.OwnFoldersOfAnother(signedIn, users, machine))
+            .OfType<string>()
+            .Where(r => r.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>
@@ -143,14 +155,30 @@ public sealed partial class FileShredderService
         BufferSize,
         FileOptions.WriteThrough | FileOptions.SequentialScan);
 
+    /// <summary>
+    /// The folders nothing in may be shredded: Windows, Program Files, ProgramData, and the Windows drive's Boot and
+    /// Recovery folders.
+    /// </summary>
+    /// <remarks>
+    /// ProgramData was only held, so everything inside it could be shredded: the machine's keys, the installers that
+    /// uninstall and repair need, the shared Start menu. Like Program Files it is the machine's, not the person's.
+    /// </remarks>
     private static string[] GetProtectedPrefixes()
     {
         var winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         var sys32 = Path.Combine(winDir, "System32");
         var progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         var progFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        var systemDrive = Path.GetPathRoot(winDir);
 
-        return [winDir, sys32, progFiles, progFilesX86];
+        string?[] roots =
+        [
+            winDir, sys32, progFiles, progFilesX86, programData,
+            string.IsNullOrEmpty(systemDrive) ? null : Path.Combine(systemDrive, "Boot"),
+            string.IsNullOrEmpty(systemDrive) ? null : Path.Combine(systemDrive, "Recovery"),
+        ];
+        return [.. roots.OfType<string>().Where(r => r.Length > 0)];
     }
 
     /// <summary>
@@ -167,7 +195,14 @@ public sealed partial class FileShredderService
     /// remaining passes are dropped, and the file is truncated and removed. The extra work is bounded by the
     /// remainder of a single pass, and what is left on disk then matches what the caller is told.
     /// </remarks>
-    public async Task<int> ShredFileAsync(string filePath, ShredMethod method, IProgress<int>? progress, CancellationToken ct)
+    public Task<int> ShredFileAsync(string filePath, ShredMethod method, IProgress<int>? progress, CancellationToken ct)
+        => ShredFileAsync(filePath, method, progress, confinedTo: null, ct);
+
+    // confinedTo: for a file of a folder shred, the canonical path of the folder the user confirmed. The held handle
+    // must be on a file inside it, or nothing is written: the walk named the file earlier, and a folder on the way to
+    // it can have been turned into a link to somewhere else since. Null for a file the user picked on its own.
+    private async Task<int> ShredFileAsync(
+        string filePath, ShredMethod method, IProgress<int>? progress, string? confinedTo, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ValidatePath(filePath);
@@ -249,6 +284,15 @@ public sealed partial class FileShredderService
                 // swapped for a link to one since; where the handle actually is decides.
                 ThrowIfOnANetworkShare(heldCanonical);
                 ThrowIfProtected(ExpandShortPath(heldCanonical));
+            }
+
+            // A folder shred acts inside the folder confirmed, and the handle, not the name the walk listed, says
+            // where the file is. A handle whose path cannot be read cannot show that, so it is refused too.
+            if (confinedTo is not null
+                && (heldCanonical is null || !SystemPaths.IsInsideSubtree(ExpandShortPath(heldCanonical), confinedTo)))
+            {
+                throw new SecurityException(
+                    $"\"{Path.GetFileName(filePath)}\" is no longer inside the folder being shredded, so it was left as it was.");
             }
 
             // Which file this handle is open on. The file is removed at the end through a handle checked to be open
@@ -606,6 +650,13 @@ public sealed partial class FileShredderService
             throw new SecurityException(
                 $"The selected folder is a junction or symlink; shredding it would destroy data at its target outside the selected location: {folderPath}");
 
+        // Where the folder confirmed really is, read once before the walk. Every file is overwritten only through a
+        // handle inside it (see ShredFileAsync's confinedTo).
+        var confinedTo = ResolveFinalPath(folderPath) is { } canonicalRoot
+            ? ExpandShortPath(canonicalRoot)
+            : throw new SecurityException(
+                $"SysManager could not read where this folder really leads, so it is not shredded: {folderPath}");
+
         // Links the walk refuses to follow. Collected rather than silently dropped: see ShredFolderReport.
         List<string> skippedLinks = [];
         // Folders inside it the walk could not open: what they hold was never reached, so it is still there.
@@ -650,7 +701,7 @@ public sealed partial class FileShredderService
             try
             {
                 // ShredFileAsync clears ReadOnly itself, and sets it again on a file it then leaves (#2757).
-                await ShredFileAsync(files[i], method, null, ct).ConfigureAwait(false);
+                await ShredFileAsync(files[i], method, null, confinedTo, ct).ConfigureAwait(false);
                 shredded++;
             }
             catch (OperationCanceledException)
@@ -759,9 +810,9 @@ public sealed partial class FileShredderService
             // every emptied folder stayed with nothing said about it.
             foreach (var dir in SafeFileWalk.DirectoriesDeepestFirst(folderPath, CancellationToken.None, FolderWalk))
             {
-                TryRemoveIfEmpty(dir);
+                TryRemoveIfEmpty(dir, confinedTo);
             }
-            TryRemoveIfEmpty(folderPath);
+            TryRemoveIfEmpty(folderPath, confinedTo);
         }
 
         if (failedFiles.Count > 0)
@@ -810,34 +861,37 @@ public sealed partial class FileShredderService
     }
 
     /// <summary>
-    /// Removes <paramref name="dir"/> only when it is empty, swallowing the expected
-    /// "not empty / denied / already gone" faults. Used to clean up the emptied directory
-    /// structure after a folder shred WITHOUT ever force-deleting a file that remains in it.
+    /// Removes <paramref name="dir"/> only when it is empty and still inside <paramref name="confinedTo"/>, swallowing
+    /// the expected "not empty / denied / already gone" faults. Used to clean up the emptied directory structure after
+    /// a folder shred WITHOUT ever force-deleting a file that remains in it.
     /// </summary>
-    private static void TryRemoveIfEmpty(string dir)
+    /// <remarks>
+    /// Through one handle, opened on the folder itself and never through a link at it. The walk listed the name
+    /// earlier, and a folder above it can lead somewhere else by now: by name, the checks and the delete went wherever
+    /// it led. The handle's own path has to be inside the folder confirmed. Windows refuses to remove a folder that
+    /// still holds anything, which keeps a file that could not be shredded; a read-only folder, which Properties &gt;
+    /// Customize makes and Explorer clears first, is removed all the same.
+    /// </remarks>
+    internal static void TryRemoveIfEmpty(string dir, string confinedTo)
     {
-        try
+        using var handle = OpenForRemoval(dir, directory: true);
+        // No {Dir} in any of these: a directory left over from a shred names the folder the user asked to destroy
+        // (#2796).
+        if (handle.IsInvalid)
         {
-            if (!Directory.EnumerateFileSystemEntries(dir).Any())
-            {
-                // Windows will not remove a read-only folder, and Properties > Customize makes one: Explorer clears
-                // the flag first. Never on a link, which the walk does not hand here but a folder can become since.
-                var attributes = File.GetAttributes(dir);
-                if ((attributes & (FileAttributes.ReadOnly | FileAttributes.ReparsePoint)) == FileAttributes.ReadOnly)
-                    File.SetAttributes(dir, attributes & ~FileAttributes.ReadOnly);
-                Directory.Delete(dir, recursive: false);
-            }
+            Log.Debug("Shredder: could not open a directory to remove it. (Win32 {Error})", Marshal.GetLastPInvokeError());
+            return;
         }
-        // No {Dir} and no attached exception — a directory left over from a shred names the folder the
-        // user asked to destroy (#2796).
-        catch (IOException ex)
+
+        if (GetFinalPathFromHandle(handle) is not { } held
+            || !SystemPaths.IsInsideSubtree(ExpandShortPath(held), confinedTo))
         {
-            Log.Debug("Shredder: could not remove directory. {ExceptionType} (HResult {HResult})", ex.GetType().Name, ex.HResult);
+            Log.Debug("Shredder: a directory no longer inside the folder shredded was left alone.");
+            return;
         }
-        catch (UnauthorizedAccessException ex)
-        {
-            Log.Debug("Shredder: access denied removing directory. {ExceptionType} (HResult {HResult})", ex.GetType().Name, ex.HResult);
-        }
+
+        if (!MarkForDeletion(handle, evenReadOnly: true))
+            Log.Debug("Shredder: could not remove directory. (Win32 {Error})", Marshal.GetLastPInvokeError());
     }
 
     /// <summary>Whether <paramref name="folderPath"/> is still on disk; true when that cannot be told.</summary>
@@ -958,7 +1012,7 @@ public sealed partial class FileShredderService
 
     /// <summary>
     /// Throws <see cref="SecurityException"/> if <paramref name="fullPath"/> equals or sits under any system-protected
-    /// root, holds one, is the root of a drive, or is or holds one of the folders <see cref="HeldRoots"/> lists.
+    /// root, holds one, is the root of a drive, or is or holds one of the folders <see cref="HeldRoots()"/> lists.
     /// Matches on a directory boundary so an unrelated sibling (e.g. "C:\WindowsApps") is not blocked by "C:\Windows".
     /// </summary>
     /// <remarks>

@@ -112,8 +112,10 @@ What the app can and cannot do by design:
 - Create and restore System Restore points, turning System Protection on for the Windows
   drive first if it is off.
 - Securely overwrite and delete files and folders you pick (File Shredder). It refuses
-  anything under Windows, System32 or Program Files, checks the real target of a link
-  before writing a byte, refuses a file with more than one hard link, and never follows
+  anything under Windows, System32, Program Files, ProgramData or the Windows drive's Boot
+  and Recovery folders, and any account's profile folder as a whole, checks the real target
+  of a link before writing a byte, keeps a folder shred inside the folder you confirmed by
+  checking every file's and every emptied folder's handle against it, refuses a file with more than one hard link, and never follows
   a link — whether you pick the link directly or it is found inside a folder you shred.
   It refuses a file on a network share, this PC's own `C$` among them, and one a link or a
   mapped drive leads to: the computer that holds the share decides where an overwrite lands and

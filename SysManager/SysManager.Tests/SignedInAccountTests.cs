@@ -160,6 +160,46 @@ public sealed class SignedInAccountTests : IDisposable
         Assert.Equal($@"{drive}\Users\A\AppData\Local", SignedInAccount.Expand(null, @"%SystemDrive%\Users\A"));
     }
 
+    [Fact]
+    public void ProfileFolders_ListsEveryAccountsProfile_AndSkipsOneWithNoFullPath()
+    {
+        WriteProfile();
+        using (var second = _machine.CreateSubKey($@"{SignedInAccount.ProfileListKey}\S-1-5-21-1000-2000-3000-1002"))
+            second.SetValue("ProfileImagePath", @"D:\Profiles\Third", RegistryValueKind.ExpandString);
+        using (var broken = _machine.CreateSubKey($@"{SignedInAccount.ProfileListKey}\S-1-5-21-1000-2000-3000-1003"))
+            broken.SetValue("ProfileImagePath", @"Users\Relative", RegistryValueKind.ExpandString);
+
+        var folders = SignedInAccount.ProfileFolders(_machine);
+
+        Assert.Equal([@"C:\Users\Someone Else", @"D:\Profiles\Third"], folders.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void OwnFoldersOfAnother_ReadsItsMovedFolders_AndThePlaceWindowsGivesTheRest()
+    {
+        WriteProfile();
+        using (var folders = _users.CreateSubKey($@"{Sid}\{SignedInAccount.ShellFoldersKey}"))
+            folders.SetValue("Personal", @"E:\Moved Documents", RegistryValueKind.ExpandString);
+
+        var own = SignedInAccount.OwnFoldersOfAnother(Another(), _users, _machine);
+
+        Assert.Contains(@"E:\Moved Documents", own);
+        Assert.Contains(@"C:\Users\Someone Else\Desktop", own);
+        Assert.Contains(@"C:\Users\Someone Else\Downloads", own);
+        Assert.Contains(@"C:\Users\Someone Else\AppData\Roaming", own);
+        Assert.Contains(@"C:\Users\Someone Else\AppData\LocalLow", own);
+        Assert.DoesNotContain(@"C:\Users\Someone Else\Documents", own);
+    }
+
+    [Fact]
+    public void OwnFoldersOfAnother_IsEmpty_WhenSysManagerRunsAsTheSignedInAccount_OrCannotTellWho()
+    {
+        WriteProfile();
+
+        Assert.Empty(SignedInAccount.OwnFoldersOfAnother(new SignedInAccount.Account(true, null), _users, _machine));
+        Assert.Empty(SignedInAccount.OwnFoldersOfAnother(Another(sid: null), _users, _machine));
+    }
+
     [Theory]
     [InlineData(Sid, true)]
     [InlineData("S-1-5-18", true)]

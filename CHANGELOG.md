@@ -10,6 +10,23 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.59] - 2026-12-16
+
+**File Shredder keeps a folder shred inside the folder you confirmed, and no longer lets anything in ProgramData, or another account's profile, be shredded.**
+
+### Fixed
+- A folder shred lists its files first and overwrites them one by one, which can take minutes. Each file was checked
+  only against the protected folders when it was opened, so a folder on the way to it that led somewhere else by
+  then took the overwrite with it. Every file is now overwritten only through a handle inside the folder you
+  confirmed, and the emptied folders are removed the same way, through a handle on the folder itself, instead of by
+  name. A file outside it is left as it was and named in the result.
+- ProgramData was held only as a whole, so everything inside it could be shredded: the machine's keys, the
+  installers that uninstalling and repairing need, the shared Start menu. Nothing inside ProgramData, or inside the
+  Windows drive's Boot and Recovery folders, can be shredded now, as with Program Files.
+- Run as administrator with another account's password, the shredder held the administrator's profile and folders,
+  not the signed-in person's, so their whole profile or Documents could be shredded at once. Every account's
+  profile folder is held now, and the signed-in person's own folders are read from their settings and held too.
+
 ## [1.137.58] - 2026-12-16
 
 **SysManager no longer loads PowerShell at startup, only when it first runs a script.**

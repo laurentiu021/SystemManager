@@ -1660,11 +1660,17 @@ Answers "what is actually using my space?" by listing the biggest files in one p
   was cancelled. The summary says how many items were destroyed before you stopped
 - Skips junction points and symbolic links (prevents symlink attacks) — whether the link is the item
   you selected directly or one found inside a folder you shred
-- **Refuses Windows' own folders** — Windows, System32 and Program Files — even through a link or a
-  short name, and any folder that holds them, the whole of a drive among them
-- **Refuses your profile, AppData, ProgramData and your own folders as a whole** (Documents, Downloads,
-  Desktop and the rest, wherever you moved them), and any folder that holds one of them; the files and
-  folders inside them can be shredded
+- **Refuses the PC's own folders** — Windows, System32, Program Files, ProgramData and the Windows drive's
+  Boot and Recovery folders — even through a link or a short name, and any folder that holds them, the
+  whole of a drive among them
+- **Refuses your profile, AppData and your own folders as a whole** (Documents, Downloads, Desktop and
+  the rest, wherever you moved them), every other account's profile folder, and any folder that holds
+  one of them; the files and folders inside them can be shredded. Run as administrator with another
+  account's password, it holds the signed-in person's folders, read from their own settings, as well
+  as the administrator's
+- **A folder shred stays inside the folder you confirmed.** Each file is overwritten, and each emptied
+  folder removed, only through a handle checked to be inside it, so a folder that leads somewhere else
+  by the time the shred reaches it is left alone
 - Also refuses a file with more than one hard link, a selected folder that is itself a link, and a
   compressed, sparse or encrypted file: NTFS writes those to new disk clusters rather than overwriting
   in place, so the original bytes would stay readable in the space the old clusters occupied. A file

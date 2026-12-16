@@ -398,6 +398,8 @@ public sealed class DashboardViewModelTests : IDisposable
         await vm.QuickCleanupCommand.ExecuteAsync(null);
 
         Assert.Equal("✓ Done", vm.QuickActionStatus);
+        // Said on the tab's announced status line, as the card's lines are not announced (#3724).
+        Assert.Equal($"Quick Cleanup: Done. {vm.QuickActionDetail}", vm.StatusMessage);
         Assert.Equal(1, reads.Drives);
         Assert.Equal(1, reads.Scores);
     }
@@ -902,6 +904,13 @@ public sealed class DashboardViewModelTests : IDisposable
     }
 
     // ── Quick Cleanup and the Disk lock (#2473) ──
+
+    [Theory]
+    [InlineData("Quick Cleanup", "\u2713 Done", "Freed 1.0 GB", "Quick Cleanup: Done. Freed 1.0 GB")]
+    [InlineData("Speed Test", "Failed", "The server did not answer.", "Speed Test: Failed. The server did not answer.")]
+    [InlineData("Check Windows Updates", "Cancelled", "", "Check Windows Updates: Cancelled.")]
+    public void AQuickActionsOutcome_IsOneSentence(string name, string status, string detail, string said)
+        => Assert.Equal(said, DashboardViewModel.QuickActionOutcome(name, status, detail));
 
     [Fact]
     public async Task QuickCleanup_WhileAnotherDiskOperationRuns_DoesNotClean()

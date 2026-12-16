@@ -89,6 +89,7 @@ public sealed partial class TracerouteViewModel : ViewModelBase
         if (opLock is null)
         {
             TraceStatus = $"Cannot start — {OperationLockService.Instance.GetActiveOperationName(OperationCategory.Network)} is already running.";
+            StatusMessage = TraceStatus;
             return;
         }
         IsTracing = true;
@@ -118,6 +119,7 @@ public sealed partial class TracerouteViewModel : ViewModelBase
             {
                 Shared.ApplyRoute(host, collected);
                 TraceStatus = Finished(collected);
+                StatusMessage = TraceStatus;
             });
         }
         catch (OperationCanceledException) { ended = true; TraceStatus = "Cancelled"; }
@@ -130,6 +132,10 @@ public sealed partial class TracerouteViewModel : ViewModelBase
             Shared.Tracer.HopCompleted -= OnHop;
             IsTracing = false;
         }
+        // How the trace ended, on the tab's announced status line: the line in the Hops card changes at every hop,
+        // which would be speech rather than news, so it stays silent and a screen reader heard nothing (#3697).
+        if (TraceStatus is "Cancelled" || TraceStatus.StartsWith("Error: ", StringComparison.Ordinal))
+            StatusMessage = TraceStatus;
     }
 
     /// <summary>The line a finished trace leaves, with what the router that ended it answered, when one did.</summary>

@@ -201,6 +201,8 @@ public class TracerouteViewModelTests
         ui.Run(() => vm.TraceCommand.ExecuteAsync(null));
 
         Assert.Equal("Done — 3 hops", vm.TraceStatus);
+        // On the tab's announced status line too, since the Hops card's line is not announced (#3697).
+        Assert.Equal("Done — 3 hops", vm.StatusMessage);
     }
 
     [Fact]

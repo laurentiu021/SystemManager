@@ -94,7 +94,8 @@
                                     AutomationProperties.Name="Cancel trace"
                                     Visibility="{Binding IsTracing, Converter={StaticResource FlexVis}}"/>
                         </WrapPanel>
-                        <TextBlock Text="{Binding TraceStatus}" Style="{StaticResource Subtle}" Margin="0,6,0,0"/>
+                        <TextBlock Text="{Binding TraceStatus}" Style="{StaticResource Subtle}" Margin="0,6,0,0"
+                                   TextWrapping="Wrap"/>
                     </StackPanel>
                     <DataGrid AutomationProperties.Name="Traceroute hops" Grid.Row="2" ItemsSource="{Binding Shared.TracerouteHops}"
                               AutoGenerateColumns="False" HeadersVisibility="Column"

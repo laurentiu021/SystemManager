@@ -23,8 +23,12 @@ public sealed partial class TaskSchedulerViewModel : ElevatedViewModelBase
     protected internal override IRelayCommand? RefreshOnF5 => RefreshCommand;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// During a scan only: Cancel does not stop Enable/Disable, which is busy too, so Escape there would offer a Cancel
+    /// that stops nothing.
+    /// </remarks>
     protected internal override IRelayCommand? EscapeCancel =>
-        IsBusy ? CancelCommand : null;
+        IsReading ? CancelCommand : null;
 
     private readonly TaskSchedulerService _service;
     private List<ScheduledTaskInfo> _all = [];
@@ -238,7 +242,22 @@ public sealed partial class TaskSchedulerViewModel : ElevatedViewModelBase
         // that finishes there is harmless too, since nothing about the task actually changed (#2788).
         _runInfoCts?.Cancel();
 
-        var result = await _service.SetEnabledAsync(task.Name, task.Path, enabling).ConfigureAwait(true);
+        // Busy until the change is read back, so Refresh, F5 and the toggle wait for it. Only the toggle waited for a
+        // scan: a Refresh during the change could put the list it read before the change on screen, under a status
+        // line that said it was done, and a row selected meanwhile was taken back to the changed one.
+        ScheduledTaskInfo? result;
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        try
+        {
+            result = await _service.SetEnabledAsync(task.Name, task.Path, enabling).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
+            IsProgressIndeterminate = false;
+        }
+
         if (result is not null)
         {
             Log.Information("Task {Path} {Verb}d", task.FullPath, verb);

@@ -314,6 +314,48 @@ public class TaskSchedulerViewModelTests
                 ("Author", "Microsoft"), ("Description", "desc"));
     }
 
+    /// <summary>
+    /// While Enable/Disable waits for Windows, the tab is busy: Refresh and the toggle are off, so a scan cannot put the
+    /// list it read before the change on screen, and Escape offers no Cancel, which does not stop a toggle (#3624).
+    /// </summary>
+    [Fact]
+    public async Task WhileATaskIsEnabledOrDisabled_RefreshAndTheToggleWait_AndEscapeCancelsNothing()
+    {
+        var change = new TaskCompletionSource<Collection<PSObject>>();
+        var runner = Substitute.For<IPowerShellRunner>();
+        runner.RunAsync(Arg.Any<string>(), Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>())
+              .Returns(ci =>
+              {
+                  var script = (string)ci[0]!;
+                  if (script.Contains(ListMarker, StringComparison.Ordinal))
+                      return Task.FromResult(new Collection<PSObject> { Defrag("Ready") });
+                  if (script.Contains(SetEnabledMarker, StringComparison.Ordinal)) return change.Task;
+                  return Task.FromResult(new Collection<PSObject>());
+              });
+        using var vm = new TaskSchedulerViewModel(new TaskSchedulerService(runner));
+        await vm.InitializationComplete;
+        vm.SelectedTask = Assert.Single(vm.Tasks);
+        using var dialog = new DialogAnswer(confirm: true);
+
+        var toggling = vm.ToggleEnabledCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.RefreshCommand.CanExecute(null));
+        Assert.False(vm.ToggleEnabledCommand.CanExecute(null));
+        Assert.Null(vm.EscapeCancel);
+
+        change.SetResult([Defrag("Disabled")]);
+        await toggling;
+
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.RefreshCommand.CanExecute(null));
+        Assert.Equal("Defrag is now disabled.", vm.StatusMessage);
+
+        static PSObject Defrag(string state) =>
+            Row(("TaskName", "Defrag"), ("TaskPath", @"\Microsoft\Windows\Defrag\"), ("State", state),
+                ("Author", "Microsoft"), ("Description", "desc"));
+    }
+
     // ── per-selection run info supersedes rather than queues ───────────────
 
     [Fact]

@@ -10,6 +10,22 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.67] - 2026-12-16
+
+**SysManager no longer closes on a PC where Windows cannot look up the signed-in account, such as a work laptop that has lost its connection to the company domain.**
+
+### Fixed
+- Looking up the signed-in account's ID handled only a name Windows does not know. A lookup Windows refused or
+  could not finish, as on a domain-joined PC whose trust relationship with the domain is broken, threw past
+  App Alerts' background check every 30 seconds, and SysManager closed, also for someone who never ran it as
+  administrator. The lookup now gives no answer in that case, and the checks that need it refuse, as they
+  already did when the account could not be named (#3712). Present since 1.136.202.
+
+### Changed
+- Not run as administrator, SysManager no longer looks up the signed-in account at all for those checks: a
+  process that is not elevated runs as that account. Run as administrator, the account is looked up once and
+  kept.
+
 ## [1.137.66] - 2026-12-16
 
 **Process Manager shows where your administrator and protected programs run from, Standby List Cleaner no longer leaves a Windows privilege switched on after a purge, and Right-Click Menu reads an entry you hid as hidden.**

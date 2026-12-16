@@ -239,6 +239,48 @@ public class AdminHelperTests
         }
     }
 
+    /// <summary>
+    /// A lookup of the session's account that Windows denies or fails gives no SID instead of throwing (#3712).
+    /// </summary>
+    /// <remarks>
+    /// 1789 is ERROR_TRUSTED_RELATIONSHIP_FAILURE, a domain-joined PC that lost its trust with the domain. The
+    /// exception ended SysManager from App Alerts' background check.
+    /// </remarks>
+    [Fact]
+    public void TheSessionAccountsSid_IsNone_WhenTheLookupIsDeniedOrFails()
+    {
+        Assert.Null(AdminHelper.SidOf(@"CONTOSO\someone", _ => throw new Win32Exception(1789)));
+        Assert.Null(AdminHelper.SidOf(@"CONTOSO\someone", _ => throw new UnauthorizedAccessException()));
+        Assert.Null(AdminHelper.SidOf(@"CONTOSO\someone", _ => throw new IdentityNotMappedException()));
+        Assert.Equal("S-1-5-21-1-2-3-1001", AdminHelper.SidOf(@"CONTOSO\someone", _ => "S-1-5-21-1-2-3-1001"));
+    }
+
+    /// <summary>
+    /// Not elevated, SysManager runs as the signed-in account and says so without looking the session's account up
+    /// (#3712).
+    /// </summary>
+    [Fact]
+    public void RunsAsTheSignedInAccount_NotElevated_DoesNotLookUpTheSessionsAccount()
+    {
+        var lookups = 0;
+        using var elevation = AdminHelper.ForceElevation(false);
+        var previous = AdminHelper.OwnSessionSidProbe;
+        AdminHelper.OwnSessionSidProbe = () =>
+        {
+            lookups++;
+            return null;
+        };
+        try
+        {
+            Assert.True(AdminHelper.RunsAsTheSignedInAccount());
+            Assert.Equal(0, lookups);
+        }
+        finally
+        {
+            AdminHelper.OwnSessionSidProbe = previous;
+        }
+    }
+
     /// <summary>Sets both probes, and restores both on dispose — the two-probe equivalent of ForceElevation.</summary>
     private sealed class ForcedAccountState : IDisposable
     {

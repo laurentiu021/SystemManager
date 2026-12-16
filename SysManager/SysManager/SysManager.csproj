@@ -24,6 +24,10 @@
          13 more, 156 files that made the release exe 3.4 MB larger, and on a German or Japanese Windows they put the
          framework's own messages and labels in that language inside an English window (#2858). -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The release publishes for win-x64, so every restore resolves that runtime's packages too and the lock file
+         holds them; without it the release's restore resolved a graph the lock file did not have, and in CI that is
+         refused. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <Version>1.137.66</Version>
     <FileVersion>1.137.66.0</FileVersion>
     <AssemblyVersion>1.137.66.0</AssemblyVersion>

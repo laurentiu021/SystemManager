@@ -131,7 +131,9 @@ its tests.
 
 Package versions are managed centrally in `SysManager/Directory.Packages.props`
 (`ManagePackageVersionsCentrally`), so a `PackageReference` in a `.csproj` carries no
-`Version` attribute — adding one fails the restore.
+`Version` attribute — adding one fails the restore. Each project also has a `packages.lock.json`
+recording every package it resolves with its content hash; a local restore updates it, and CI, which
+restores in locked mode, fails when it does not match.
 
 There is no VSTest in that list, deliberately. xUnit v3 test projects are
 [Microsoft.Testing.Platform](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro)

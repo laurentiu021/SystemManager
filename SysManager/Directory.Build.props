@@ -22,6 +22,16 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 
+  <!-- Every package a restore resolves, transitive ones included, is recorded with its content hash in the
+       project's packages.lock.json. In CI, where GitHub sets CI=true, a restore that would resolve anything else
+       fails instead of rewriting the file, so a new version of any package, a direct one or one a package brings
+       in, arrives as a reviewed change to a lock file, and a package whose content changed under the same version
+       is refused. Dependabot updates the lock files with the versions it bumps. Locally a restore updates them. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+  </PropertyGroup>
+
   <!-- Doc comments are checked, not only written (#2658). With the documentation file on, the compiler resolves
        every cref and reports a comment that is not well-formed XML, and TreatWarningsAsErrors makes either one a
        build error, so a renamed member cannot leave a comment pointing at nothing. A member with no comment

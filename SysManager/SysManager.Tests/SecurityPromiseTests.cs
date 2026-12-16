@@ -610,6 +610,40 @@ public class SecurityPromiseTests
         Assert.True(reincluded.Count == 0, ".gitignore takes back what it ignores: " + string.Join(", ", reincluded));
     }
 
+    /// <summary>
+    /// Every project restores from a lock file, which CI holds it to, and the app's covers the runtime the release
+    /// publishes for, as SECURITY.md says under "Dependencies and supply chain".
+    /// </summary>
+    /// <remarks>
+    /// The lock file records every package a restore resolves, transitive ones included, with its content hash. Locked,
+    /// a restore that would resolve another version or other content fails. A project without one, or an app lock file
+    /// without the win-x64 graph, fails the release's restore in CI instead of here.
+    /// </remarks>
+    [Fact]
+    public void EveryProject_RestoresFromALockFile_ThatCiHoldsItTo()
+    {
+        var solution = TestPaths.SolutionDir();
+        var props = File.ReadAllText(Path.Combine(solution, "Directory.Build.props"));
+        Assert.Contains("<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>", props, StringComparison.Ordinal);
+        Assert.Contains("<RestoreLockedMode Condition=\"'$(CI)' == 'true'\">true</RestoreLockedMode>", props,
+            StringComparison.Ordinal);
+
+        var projects = Directory.EnumerateFiles(solution, "*.csproj", SearchOption.AllDirectories)
+            .Where(p => !p.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            .ToList();
+        var missing = projects.Where(p => !File.Exists(Path.Combine(Path.GetDirectoryName(p)!, "packages.lock.json")))
+            .Select(p => Path.GetFileName(p)).ToList();
+
+        Assert.True(projects.Count >= 4, $"only {projects.Count} project(s) were found, out of 4 measured.");
+        Assert.True(missing.Count == 0,
+            "These projects have no packages.lock.json, so nothing records what they restore. Restore them once "
+            + "outside CI and commit the file:\n  " + string.Join("\n  ", missing));
+
+        using var app = JsonDocument.Parse(File.ReadAllText(Path.Combine(TestPaths.AppProject(), "packages.lock.json")));
+        var targets = app.RootElement.GetProperty("dependencies").EnumerateObject().Select(t => t.Name).ToList();
+        Assert.Contains(targets, t => t.EndsWith("/win-x64", StringComparison.Ordinal));
+    }
+
     /// <summary>A workflow's lines, trimmed, with their indexes, leaving out comment lines.</summary>
     private static List<(int Index, string Text)> CodeLines(string[] lines)
         => lines.Select((line, i) => (Index: i, Text: line.Trim())).Where(l => !l.Text.StartsWith('#')).ToList();

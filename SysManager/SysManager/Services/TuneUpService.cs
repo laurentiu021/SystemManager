@@ -354,9 +354,17 @@ public sealed class TuneUpService : ITuneUpService
     /// The folders the temp sweep cleans: the user's own temp folder and Windows' own. Never what TMP or TEMP name: see
     /// <see cref="SystemPaths.UserTempRoot"/>.
     /// </summary>
-    internal static string[] TempRoots() =>
+    internal static string[] TempRoots() => TempRoots(AdminHelper.RunsAsTheSignedInAccount());
+
+    /// <summary><see cref="TempRoots()"/>, with the user's own temp folder only when <paramref name="runsAsTheSignedInAccount"/>.</summary>
+    /// <remarks>
+    /// Run as administrator with another account's password, the process's temp folder is that administrator's
+    /// (#2826): the sweep cleaned their files, not the signed-in person's, as the Recycle Bin step already refuses to.
+    /// Windows' own temp folder is the machine's and is still swept.
+    /// </remarks>
+    internal static string[] TempRoots(bool runsAsTheSignedInAccount) =>
     [
-        SystemPaths.UserTempRoot ?? "",
+        runsAsTheSignedInAccount ? SystemPaths.UserTempRoot ?? "" : "",
         Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"),
     ];
 

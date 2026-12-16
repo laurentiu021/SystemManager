@@ -301,6 +301,18 @@ public sealed class DeepCleanupService
                 IsPreviousWindowsInstallation: true));
         }
 
+        // Run as administrator with another account's password, LocalAppData and the user's temp folder are that
+        // administrator's (#2826): these buckets measured, ticked and deleted the administrator's caches, not the
+        // signed-in person's. Their per-user paths are dropped, so the buckets find nothing; the machine's stay.
+        if (!roots.RunsAsTheSignedInAccount)
+        {
+            string[] personal = [roots.LocalAppData, roots.UserTemp];
+            defs = [.. defs.Select(d => d with
+            {
+                Paths = [.. d.Paths.Select(p => SystemPaths.IsInsideAnySubtree(p, personal) ? "" : p)],
+            })];
+        }
+
         return defs;
     }
 

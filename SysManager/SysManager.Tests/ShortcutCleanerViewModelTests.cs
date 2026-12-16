@@ -147,6 +147,28 @@ public class ShortcutCleanerViewModelTests
         Assert.True(Assert.Single(vm.BrokenShortcuts, s => s.Name == "New").IsSelected);
     }
 
+    [Fact]
+    public async Task AsAnotherAccountThanTheSignedInOne_NeitherScansNorDeletes()
+    {
+        // The Desktop, Start menu and Recent items it reads are then the elevating administrator's.
+        var scanned = false;
+        var deleted = false;
+        var row = new BrokenShortcut { Name = "Theirs", ShortcutPath = @"C:\NotThere\Theirs.lnk", IsSelected = true };
+        var vm = new ShortcutCleanerViewModel(new ShortcutCleanerService(), dialog: null,
+            scan: (_, _) => { scanned = true; return Task.FromResult(new ShortcutScanReport()); },
+            delete: (_, _) => { deleted = true; return new ShortcutDeletion(1, [], [], []); },
+            runsAsTheSignedInAccount: () => false);
+        vm.BrokenShortcuts.Add(row);
+
+        await vm.ScanCommand.ExecuteAsync(null);
+        Assert.Equal(ShortcutCleanerViewModel.NotTheSignedInAccountMessage, vm.ScanStatus);
+        await vm.DeleteSelectedCommand.ExecuteAsync(null);
+
+        Assert.False(scanned);
+        Assert.False(deleted);
+        Assert.Equal(ShortcutCleanerViewModel.NotTheSignedInAccountMessage, vm.ScanStatus);
+    }
+
     /// <summary>
     /// The Recycle Bin box was read for the question, again for the delete and again for the log line, and the tab is
     /// not busy while it deletes, so a click on it meanwhile changed what was done and what Recent activity said (#3258).

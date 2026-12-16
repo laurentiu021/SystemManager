@@ -546,7 +546,9 @@ public sealed partial class ContextMenuService : IContextMenuService
             blockedForUser = user?.GetValue(entry.Clsid) is not null;
         if (blockedForUser)
         {
-            await BackupAsync($@"HKCU\{BlockedListPath}").ConfigureAwait(false);
+            // The hive the delete below writes, named in full: reg.exe runs with SysManager's token, and elevated as
+            // another account its HKCU is that administrator's, so "HKCU" exported a list this never touches.
+            await BackupAsync($@"{_currentUser.Name}\{BlockedListPath}").ConfigureAwait(false);
             using var userList = _currentUser.OpenSubKey(BlockedListPath, writable: true);
             userList?.DeleteValue(entry.Clsid, throwOnMissingValue: false);
             Log.Information("Shell extension unblocked for this user: {Name} ({Clsid})", entry.Name, entry.Clsid);

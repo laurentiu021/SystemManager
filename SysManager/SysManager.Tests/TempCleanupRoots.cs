@@ -28,6 +28,10 @@ public sealed class TempCleanupRoots : ICleanupRoots, IDisposable
         Path.Combine(Path.GetTempPath(), "SysManagerScanRoots", Guid.NewGuid().ToString("N"));
 
     public string LocalAppData { get; }
+
+    /// <summary>True unless a test plays SysManager run as administrator with another account's password.</summary>
+    public bool RunsAsTheSignedInAccount { get; set; } = true;
+
     public string ProgramData { get; }
     public string SystemDrive { get; }
     public string WindowsDirectory { get; }

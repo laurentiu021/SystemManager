@@ -62,6 +62,22 @@ public sealed class DeepCleanupScanLogicTests
     }
 
     [Fact]
+    public async Task Scan_AsAnotherAccountThanTheSignedInOne_LeavesThePerUserFoldersOut_AndKeepsTheMachinesOwn()
+    {
+        // LocalAppData is then the elevating administrator's: its crash dumps are not the signed-in person's.
+        using var roots = Roots();
+        roots.RunsAsTheSignedInAccount = false;
+        WriteFile(Path.Combine(roots.LocalAppData, "CrashDumps", "theirs.dmp"), 10);
+        WriteFile(Path.Combine(roots.ProgramData, "Microsoft", "Windows", "WER", "ReportQueue", "machine.wer"), 4);
+
+        var categories = await new DeepCleanupService(roots).ScanAsync();
+
+        var category = Named(categories, "Crash dumps & error reports");
+        Assert.Equal(4, category.TotalSizeBytes);
+        Assert.DoesNotContain(category.Paths, p => p.StartsWith(roots.LocalAppData, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task Scan_WithContent_PreSelectsTheCategory()
     {
         using var roots = Roots();

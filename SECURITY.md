@@ -237,6 +237,9 @@ What the app can and cannot do by design:
   session. Where a tab acts on your own folders it reads them from your own settings, and takes only a
   path on one of this PC's drives: a network share named there would be opened as the administrator, which
   signs in to the computer that holds it with the administrator's account.
+  The tabs that clean up a person's own things leave out what is then the administrator's: Shortcut
+  Cleaner refuses to scan or delete, Deep Cleanup and Quick Cleanup skip the per-user caches and temp
+  folder and still clean the machine's, and Right-Click Menu saves a copy of the hive it actually changes.
 - **A kernel driver for temperatures, only as administrator, and only if you installed it**:
   when SysManager runs elevated, the Dashboard and Resource History read temperatures through
   the bundled LibreHardwareMonitor library. It reaches the CPU and motherboard sensors only

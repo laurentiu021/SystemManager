@@ -49,10 +49,16 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
     /// <summary>The tab, with the scan and the delete given by a test.</summary>
     /// <param name="scan">Scans for broken shortcuts; <paramref name="service"/>'s scan when null.</param>
     /// <param name="delete">Deletes shortcuts, to the Recycle Bin or not; the service's delete when null.</param>
+    /// <param name="runsAsTheSignedInAccount">
+    /// Whether SysManager runs as the account signed in to Windows; <see cref="AdminHelper.RunsAsTheSignedInAccount"/>
+    /// when null.
+    /// </param>
     internal ShortcutCleanerViewModel(ShortcutCleanerService service, IDialogService? dialog,
         Func<IProgress<string>?, CancellationToken, Task<ShortcutScanReport>>? scan,
-        Func<IReadOnlyList<BrokenShortcut>, bool, ShortcutDeletion>? delete)
+        Func<IReadOnlyList<BrokenShortcut>, bool, ShortcutDeletion>? delete,
+        Func<bool>? runsAsTheSignedInAccount = null)
     {
+        _runsAsTheSignedInAccount = runsAsTheSignedInAccount ?? AdminHelper.RunsAsTheSignedInAccount;
         _service = service;
         _dialog = dialog ?? DialogService.Instance;
         _scan = scan ?? service.ScanAsync;
@@ -61,12 +67,26 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
 
     private readonly Func<IProgress<string>?, CancellationToken, Task<ShortcutScanReport>> _scan;
     private readonly Func<IReadOnlyList<BrokenShortcut>, bool, ShortcutDeletion> _delete;
+    private readonly Func<bool> _runsAsTheSignedInAccount;
+
+    /// <summary>
+    /// What the tab says instead of scanning or deleting when SysManager may run as another account than the one signed
+    /// in: the Desktop, Start menu and Recent items it reads are that account's, and a delete would remove them.
+    /// </summary>
+    internal const string NotTheSignedInAccountMessage =
+        "The shortcuts SysManager would look at are those of the account it runs as, not yours. "
+        + AdminHelper.NotTheSignedInAccountAdvice;
 
 
     [RelayCommand]
     private async Task ScanAsync()
     {
         if (IsScanning) return;
+        if (!_runsAsTheSignedInAccount())
+        {
+            ScanStatus = NotTheSignedInAccountMessage;
+            return;
+        }
 
         using var opLock = OperationLockService.Instance.TryAcquire(OperationCategory.Disk, "Shortcut Scan");
         if (opLock is null)
@@ -143,6 +163,11 @@ public sealed partial class ShortcutCleanerViewModel : ElevatedViewModelBase
     {
         // Read once, for the question, the delete and the log line: the tab is not busy while it deletes and the box
         // stays live, so reading it three times let a click meanwhile change what was done and what was recorded (#3258).
+        if (!_runsAsTheSignedInAccount())
+        {
+            ScanStatus = NotTheSignedInAccountMessage;
+            return;
+        }
         var toRecycleBin = MoveToRecycleBin;
         var selected = BrokenShortcuts.Where(x => x.IsSelected).ToList();
         if (selected.Count == 0)

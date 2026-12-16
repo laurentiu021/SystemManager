@@ -30,6 +30,12 @@ public interface ICleanupRoots
     /// <summary><c>%LOCALAPPDATA%</c>.</summary>
     string LocalAppData { get; }
 
+    /// <summary>
+    /// Whether SysManager runs as the account signed in to Windows. When it does not, <see cref="LocalAppData"/> and
+    /// <see cref="UserTemp"/> are the elevating administrator's, and nothing under them is offered (#2826).
+    /// </summary>
+    bool RunsAsTheSignedInAccount => true;
+
     /// <summary><c>%PROGRAMDATA%</c>.</summary>
     string ProgramData { get; }
 
@@ -85,6 +91,8 @@ public sealed class SystemCleanupRoots : ICleanupRoots
 {
     public string LocalAppData { get; } =
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    public bool RunsAsTheSignedInAccount { get; } = AdminHelper.RunsAsTheSignedInAccount();
 
     public string ProgramData { get; } =
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);

@@ -500,6 +500,17 @@ public class SystemPathsTests
         Assert.Equal(Path.Join(profile, "AppData", "Local", "Temp"), SystemPaths.UserTempRoot, ignoreCase: true);
     }
 
+    [Fact]
+    public void QuickCleanup_AsAnotherAccountThanTheSignedInOne_LeavesTheUserTempFolderOut()
+    {
+        // The process's temp folder is then the elevating administrator's; Windows' own is the machine's.
+        var roots = TuneUpService.TempRoots(runsAsTheSignedInAccount: false);
+
+        Assert.Equal("", roots[0]);
+        Assert.Equal(TuneUpService.TempRoots(runsAsTheSignedInAccount: true)[1], roots[1]);
+        Assert.EndsWith(@"\Temp", roots[1], StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     /// Deep Cleanup and Quick Cleanup read two different variables, TMP first through <c>GetTempPath</c> and TEMP
     /// directly, so they could measure and delete two different folders. Both now take the one resolved root.

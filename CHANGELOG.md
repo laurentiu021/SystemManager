@@ -10,6 +10,20 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.65] - 2026-12-16
+
+**Run as administrator with another account's password, the clean-up tabs no longer act on that administrator's files as if they were yours.**
+
+### Fixed
+- Elevated with another account's password, SysManager is that administrator inside your session, and the folders
+  Windows gives it are the administrator's. Shortcut Cleaner scanned and deleted the administrator's Desktop, Start
+  menu and Recent items shortcuts; Deep Cleanup measured, ticked and deleted the administrator's caches under
+  LocalAppData and their temp folder; Quick Cleanup's temp sweep cleaned their temp folder. Shortcut Cleaner now
+  refuses and says how to run it, and Deep Cleanup and Quick Cleanup leave the per-user folders out while still
+  cleaning the machine's own. The Recycle Bin step already refused in that case.
+- In the same case, Right-Click Menu saved a copy of the administrator's per-user list of blocked add-ons before
+  changing the signed-in person's. It now saves the hive it changes.
+
 ## [1.137.64] - 2026-12-16
 
 **The registry copies Right-Click Menu and the Uninstaller save before a change stay in their own folder.**

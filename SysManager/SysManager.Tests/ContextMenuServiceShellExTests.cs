@@ -704,6 +704,30 @@ public sealed class ContextMenuServiceShellExTests : IDisposable
         Assert.Null(_machine.OpenSubKey(BlockedListPath));
     }
 
+    /// <summary>
+    /// The copy saved before an add-on comes off this user's list is of the hive that list is in, named in full.
+    /// </summary>
+    /// <remarks>
+    /// reg.exe runs with SysManager's token, and elevated as another account "HKCU" is that administrator's, so the
+    /// copy was of a list the change never touches and the signed-in person's was never saved.
+    /// </remarks>
+    [Fact]
+    public async Task EnableEntry_ForAHandlerBlockedForThisUser_SavesTheHiveItChanges()
+    {
+        GivenBlockedForUser(Archiver);
+        var entry = AHandlerRow();
+        entry.IsEnabled = false;
+
+        Assert.True(await Service().WriteStateAsync(entry, enabled: true));
+
+        await _runner.Received(1).RunProcessAsync("reg.exe",
+            Arg.Is<string>(a => a.StartsWith($"export \"{_user.Name}\\{BlockedListPath}\" ", StringComparison.Ordinal)),
+            Arg.Any<CancellationToken>(), PowerShellRunner.OemEncoding);
+        await _runner.DidNotReceive().RunProcessAsync("reg.exe",
+            Arg.Is<string>(a => a.StartsWith("export \"HKCU\\", StringComparison.Ordinal)),
+            Arg.Any<CancellationToken>(), Arg.Any<System.Text.Encoding?>());
+    }
+
     /// <summary>An add-on blocked on both lists comes off both.</summary>
     [Fact]
     public async Task EnableEntry_AllowsAHandlerBlockedOnBothLists_FromBoth()

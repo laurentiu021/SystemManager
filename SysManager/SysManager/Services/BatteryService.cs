@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.Management;
+using System.Runtime.InteropServices;
 using Serilog;
 using SysManager.Helpers;
 using SysManager.Models;
@@ -13,7 +14,7 @@ namespace SysManager.Services;
 /// Queries Win32_Battery and BatteryStaticData / BatteryFullChargedCapacity
 /// from WMI to build a <see cref="BatteryInfo"/> snapshot.
 /// </summary>
-public sealed class BatteryService
+public sealed partial class BatteryService
 {
     /// <summary>The battery as Windows reports it, or null when Windows could not be asked.</summary>
     public Task<BatteryInfo?> GetBatteryInfoAsync(CancellationToken ct = default)
@@ -56,10 +57,14 @@ public sealed class BatteryService
         return info;
     }
 
-    /// <summary>The first battery <c>Win32_Battery</c> lists, or one with <see cref="BatteryInfo.HasBattery"/> false.</summary>
+    /// <summary>
+    /// The first battery <c>Win32_Battery</c> lists, or one with <see cref="BatteryInfo.HasBattery"/> false; with more
+    /// than one, the charge and the time left are the PC's, as Windows gives them for all of its batteries together.
+    /// </summary>
     private static BatteryInfo ReadWin32Battery()
     {
         var info = new BatteryInfo();
+        var packs = 0;
 
         using var searcher = Wmi.Searcher("SELECT * FROM Win32_Battery");
         using var results = searcher.Get();
@@ -68,6 +73,8 @@ public sealed class BatteryService
         {
             using (obj)
             {
+                // The first battery's own details; a second one only counts, for the PC's charge below.
+                if (++packs > 1) break;
                 info.HasBattery = true;
                 info.Name = obj["Name"]?.ToString() ?? "";
                 info.Manufacturer = obj["DeviceID"]?.ToString() ?? "";
@@ -79,75 +86,101 @@ public sealed class BatteryService
 
                 var runtime = ToInt64Safe(obj["EstimatedRunTime"]);
                 info.EstimatedRuntimeMinutes = runtime >= 71_582_788 ? -1 : (int)runtime;
-
-                break; // first battery only
             }
         }
 
+        ApplySystemCharge(info, packs, GetSystemPowerStatus(out var power)
+            ? (power.BatteryLifePercent, power.BatteryLifeTime)
+            : null);
         return info;
     }
 
-    /// <summary>Design capacity, full-charge capacity and cycle count, each left unset when it cannot be read.</summary>
-    private static void ReadCapacities(BatteryInfo info)
+    /// <summary>
+    /// With more than one battery, the charge and the time left are the PC's, from what Windows gives for all of them
+    /// together: a pack's own were shown as the PC's (#3785). One battery keeps its own, as do values Windows did not
+    /// give (a percentage of 255, a time of -1).
+    /// </summary>
+    internal static void ApplySystemCharge(BatteryInfo info, int packs, (byte Percent, int LifeSeconds)? system)
     {
+        if (packs < 2 || system is not { } total) return;
+        if (total.Percent <= 100) info.ChargePercent = total.Percent;
+        info.EstimatedRuntimeMinutes = total.LifeSeconds >= 0 ? total.LifeSeconds / 60 : -1;
+    }
 
-        // ── BatteryStaticData (design capacity) ──
+    /// <summary>Design capacity, full-charge capacity and cycle count, each left unset when it cannot be read.</summary>
+    private static void ReadCapacities(BatteryInfo info) => ApplyCapacities(info,
+        ReadByBattery("SELECT InstanceName, DesignedCapacity FROM BatteryStaticData", "DesignedCapacity"),
+        ReadByBattery("SELECT InstanceName, FullChargedCapacity FROM BatteryFullChargedCapacity", "FullChargedCapacity"),
+        ReadByBattery("SELECT InstanceName, CycleCount FROM BatteryCycleCount", "CycleCount"));
+
+    /// <summary>
+    /// One <c>root\WMI</c> value for each battery, by its <c>InstanceName</c>, which ties a battery's rows in the
+    /// three classes together; empty when the class cannot be read.
+    /// </summary>
+    private static Dictionary<string, object?> ReadByBattery(string query, string property)
+    {
+        Dictionary<string, object?> values = new(StringComparer.OrdinalIgnoreCase);
         try
         {
-            using var searcher = Wmi.Searcher(@"root\WMI", "SELECT DesignedCapacity FROM BatteryStaticData");
+            using var searcher = Wmi.Searcher(@"root\WMI", query);
             using var results = searcher.Get();
 
             foreach (ManagementObject obj in results)
             {
                 using (obj)
                 {
-                    info.DesignCapacityMWh = ToUInt32Safe(obj["DesignedCapacity"]);
-                    break;
+                    if (obj["InstanceName"]?.ToString() is { Length: > 0 } battery) values[battery] = obj[property];
                 }
             }
         }
         catch (ManagementException) { /* WMI class not present on this device */ }
         catch (UnauthorizedAccessException) { /* needs elevation for root\WMI */ }
-        catch (System.Runtime.InteropServices.COMException) { /* transient WMI COM fault — return what we have */ }
+        catch (COMException) { /* transient WMI COM fault — return what we have */ }
+        return values;
+    }
 
-        // ── BatteryFullChargedCapacity (current max) ──
-        try
+    /// <summary>
+    /// The capacities and the cycle count from each battery's own rows, matched by <c>InstanceName</c>.
+    /// </summary>
+    /// <remarks>
+    /// Each read took whichever row came first, and the classes need not list batteries in the same order, so with two
+    /// packs the health divided one pack's full-charge capacity by the other's design capacity (#3785). The capacities
+    /// are now those of the batteries both classes name, added up, as the PC's total. The cycle count is the highest
+    /// of theirs, the most worn pack's, since counts do not add up.
+    /// </remarks>
+    internal static void ApplyCapacities(BatteryInfo info, IReadOnlyDictionary<string, object?> design,
+        IReadOnlyDictionary<string, object?> full, IReadOnlyDictionary<string, object?> cycles)
+    {
+        uint designTotal = 0, fullTotal = 0;
+        List<string> matched = [];
+        foreach (var (battery, designed) in design)
         {
-            using var searcher = Wmi.Searcher(
-                @"root\WMI", "SELECT FullChargedCapacity FROM BatteryFullChargedCapacity");
-            using var results = searcher.Get();
-
-            foreach (ManagementObject obj in results)
-            {
-                using (obj)
-                {
-                    info.FullChargeCapacityMWh = ToUInt32Safe(obj["FullChargedCapacity"]);
-                    break;
-                }
-            }
+            if (!full.TryGetValue(battery, out var charged)) continue;
+            var d = ToUInt32Safe(designed);
+            var f = ToUInt32Safe(charged);
+            if (d == 0 || f == 0) continue;
+            designTotal += d;
+            fullTotal += f;
+            matched.Add(battery);
         }
-        catch (ManagementException) { /* WMI class not present on this device */ }
-        catch (UnauthorizedAccessException) { /* needs elevation for root\WMI */ }
-        catch (System.Runtime.InteropServices.COMException) { /* transient WMI COM fault — return what we have */ }
-
-        // ── BatteryCycleCount ──
-        try
+        if (matched.Count > 0)
         {
-            using var searcher = Wmi.Searcher(@"root\WMI", "SELECT CycleCount FROM BatteryCycleCount");
-            using var results = searcher.Get();
-
-            foreach (ManagementObject obj in results)
-            {
-                using (obj)
-                {
-                    SetCycleCount(info, obj["CycleCount"]);
-                    break;
-                }
-            }
+            info.DesignCapacityMWh = designTotal;
+            info.FullChargeCapacityMWh = fullTotal;
         }
-        catch (ManagementException) { /* WMI class not present on this device */ }
-        catch (UnauthorizedAccessException) { /* needs elevation for root\WMI */ }
-        catch (System.Runtime.InteropServices.COMException) { /* transient WMI COM fault — return what we have */ }
+        else
+        {
+            // One battery with only one of the two read: shown as it was, while the health stays unmeasured.
+            if (design.Count == 1) info.DesignCapacityMWh = ToUInt32Safe(design.Values.Single());
+            if (full.Count == 1) info.FullChargeCapacityMWh = ToUInt32Safe(full.Values.Single());
+        }
+
+        var counted = (matched.Count > 0 ? matched.Where(cycles.ContainsKey) : cycles.Keys)
+            .Select(battery => ToInt32Safe(cycles[battery], fallback: -1))
+            .Where(count => count >= 0)
+            .DefaultIfEmpty(-1)
+            .Max();
+        SetCycleCount(info, counted);
     }
 
     /// <summary>
@@ -190,6 +223,22 @@ public sealed class BatteryService
         8 => "Lithium Polymer",
         _ => "Unknown"
     };
+
+    /// <summary><c>SYSTEM_POWER_STATUS</c>: the PC's battery, all of its packs together.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemPowerStatus
+    {
+        public byte ACLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public int BatteryLifeTime;
+        public int BatteryFullLifeTime;
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetSystemPowerStatus(out SystemPowerStatus status);
 
     // Safe WMI-value converters: a malformed/unexpected value would make Convert.To*
     // throw InvalidCastException/FormatException/OverflowException, which the WMI

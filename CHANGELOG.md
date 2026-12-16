@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.76] - 2026-12-16
+
+**On a laptop with two batteries, Battery Health now shows the PC's charge and a health worked out from each battery's own figures.**
+
+### Fixed
+- With two battery packs, the charge and time left shown were one pack's, and the design and full-charge
+  capacities were each whichever pack Windows listed first, which could be different packs: the health then
+  divided one pack's capacity by the other's, and a worn pack could read as healthy. Each pack's figures are now
+  matched by the battery they belong to and added up into the PC's total, the cycle count is the most worn pack's,
+  and the charge and time left are what Windows gives for both batteries together (#3785). Present since 0.10.0.
+
 ## [1.137.75] - 2026-12-16
 
 **New App Alerts no longer reports each update of Eclipse Temurin or Microsoft's OpenJDK as a newly installed app.**

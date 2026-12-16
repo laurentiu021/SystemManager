@@ -225,4 +225,61 @@ public class BatteryServiceTests
         Assert.Equal(read, info.CycleCountRead);
         Assert.Equal(count, info.CycleCount);
     }
+
+    // ── two battery packs (#3785) ──
+
+    private static Dictionary<string, object?> ByBattery(params (string Battery, object? Value)[] rows) =>
+        rows.ToDictionary(r => r.Battery, r => r.Value, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Each pack's capacities come from its own rows, matched by InstanceName whatever order the classes list them
+    /// in, and the PC's are their sum: one pack's full charge was divided by the other's design capacity.
+    /// </summary>
+    [Fact]
+    public void TwoPacks_AreMatchedByInstance_AndAddedUp()
+    {
+        var info = new BatteryInfo { HasBattery = true };
+
+        BatteryService.ApplyCapacities(info,
+            design: ByBattery(("ACPI\\PNP0C0A\\1_0", 50_000u), ("ACPI\\PNP0C0A\\2_0", 24_000u)),
+            full: ByBattery(("ACPI\\PNP0C0A\\2_0", 12_000u), ("ACPI\\PNP0C0A\\1_0", 48_000u)),
+            cycles: ByBattery(("ACPI\\PNP0C0A\\2_0", 410u), ("ACPI\\PNP0C0A\\1_0", 30u)));
+
+        Assert.Equal(74_000u, info.DesignCapacityMWh);
+        Assert.Equal(60_000u, info.FullChargeCapacityMWh);
+        Assert.Equal(81.1, Math.Round(info.HealthPercent, 1));
+        Assert.True(info.CycleCountRead);
+        Assert.Equal(410, info.CycleCount);
+    }
+
+    /// <summary>A pack only one class names is left out of the sum, so the health is still one battery's own ratio.</summary>
+    [Fact]
+    public void APackOnlyOneClassNames_IsLeftOutOfTheSum()
+    {
+        var info = new BatteryInfo { HasBattery = true };
+
+        BatteryService.ApplyCapacities(info,
+            design: ByBattery(("A", 50_000u), ("B", 24_000u)),
+            full: ByBattery(("A", 40_000u)),
+            cycles: ByBattery());
+
+        Assert.Equal(50_000u, info.DesignCapacityMWh);
+        Assert.Equal(40_000u, info.FullChargeCapacityMWh);
+        Assert.False(info.CycleCountRead);
+    }
+
+    /// <summary>With two packs the charge and the time left are the PC's; with one, or none given, the pack's stay.</summary>
+    [Theory]
+    [InlineData(2, 73, 3600, 73, 60)]
+    [InlineData(2, 255, -1, 40, -1)]
+    [InlineData(1, 73, 3600, 40, 90)]
+    public void TheChargeOfTwoPacks_IsThePcs(int packs, int percent, int lifeSeconds, int charge, int minutes)
+    {
+        var info = new BatteryInfo { HasBattery = true, ChargePercent = 40, EstimatedRuntimeMinutes = 90 };
+
+        BatteryService.ApplySystemCharge(info, packs, ((byte)percent, lifeSeconds));
+
+        Assert.Equal(charge, info.ChargePercent);
+        Assert.Equal(minutes, info.EstimatedRuntimeMinutes);
+    }
 }

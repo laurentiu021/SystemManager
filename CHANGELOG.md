@@ -10,43 +10,9 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
-## [1.137.78] - 2026-12-16
-
-**An app whose winget ID is too long for winget's own table no longer makes Update All report a failure every time.**
-
-### Fixed
-- winget's table cuts an ID too long for its column short with "…", and no upgrade can be asked for by it. App
-  Updates ticked such an app and, on Upgrade, said "Error: Invalid package ID.", and the Dashboard's Update All
-  Apps counted it as a failure on every run without saying which app. It is now listed unticked, saying winget
-  shortened its ID and that it can be updated from the app itself or with winget, and Update All and the
-  Dashboard's count leave it out (#3640).
-
-## [1.137.77] - 2026-12-16
-
-**A connection that drops during the speed test no longer throws away the ping and download already measured.**
-
-### Fixed
-- The HTTP speed test lost its whole result when the upload's connection dropped or was reset: the card showed an
-  error and nothing reached the history, though the ping and download were already measured. The upload now has
-  no figure in that case and the rest is kept, as for an upload the server refuses (#3648).
-- One of the download's eight connections failing made the test wait until the others finished, up to 30
-  seconds, and then fail. The download is now measured on what the other connections brought, and fails only
-  when none brought anything. The Dashboard's quick speed test runs the same test. Present since 0.16.1.
-
-## [1.137.76] - 2026-12-16
-
-**On a laptop with two batteries, Battery Health now shows the PC's charge and a health worked out from each battery's own figures.**
-
-### Fixed
-- With two battery packs, the charge and time left shown were one pack's, and the design and full-charge
-  capacities were each whichever pack Windows listed first, which could be different packs: the health then
-  divided one pack's capacity by the other's, and a worn pack could read as healthy. Each pack's figures are now
-  matched by the battery they belong to and added up into the PC's total, the cycle count is the most worn pack's,
-  and the charge and time left are what Windows gives for both batteries together (#3785). Present since 0.10.0.
-
 ## [1.137.75] - 2026-12-16
 
-**New App Alerts no longer reports each update of Eclipse Temurin or Microsoft's OpenJDK as a newly installed app.**
+**Four fixes: New App Alerts stops announcing JDK updates as new apps, Battery Health reads a laptop with two batteries correctly, the speed test keeps what it measured when a connection drops, and App Updates no longer counts an app with a shortened ID as a failure.**
 
 ### Fixed
 - New App Alerts tells an update from a new install by the program's name without its version. A version with a
@@ -54,6 +20,22 @@ prospective user reads. CI fails a pull request whose newest entry is missing it
   every update read as a program never seen before and was announced as a new install. The build number is now
   removed with the version, and updates of these JDKs are learned without an alert (#3747). Present since
   1.136.89.
+- With two battery packs, the charge and time left shown were one pack's, and the design and full-charge
+  capacities were each whichever pack Windows listed first, which could be different packs: the health then
+  divided one pack's capacity by the other's, and a worn pack could read as healthy. Each pack's figures are now
+  matched by the battery they belong to and added up into the PC's total, the cycle count is the most worn pack's,
+  and the charge and time left are what Windows gives for both batteries together (#3785). Present since 0.10.0.
+- The HTTP speed test lost its whole result when the upload's connection dropped or was reset: the card showed an
+  error and nothing reached the history, though the ping and download were already measured. The upload now has
+  no figure in that case and the rest is kept, as for an upload the server refuses (#3648).
+- One of the download's eight connections failing made the test wait until the others finished, up to 30
+  seconds, and then fail. The download is now measured on what the other connections brought, and fails only
+  when none brought anything. The Dashboard's quick speed test runs the same test. Present since 0.16.1.
+- winget's table cuts an ID too long for its column short with "…", and no upgrade can be asked for by it. App
+  Updates ticked such an app and, on Upgrade, said "Error: Invalid package ID.", and the Dashboard's Update All
+  Apps counted it as a failure on every run without saying which app. It is now listed unticked, saying winget
+  shortened its ID and that it can be updated from the app itself or with winget, and Update All and the
+  Dashboard's count leave it out (#3640).
 
 ## [1.137.74] - 2026-12-16
 

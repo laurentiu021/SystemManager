@@ -114,7 +114,34 @@ jobs:
           fi
 
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${EXE}" >> "$GITHUB_OUTPUT"
           echo "${TAG} is published: ${EXE} (${SIZE} bytes), its .sha256 and SBOM, and ${ATTESTATIONS} attestation(s) for its digest."
+
+      # The tool that opens the winget-pkgs pull request, at a fixed version, checked against the SHA-256 GitHub
+      # records for that release asset before it runs. The winget-releaser action installed it through
+      # cargo-binstall's `main` branch and took whatever komac release was newest, in the one job that holds
+      # WINGET_TOKEN, a classic token that reaches every repository of the account: a change to either reached the
+      # token with nothing pinned. Moving to a newer komac means changing both lines below together.
+      - name: Install komac
+        shell: pwsh
+        env:
+          KOMAC_VERSION: 2.17.2
+          KOMAC_SHA256: 38a5a53b2291e959157a46a9ed2f20c1c66e9e238666780519650fcc8d37ad58
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'komac'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = Join-Path $dir 'komac.exe'
+          $url = "https://github.com/russellbanks/Komac/releases/download/v$($env:KOMAC_VERSION)/komac-$($env:KOMAC_VERSION)-x86_64-pc-windows-msvc.exe"
+          Invoke-WebRequest -Uri $url -OutFile $exe
+          $actual = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
+          if ($actual -ne $env:KOMAC_SHA256) {
+            Remove-Item $exe
+            Write-Output "::error::komac $($env:KOMAC_VERSION) does not match its pinned SHA-256 (got $actual), so it is not run."
+            exit 1
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+          & $exe --version
 
       # The PAT the three winget steps depend on has a finite lifetime, and nothing announced that in
       # advance: the first sign was a release publishing to GitHub and never reaching winget, with the
@@ -158,8 +185,9 @@ jobs:
           expiry=$(printf '%s' "$headers" | grep -i '^github-authentication-token-expiration:' | cut -d' ' -f2- | tr -d '\r' || true)
           scopes=$(printf '%s' "$headers" | grep -i '^x-oauth-scopes:' | cut -d' ' -f2- | tr -d '\r' || true)
 
-          # winget-releaser takes a CLASSIC token only: its README says fine-grained tokens are not supported
-          # (its issue #172). The least it needs is public_repo for the manifest pull request, plus workflow so
+          # The token is a CLASSIC one: komac opens the pull request on microsoft/winget-pkgs, a repository this
+          # account does not own, which a fine-grained token cannot reach (winget-releaser, used before, said the
+          # same, its issue #172). The least it needs is public_repo for the manifest pull request, plus workflow so
           # the fork sync can bring in upstream changes to winget-pkgs' own workflow files. The token in use has
           # the full repo scope and no expiry, and it stays that way by the account holder's decision (#1676):
           # its scopes are printed here, and only a scope the publish cannot do without is warned about.
@@ -174,7 +202,7 @@ jobs:
               *) echo "::warning::WINGET_TOKEN has no workflow scope. The winget-pkgs fork sync needs it whenever upstream changes its own workflow files, and without it every publish attempt below fails with HTTP 422. Tick workflow on the token; its value does not change, so the secret stays as it is (#1676)." ;;
             esac
           else
-            echo "::warning::WINGET_TOKEN is not a classic personal access token. winget-releaser supports classic tokens only, so the winget publish below will probably fail."
+            echo "::warning::WINGET_TOKEN is not a classic personal access token. Opening a pull request on microsoft/winget-pkgs needs a classic token, so the winget publish below will probably fail."
           fi
 
           if [ -z "$expiry" ]; then
@@ -198,65 +226,7 @@ jobs:
             echo "::warning::WINGET_TOKEN expires in $days day(s), on $expiry. Replace it before then, or a release will publish to GitHub and silently not reach winget."
           fi
 
-      # winget-releaser resolves the release BY TAG: its first internal step calls
-      # /releases/tags/<tag> and collects the installer URLs out of that payload's `assets`
-      # array. On v1.112.9 the array came back EMPTY even though the upload step above had
-      # logged a tick for all three files, so the action invoked komac with nothing after
-      # --urls and komac refused: "a value is required for '--urls <URLS>...' but none was
-      # supplied". Reading the release by ID, or /releases/latest, or the release page,
-      # returned all three the entire time — only the by-tag view was wrong, and that is
-      # precisely the one view this action uses.
-      #
-      # The same run had already warned "Release <id> is not yet discoverable by tag <tag>,
-      # retrying...", so the tag lookup was already lagging while the release was being
-      # created and went on serving a record from the moment it still had no assets attached.
-      #
-      # It is not one lagging index that heals monotonically: reading the by-tag record
-      # repeatedly returns 0 assets on most reads and the correct 3 on an occasional one
-      # (1 in 16, measured hours after the release). So a gate that stops at the FIRST
-      # successful read can be satisfied by one lucky reply while the read winget-releaser
-      # itself makes a moment later still lands on a stale copy — a pass that proves
-      # nothing. Hence the streak: three consecutive agreeing reads, with the counter reset
-      # by any miss.
-      #
-      # The three publish attempts below re-sync the fork but never WAIT, because they were
-      # built for a different failure (a stale fork racing a busy upstream). Against this one
-      # all three fired inside 14 seconds against the same payload and failed identically.
-      # So poll the exact endpoint the action reads, for the exact pattern it matches, before
-      # spending them.
-      #
-      # Bounded and non-fatal: if the lookup never settles the attempts still run, so this can
-      # only ever add a wait, never block a release that would otherwise have published. It
-      # would NOT have saved v1.112.9, whose record was still flapping hours later — no
-      # reasonable ceiling covers that. What it does there is make the failure legible, by
-      # naming the cause in the report below instead of sending a reader to three wrong ones.
-      - name: Wait for the release to be visible by tag
-        id: tagvisible
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ steps.published.outputs.tag }}
-        run: |
-          set -o pipefail
-          streak=0
-          for i in $(seq 1 40); do
-            count=$(gh api "repos/$REPO/releases/tags/$TAG" \
-              --jq '[.assets[] | select(.name | test("\\.exe$"))] | length' 2>/dev/null) || count=0
-            count=${count:-0}
-            if [ "$count" -ge 1 ]; then streak=$((streak + 1)); else streak=0; fi
-            echo "read $i: /releases/tags/$TAG lists $count installer(s) — streak $streak/3"
-            if [ "$streak" -ge 3 ]; then
-              echo "visible=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            if [ "$i" -lt 40 ]; then sleep 5; fi
-          done
-          echo "visible=false" >> "$GITHUB_OUTPUT"
-          echo "::warning title=release not visible by tag::/releases/tags/$TAG did not report its .exe asset on three consecutive reads within 3 minutes, although the release has one. winget-releaser reads that endpoint, so the publish below will probably fail with \"a value is required for '--urls'\". Compare it against /releases/<id>/assets."
-
-      # winget-releaser creates its manifest branch on our winget-pkgs fork, and that
+      # komac creates its manifest branch on our winget-pkgs fork, and that
       # branch must descend from current upstream. When the fork drifts, the branch
       # creation fails — which is what silently broke the 1.56.6 and 1.56.8 publishes
       # (the fork had fallen 5452 commits behind and komac reported the failure as a
@@ -313,12 +283,15 @@ jobs:
       - name: Update winget package (attempt 1)
         id: winget1
         continue-on-error: true
-        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
-        with:
-          identifier: laurentiu021.SysManager
-          installers-regex: '\.exe$'
-          release-tag: ${{ steps.published.outputs.tag }}
-          token: ${{ secrets.WINGET_TOKEN }}
+        shell: pwsh
+        env:
+          # komac reads its token from GITHUB_TOKEN, and opens the pull request from this account's fork.
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          KOMAC_FORK_OWNER: ${{ github.repository_owner }}
+          FORCE_HYPERLINK: '0'
+          VERSION: ${{ steps.published.outputs.version }}
+          URL: ${{ steps.published.outputs.url }}
+        run: komac update laurentiu021.SysManager --version $env:VERSION --urls $env:URL --submit
 
       - name: Re-sync the fork before retrying
         if: steps.winget1.outcome == 'failure'
@@ -336,12 +309,15 @@ jobs:
         id: winget2
         if: steps.winget1.outcome == 'failure'
         continue-on-error: true
-        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
-        with:
-          identifier: laurentiu021.SysManager
-          installers-regex: '\.exe$'
-          release-tag: ${{ steps.published.outputs.tag }}
-          token: ${{ secrets.WINGET_TOKEN }}
+        shell: pwsh
+        env:
+          # komac reads its token from GITHUB_TOKEN, and opens the pull request from this account's fork.
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          KOMAC_FORK_OWNER: ${{ github.repository_owner }}
+          FORCE_HYPERLINK: '0'
+          VERSION: ${{ steps.published.outputs.version }}
+          URL: ${{ steps.published.outputs.url }}
+        run: komac update laurentiu021.SysManager --version $env:VERSION --urls $env:URL --submit
 
       - name: Re-sync the fork before the final attempt
         if: steps.winget1.outcome == 'failure' && steps.winget2.outcome == 'failure'
@@ -359,12 +335,15 @@ jobs:
         id: winget3
         if: steps.winget1.outcome == 'failure' && steps.winget2.outcome == 'failure'
         continue-on-error: true
-        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
-        with:
-          identifier: laurentiu021.SysManager
-          installers-regex: '\.exe$'
-          release-tag: ${{ steps.published.outputs.tag }}
-          token: ${{ secrets.WINGET_TOKEN }}
+        shell: pwsh
+        env:
+          # komac reads its token from GITHUB_TOKEN, and opens the pull request from this account's fork.
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          KOMAC_FORK_OWNER: ${{ github.repository_owner }}
+          FORCE_HYPERLINK: '0'
+          VERSION: ${{ steps.published.outputs.version }}
+          URL: ${{ steps.published.outputs.url }}
+        run: komac update laurentiu021.SysManager --version $env:VERSION --urls $env:URL --submit
 
       # Collapse the three attempts into one outcome, so the reporting step below has a single
       # condition to test and the summary can say WHICH attempt worked. Written as a step rather
@@ -395,7 +374,6 @@ jobs:
         env:
           REPO: ${{ github.repository }}
           TAG: ${{ steps.published.outputs.tag }}
-          TAG_VISIBLE: ${{ steps.tagvisible.outputs.visible }}
         run: |
           echo "::warning title=winget publish failed::$TAG is published on GitHub but did NOT reach winget after 3 attempts. Users upgrading via 'winget upgrade' will not see it until this is resolved."
           {
@@ -404,27 +382,14 @@ jobs:
             echo "\`$TAG\` **is** published on GitHub — binary, checksum, SBOM and attestation are all present."
             echo "It did **not** reach winget, so \`winget upgrade\` will not offer it yet."
             echo
-            if [ "$TAG_VISIBLE" = "false" ]; then
-              echo "**The wait step above timed out**, so cause 1 is the likely one: the release's assets never"
-              echo "became visible through \`/releases/tags/$TAG\`."
-              echo
-            fi
             echo "Each attempt re-synced the fork immediately beforehand, so this is unlikely to be the"
             echo "upstream race that caused the v1.61.3 miss. Check, in this order:"
-            echo "1. **GitHub is serving a stale release record by tag.** winget-releaser resolves the release"
-            echo "   through \`/releases/tags/<tag>\` and builds \`--urls\` from that payload's \`assets\`; if the array"
-            echo "   is empty it calls komac with nothing after the flag and komac refuses with"
-            echo "   \`a value is required for '--urls <URLS>...' but none was supplied\`. That is what happened on"
-            echo "   v1.112.9. The discriminator, because only this one view is wrong:"
-            echo "   \`gh api repos/$REPO/releases/tags/$TAG --jq '.assets|length'\` returns 0 while"
-            echo "   \`gh api repos/$REPO/releases/<id>/assets --jq 'length'\` returns 3. **Read the first one"
-            echo "   several times** — it flaps, returning the correct count on roughly one read in sixteen, so a"
-            echo "   single reply of 3 does not clear this cause. A \`PATCH\` to the release does not heal it, and"
-            echo "   \`gh release download $TAG\` reports \"no assets\" while still exiting 0."
+            echo "1. komac's own error, in the attempt steps above: it names what winget-pkgs refused."
             echo "2. The \`WINGET_TOKEN\` secret has expired or been revoked — it is a PAT with a finite lifetime."
             echo "3. A branch for this version already exists on the \`laurentiu021/winget-pkgs\` fork from an earlier"
             echo "   partial run — \`Ref cannot be created\` also means \"already there\". Delete it and retry."
-            echo "4. Upstream has rejected the manifest shape (a schema version bump on their side)."
+            echo "4. Upstream has rejected the manifest shape (a schema version bump on their side). komac is pinned"
+            echo "   in the Install komac step; move \`KOMAC_VERSION\` and \`KOMAC_SHA256\` to a release that writes it."
             echo
             echo "Once fixed, retry only the submission: \`gh workflow run winget.yml -f tag=$TAG\`. The release"
             echo "itself does not need to be rebuilt."

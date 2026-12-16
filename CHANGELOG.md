@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.63] - 2026-12-16
+
+**Run as administrator with another account's password, SysManager no longer opens a network share named in that account's settings.**
+
+### Fixed
+- Elevated as another account, New App Alerts watches the signed-in person's own install folder, read from their
+  settings, which that person can change. A network share named there was opened as the administrator, so Windows
+  signed in to the computer holding it with the administrator's account. Only a path on one of this PC's drives is
+  taken now, for New App Alerts and everything else that reads the signed-in person's folders.
+
 ## [1.137.62] - 2026-12-16
 
 **An update starts the new version only if it is still the one checked, and Go back is refused while SysManager runs as administrator.**

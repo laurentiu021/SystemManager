@@ -1322,11 +1322,37 @@ public class FileShredderServiceTests
     [InlineData(FileAttributes.Encrypted, "encrypted")]
     [InlineData(FileAttributes.Compressed, "compressed")]
     [InlineData(FileAttributes.SparseFile, "a sparse file")]
+    [InlineData(FileAttributes.IntegrityStream, "protected by ReFS integrity streams")]
     [InlineData(FileAttributes.Encrypted | FileAttributes.Compressed, "encrypted")] // encrypted wins when both apply
     [InlineData(FileAttributes.Normal, null)]
     [InlineData(FileAttributes.ReadOnly | FileAttributes.Archive, null)]
     public void DescribeWhyNotOverwritable_MatchesTheAttribute(FileAttributes attrs, string? expected) =>
         Assert.Equal(expected, FileShredderService.DescribeWhyNotOverwritable(attrs));
+
+    /// <summary>A file on ReFS is refused, as ReFS writes every change to new clusters; NTFS and FAT are not (#3700).</summary>
+    [Theory]
+    [InlineData("ReFS", true)]
+    [InlineData("refs", true)]
+    [InlineData("NTFS", false)]
+    [InlineData("exFAT", false)]
+    [InlineData(null, false)]
+    public void AReFSVolume_IsOneAPassCannotReach(string? fileSystem, bool refused) =>
+        Assert.Equal(refused, FileShredderService.WritesChangesElsewhere(fileSystem));
+
+    /// <summary>The file system is read from a handle, here a temp file's, which sits on an NTFS volume.</summary>
+    [Fact]
+    public void TheFileSystem_IsReadFromTheHandle()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "smtest_fs_" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(path, "x");
+        try
+        {
+            using var handle = File.OpenHandle(path);
+
+            Assert.Equal("NTFS", FileShredderService.FileSystemOf(handle));
+        }
+        finally { File.Delete(path); }
+    }
 
     [Fact]
     public async Task ShredFileAsync_EncryptedFile_Refuses_AndLeavesItIntact()

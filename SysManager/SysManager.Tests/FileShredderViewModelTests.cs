@@ -1332,12 +1332,13 @@ public class FileShredderViewModelTests
     {
         Assert.Equal(
             "You are about to permanently shred 3 item(s) using the Standard method.\n\n"
-            + "This action is IRREVERSIBLE. The data cannot be recovered.\n\nContinue?",
+            + "This action is IRREVERSIBLE. The data cannot be undeleted, though a restore point made before now can "
+            + "still hold a copy.\n\nContinue?",
             FileShredderViewModel.DescribeShredQuestion(3, ShredMethod.Standard, []));
     }
 
     [Fact]
-    public void TheQuestion_WithSomeFromOneDrive_SaysTheRestCannotBeRecovered()
+    public void TheQuestion_WithSomeFromOneDrive_SaysTheRestCannotBeUndeleted()
     {
         var question = FileShredderViewModel.DescribeShredQuestion(3, ShredMethod.Standard, ["a.pdf", "Photos"]);
 
@@ -1345,7 +1346,7 @@ public class FileShredderViewModelTests
             "You are about to permanently shred 3 item(s) using the Standard method.\n\n"
             + "2 of them are in a folder OneDrive syncs: \"a.pdf\", \"Photos\". They are destroyed on this PC, but "
             + "OneDrive's version history and recycle bin can keep their original. The other item cannot be "
-            + "recovered.\n\nContinue?",
+            + "undeleted.\n\nContinue?",
             question);
         Assert.DoesNotContain("IRREVERSIBLE", question, StringComparison.Ordinal);
     }
@@ -1354,10 +1355,10 @@ public class FileShredderViewModelTests
     [InlineData(1, "It is in a folder OneDrive syncs: \"a.pdf\". It is destroyed on this PC, but OneDrive's version "
                    + "history and recycle bin can keep its original.\n\nContinue?")]
     [InlineData(2, "1 of them is in a folder OneDrive syncs: \"a.pdf\". It is destroyed on this PC, but OneDrive's "
-                   + "version history and recycle bin can keep its original. The other item cannot be recovered."
+                   + "version history and recycle bin can keep its original. The other item cannot be undeleted."
                    + "\n\nContinue?")]
     [InlineData(4, "1 of them is in a folder OneDrive syncs: \"a.pdf\". It is destroyed on this PC, but OneDrive's "
-                   + "version history and recycle bin can keep its original. The other 3 items cannot be recovered."
+                   + "version history and recycle bin can keep its original. The other 3 items cannot be undeleted."
                    + "\n\nContinue?")]
     public void TheQuestion_CountsWhatOneDriveCanKeep_AndWhatItCannot(int total, string ending)
     {

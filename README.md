@@ -320,7 +320,7 @@ by 24.
 
 ### Screen readers
 The controls whose effect is hardest to take back explain themselves, not just their label. Landing on
-Shred All announces the button and then "Overwrites every item in the list so it cannot be recovered, then
+Shred All announces the button and then "Overwrites every item in the list so it cannot be undeleted, then
 deletes it. This cannot be undone, not even from the Recycle Bin. SysManager asks you to confirm first." The
 same goes for Uninstall selected and Remove ticked on the Uninstaller, Kill process, End process on File Lock
 Detector, Delete preset, Delete selected shortcuts, Empty Recycle Bin, Clean selected on Deep Cleanup and on Browser
@@ -1675,9 +1675,10 @@ Answers "what is actually using my space?" by listing the biggest files in one p
 - **A folder shred stays inside the folder you confirmed.** Each file is overwritten, and each emptied
   folder removed, only through a handle checked to be inside it, so a folder that leads somewhere else
   by the time the shred reaches it is left alone
-- Also refuses a file with more than one hard link, a selected folder that is itself a link, and a
-  compressed, sparse or encrypted file: NTFS writes those to new disk clusters rather than overwriting
-  in place, so the original bytes would stay readable in the space the old clusters occupied. A file
+- Also refuses a file with more than one hard link, a selected folder that is itself a link, a
+  compressed, sparse, encrypted or ReFS integrity-stream file, and any file on a ReFS volume: Windows writes
+  those to new disk clusters rather than overwriting in place, so the original bytes would stay readable in
+  the space the old clusters occupied. A file
   it cannot overwrite is left where it is and named, never deleted the ordinary way, and keeps its
   read-only flag, as one cancelled before its first byte does
 - **Refuses a file on a network share**, this PC's own `C$` among them, and one a link or a mapped drive
@@ -1696,6 +1697,10 @@ Answers "what is actually using my space?" by listing the biggest files in one p
   folder. The Shred All question names those items rather than saying none of the data can be recovered,
   and the finished summary names the ones it shredded: the same kind of plain warning the tab already gives
   for SSDs
+- **Says what a restore point keeps.** On a drive with System Protection on, Windows copies a block's old
+  contents into the latest restore point the first time it is written after it, so a file that was there
+  when that restore point was made stays readable from it. The tab says so beside the SSD warning, and the
+  Shred All question says the file cannot be undeleted rather than that it cannot be recovered
 - **Overwrites a file's named streams, not just its main content.** Windows adds a `Zone.Identifier`
   stream to every file downloaded from the internet, recording where it came from, and deleting a file
   removes streams like it unoverwritten alongside it, so every named stream is overwritten with the

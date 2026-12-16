@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.78] - 2026-12-16
+
+**An app whose winget ID is too long for winget's own table no longer makes Update All report a failure every time.**
+
+### Fixed
+- winget's table cuts an ID too long for its column short with "…", and no upgrade can be asked for by it. App
+  Updates ticked such an app and, on Upgrade, said "Error: Invalid package ID.", and the Dashboard's Update All
+  Apps counted it as a failure on every run without saying which app. It is now listed unticked, saying winget
+  shortened its ID and that it can be updated from the app itself or with winget, and Update All and the
+  Dashboard's count leave it out (#3640).
+
 ## [1.137.77] - 2026-12-16
 
 **A connection that drops during the speed test no longer throws away the ping and download already measured.**

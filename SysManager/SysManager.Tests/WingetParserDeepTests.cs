@@ -322,9 +322,10 @@ public class WingetParserDeepTests
     }
 
     [Fact]
-    public async Task UpdateAll_AnAppWhoseIdWingetCutShort_CountsAsAFailure_AndTheOthersStillUpgrade()
+    public async Task UpdateAll_LeavesOutAnAppWhoseIdWingetCutShort_AndTheOthersStillUpgrade()
     {
-        // winget ends an id too long for its column with "…", and that is no id winget can be given back.
+        // winget ends an id too long for its column with "…", and that is no id winget can be given back. It was
+        // counted as a failure, so Update All said some apps could not be updated on every run (#3640).
         string[] table =
         [
             "Name                         Id                             Version   Available   Source",
@@ -337,9 +338,35 @@ public class WingetParserDeepTests
 
         var result = await new WingetService(Winget(commands, _ => 0, table)).UpgradeAllAsync();
 
-        Assert.Equal(WingetExitCodes.UpdateAllHasFailure, result.ExitCode);
+        Assert.True(result.Succeeded);
         var upgrade = Assert.Single(commands.Skip(1));
         Assert.StartsWith("upgrade --id \"Git.Git\" -e ", upgrade, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An app whose ID winget cut short is listed unticked, saying why it cannot be updated from here, and the
+    /// Dashboard's count leaves it out (#3640).
+    /// </summary>
+    [Fact]
+    public async Task AnAppWhoseIdWingetCutShort_IsListedUnticked_AndSaysWhy()
+    {
+        string[] table =
+        [
+            "Name                         Id                             Version   Available   Source",
+            "-----------------------------------------------------------------------------------------",
+            "Contoso Studio               Contoso.Studio.Professio\u2026      4.0.1     4.2.0       winget",
+            "Git                          Git.Git                        2.47.0    2.48.0      winget",
+            "2 upgrades available.",
+        ];
+
+        var listed = await new WingetService(Winget([], _ => 0, table)).ListUpgradableAsync();
+
+        var shortened = Assert.Single(listed, p => p.Name == "Contoso Studio");
+        Assert.True(shortened.HasShortenedId);
+        Assert.False(shortened.IsSelected);
+        Assert.Equal(AppPackage.ShortenedIdStatus, shortened.Status);
+        Assert.True(Assert.Single(listed, p => p.Name == "Git").IsSelected);
+        Assert.Equal(1, ViewModels.DashboardViewModel.CountForTheAlert(listed));
     }
 
     // ---------- the list ends at winget's summary line, in every language winget ships (#2849) ----------

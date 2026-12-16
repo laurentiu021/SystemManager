@@ -226,6 +226,25 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
     }
 
     /// <summary>
+    /// A verb hidden only through the signed-in account's per-user key reads as hidden, though the classes root
+    /// shows nothing over it (#3289).
+    /// </summary>
+    /// <remarks>
+    /// Elevated with another administrator's password, the classes root is that administrator's merged view, which
+    /// leaves the signed-in account's key out; the fixture's classes root and per-user hive are separate the same way.
+    /// </remarks>
+    [Fact]
+    public void ScanEntries_ReadsAVerbHiddenThroughTheSignedInAccountsKey_AsHidden()
+    {
+        GivenVerb();
+        GivenOverride(("LegacyDisable", ""));
+
+        var entry = Assert.Single(Service().ScanEntries(), e => e.RegistryPath == @"HKCR\" + Verb);
+
+        Assert.False(entry.IsEnabled);
+    }
+
+    /// <summary>
     /// A verb labelled only through MUIVerb, with an indirect string from a Windows module, is a Windows entry
     /// (#2822).
     /// </summary>

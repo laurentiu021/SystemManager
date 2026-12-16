@@ -178,8 +178,9 @@ public sealed partial class ContextMenuService : IContextMenuService
                         // @efscore.dll,-101). Unread, those counted as third-party, which a preset switches off (#2822).
                         var muiVerb = isLabel ? null : entryKey.GetValue("MUIVerb")?.ToString();
 
-                        // Check if LegacyDisable exists (entry is hidden)
-                        var isEnabled = entryKey.GetValue("LegacyDisable") is null;
+                        // Hidden by LegacyDisable on the verb's own key, or on the signed-in account's key over it
+                        var isEnabled = entryKey.GetValue("LegacyDisable") is null
+                                        && !HiddenForTheSignedInUser($@"{subKey}\{entryName}");
 
                         // Infer source application from command path
                         var source = ExtractSource(command);
@@ -763,7 +764,21 @@ public sealed partial class ContextMenuService : IContextMenuService
         }
 
         using var shown = _classesRoot.OpenSubKey(relativePath, writable: false);
-        return shown?.GetValue("LegacyDisable") is null;
+        return shown?.GetValue("LegacyDisable") is null && !HiddenForTheSignedInUser(relativePath);
+    }
+
+    /// <summary>
+    /// True when the signed-in account's own per-user key over the verb holds <c>LegacyDisable</c>.
+    /// </summary>
+    /// <remarks>
+    /// Windows merges that key into <c>HKEY_CLASSES_ROOT</c> only for the account it belongs to. Elevated with
+    /// another administrator's password, the classes root is that administrator's, so a verb hidden through the
+    /// per-user fallback read as shown, and turning it back on reported success over a key it never read (#3289).
+    /// </remarks>
+    private bool HiddenForTheSignedInUser(string relativePath)
+    {
+        using var userKey = _currentUser.OpenSubKey(@"Software\Classes\" + relativePath, writable: false);
+        return userKey?.GetValue("LegacyDisable") is not null;
     }
 
     /// <summary>

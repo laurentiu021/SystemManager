@@ -12,6 +12,34 @@ namespace SysManager.Tests;
 [Collection("ProcessWideStatics")]
 public class StandbyMemoryTests
 {
+    [Fact]
+    public void ThePurgesPrivilege_IsOnOnlyForThePurge_AndPutBackAfter()
+    {
+        // Left on, every program SysManager started afterwards got a copy of the token with it enabled. The purge here
+        // is a stand-in, so the real standby list is not emptied.
+        if (Services.StandbyMemoryService.IsProfilePrivilegeEnabled() is not { } before)
+        {
+            Assert.Skip("SysManager's own token could not be asked about the privilege on this machine.");
+            return;
+        }
+        bool? during = null;
+
+        var purged = Services.StandbyMemoryService.TryPurgeStandbyList(() =>
+        {
+            during = Services.StandbyMemoryService.IsProfilePrivilegeEnabled();
+            return 0;
+        }, out var error);
+
+        if (!purged && error.Contains("administrator", StringComparison.Ordinal))
+        {
+            Assert.Skip("Not run as administrator, so the privilege is not held and cannot be turned on.");
+            return;
+        }
+        Assert.True(purged, error);
+        Assert.True(during, "the privilege was not on while the purge ran");
+        Assert.Equal(before, Services.StandbyMemoryService.IsProfilePrivilegeEnabled());
+    }
+
     /// <summary>
     /// Auto-purge fires on low free memory with a standby list worth purging, and not on low available memory (#2768).
     /// </summary>

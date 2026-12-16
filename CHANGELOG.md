@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.60] - 2026-12-16
+
+**SysManager loads NVIDIA's driver library only from Windows' own folder.**
+
+### Fixed
+- The library SysManager reads NVIDIA cards through imports NVIDIA's `nvapi64.dll` with no rule of its own for where
+  to find it, so the search began in SysManager's own folder and its unpacking folder under the temp folder, both
+  of which the signed-in account can write to, and on every launch, elevated ones included. On a PC without NVIDIA's
+  driver the file is in neither place Windows keeps it. It is now loaded from System32 or not at all, as
+  SysManager's own native calls already were.
+
 ## [1.137.59] - 2026-12-16
 
 **File Shredder keeps a folder shred inside the folder you confirmed, and no longer lets anything in ProgramData, or another account's profile, be shredded.**

@@ -165,7 +165,7 @@ public class TuneUpServiceTests
     {
         // The earlier fix made WarningCount read ColorHex instead of matching verdict TEXT, so the
         // amber-vs-green decision became correct. But TuneUpService was still copying
-        // DiskHealthReport.HealthStatus — the raw WMI enum word MapHealth produces — into
+        // DiskHealthReport.HealthStatus — the raw WMI enum word StorageLabels.Health produces — into
         // DiskHealthSummary.Verdict, which is the field the Dashboard RENDERS. So a genuinely degraded
         // disk produced an amber "1 recommendation" headline sitting directly above a row that read
         // plainly "Healthy": the same card contradicting itself, in the opposite direction.

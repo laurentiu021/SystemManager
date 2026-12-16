@@ -45,6 +45,34 @@ public static class StorageLabels
         _ => unknown,
     };
 
+    /// <summary>
+    /// The name of an <c>MSFT_PhysicalDisk.HealthStatus</c> value as WMI gives it: "Healthy", "Warning", "Unhealthy",
+    /// or "Unknown" for any other value, and for none at all.
+    /// </summary>
+    /// <remarks>
+    /// One table for both reads of the disks. Each turned a missing status into 0 before naming it, and 0 is Healthy,
+    /// so a drive Windows said nothing about read "Healthy." in green on System Health, in the score, the Dashboard's
+    /// disk alert, System Report and the notification area's disk check (#3777).
+    /// </remarks>
+    public static string Health(object? healthStatus)
+    {
+        if (healthStatus is null) return "Unknown";
+        try
+        {
+            return Convert.ToUInt32(healthStatus, System.Globalization.CultureInfo.InvariantCulture) switch
+            {
+                0 => "Healthy",
+                1 => "Warning",
+                2 => "Unhealthy",
+                _ => "Unknown",
+            };
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
+        {
+            return "Unknown";
+        }
+    }
+
     /// <summary>The name of an <c>MSFT_PhysicalDisk.MediaType</c> value, or <paramref name="unknown"/>.</summary>
     public static string Media(uint mediaType, string unknown = UnspecifiedMedia) => mediaType switch
     {

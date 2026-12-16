@@ -54,12 +54,16 @@ public class StorageLabelsTests
         Assert.Equal("", StorageLabels.Media(value, unknown: ""));
     }
 
-    [Fact]
-    public void NoOtherSourceFile_KeepsABusTableOfItsOwn()
+    /// <summary>
+    /// No other source file keeps a table of its own: three bus tables drifted apart once, and two copies of the health
+    /// table both named a missing status Healthy (#3777). Every bus table maps NVMe and every health table Unhealthy,
+    /// so a file with that arm holds one.
+    /// </summary>
+    [Theory]
+    [InlineData("=> \"NVMe\"", "StorageLabels.Bus")]
+    [InlineData("=> \"Unhealthy\"", "StorageLabels.Health")]
+    public void NoOtherSourceFile_KeepsATableOfItsOwn(string arm, string use)
     {
-        // Three tables drifted apart once; a fourth would start the same way. Every bus table maps NVMe, so a file
-        // with that arm holds one.
-        const string arm = "=> \"NVMe\"";
         var app = TestPaths.AppProject();
         var sources = Directory.GetFiles(app, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
@@ -75,6 +79,21 @@ public class StorageLabelsTests
                         && File.ReadAllText(f).Contains(arm, StringComparison.Ordinal))
             .Select(f => Path.GetRelativePath(app, f))
             .ToList();
-        Assert.True(others.Count == 0, "These files map bus types themselves; use StorageLabels.Bus: " + string.Join(", ", others));
+        Assert.True(others.Count == 0, $"These files keep a table of their own; use {use}: " + string.Join(", ", others));
+    }
+
+    /// <summary>
+    /// A disk Windows gives no health status for is Unknown, not Healthy: both reads turned a missing status into 0,
+    /// which is Healthy, and the drive read "Healthy." in green from nothing (#3777).
+    /// </summary>
+    [Fact]
+    public void AHealthStatus_IsNamed_AndNoneIsUnknown()
+    {
+        Assert.Equal("Unknown", StorageLabels.Health(null));
+        Assert.Equal("Healthy", StorageLabels.Health((ushort)0));
+        Assert.Equal("Warning", StorageLabels.Health((ushort)1));
+        Assert.Equal("Unhealthy", StorageLabels.Health((ushort)2));
+        Assert.Equal("Unknown", StorageLabels.Health((ushort)5));
+        Assert.Equal("Unknown", StorageLabels.Health("not a number"));
     }
 }

@@ -310,4 +310,17 @@ public class DiskHealthReportTests
     {
         Assert.Equal(expected, DiskHealthReport.StatusCeiling(status));
     }
+
+    /// <summary>
+    /// A drive Windows gave no health status for, with no counters read, is not read, not fine: the missing status was
+    /// named Healthy, and the verdict said "Healthy." in green (#3777).
+    /// </summary>
+    [Fact]
+    public void ADriveWithNoHealthStatus_AndNoCounters_IsNotRead()
+    {
+        var report = new DiskHealthReport { HealthStatus = SysManager.Helpers.StorageLabels.Health(null) };
+
+        Assert.Equal(DiskFinding.NothingRead, report.Finding);
+        Assert.Null(report.HealthPercent);
+    }
 }

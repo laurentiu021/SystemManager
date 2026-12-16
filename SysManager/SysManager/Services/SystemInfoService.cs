@@ -522,13 +522,7 @@ public sealed partial class SystemInfoService
                 var size = Convert.ToDouble(mo["Size"] ?? 0) / 1024d / 1024d / 1024d;
                 var mediaType = StorageLabels.Media(Convert.ToUInt32(mo["MediaType"] ?? 0u));
                 var busType = StorageLabels.Bus(Convert.ToUInt32(mo["BusType"] ?? 0u));
-                var health = (ushort)Convert.ToUInt32(mo["HealthStatus"] ?? 0u) switch
-                {
-                    0 => "Healthy",
-                    1 => "Warning",
-                    2 => "Unhealthy",
-                    _ => "Unknown"
-                };
+                var health = StorageLabels.Health(mo["HealthStatus"]);
                 var opStatus = mo["OperationalStatus"] is ushort[] arr && arr.Length > 0
                     ? string.Join(",", arr.Select(OpStatusName))
                     : "Unknown";

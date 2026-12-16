@@ -111,7 +111,7 @@ public sealed record TuneUpResult
     /// 4210 h on"</c> when any SMART counter is readable and <c>"Healthy."</c> — with a period —
     /// otherwise. So every healthy disk counted as a warning, and a perfectly fine PC with two
     /// drives reported "2 recommendations" in amber while listing two disks whose own text said
-    /// "Healthy". The comparison was written against <c>MapHealth</c>, which does return a bare
+    /// "Healthy". The comparison was written against the WMI status name (now <c>StorageLabels.Health</c>), which does return a bare
     /// "Healthy", but that value feeds <c>HealthStatus</c> — a different property.</para>
     /// <para>Keyed on the drive's <see cref="DiskHealthSummary.Condition"/>, the judgement System Health's verdict
     /// gives: a drive to watch or a failing one. A prefix test on the text would break the moment someone rewords a

@@ -102,6 +102,26 @@ public class DebloaterServiceTests
         Assert.NotEqual("", app.Description);
     }
 
+    /// <summary>
+    /// A package is taken as the Store's only when its signature says so; one with another signature, or none read,
+    /// is not (#3735).
+    /// </summary>
+    [Theory]
+    [InlineData("Store", true)]
+    [InlineData("store", true)]
+    [InlineData("Developer", false)]
+    [InlineData("Enterprise", false)]
+    [InlineData("System", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Parse_TakesAPackageAsTheStoresOnlyWhenItsSignatureSaysSo(string? signature, bool fromStore)
+    {
+        var row = MakePkg("Vendor.Tool", "Vendor.Tool_1_x64__abc", "Vendor.Tool_abc");
+        row.Properties.Add(new PSNoteProperty("SignatureKind", signature));
+
+        Assert.Equal(fromStore, Assert.Single(DebloaterService.ParsePackages([row])).IsFromStore);
+    }
+
     [Fact]
     public void Parse_FlagsProtectedPackages()
     {

@@ -73,6 +73,7 @@ public class DebloaterViewModelTests
         Publisher = "CN=Test",
         Version = "1.0.0.0",
         IsProtected = false,
+        IsFromStore = true,
         IsSelected = true,
     };
 
@@ -406,6 +407,7 @@ public class DebloaterViewModelTests
         Publisher = "CN=Test",
         Version = "1.0.0.0",
         IsRetired = true,
+        IsFromStore = true,
         IsSelected = true,
     };
 
@@ -462,6 +464,58 @@ public class DebloaterViewModelTests
 
         Assert.Equal("Removed 2 apps. Reinstall the others from the Microsoft Store if needed. Skype cannot be "
             + "reinstalled: Microsoft has retired it.", vm.StatusMessage);
+    }
+
+    // ---------- an app that did not come from the Store is not promised back from it (#3735) ----------
+
+    private static StoreApp Sideloaded(string name, string display) => new()
+    {
+        Name = name,
+        DisplayName = display,
+        PackageFullName = $"{name}_1.0.0.0_x64__abcdefghjkmnp",
+        PackageFamilyName = $"{name}_abcdefghjkmnp",
+        Publisher = "CN=Vendor",
+        Version = "1.0.0.0",
+        IsFromStore = false,
+        IsSelected = true,
+    };
+
+    /// <summary>
+    /// The question promises the Microsoft Store only for the apps that came from it (#3735).
+    /// </summary>
+    /// <remarks>
+    /// Every app not on the retired list was promised back from the Store, a PC maker's or a company's package too,
+    /// which the Store does not have.
+    /// </remarks>
+    [Fact]
+    public async Task RemoveSelected_WithAnAppNotFromTheStore_DoesNotPromiseItTheStore()
+    {
+        using var dialog = new DialogAnswer(confirm: false);
+        var vm = NewVm(NoRestorePoint());
+        vm.Apps.Add(Sideloaded("Vendor.Tool", "Vendor Tool"));
+
+        await vm.RemoveSelectedCommand.ExecuteAsync(null);
+
+        var message = Assert.Single(dialog.Messages);
+        Assert.Contains("Vendor Tool did not come from the Microsoft Store: reinstall it from where it came from",
+            message, StringComparison.Ordinal);
+        Assert.DoesNotContain("reinstall any of them", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("can be reinstalled later from the Microsoft Store", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RemoveSelected_AfterRemovingAStoreAppAndAnother_PromisesTheStoreOnlyForTheStoreApp()
+    {
+        using var dialog = new DialogAnswer(confirm: true);
+        var vm = NewVm(NoRestorePoint());
+        vm.Apps.Add(Sideloaded("Vendor.Tool", "Vendor Tool"));
+        vm.Apps.Add(Removable("Contoso.AppA"));
+
+        await vm.RemoveSelectedCommand.ExecuteAsync(null);
+
+        Assert.Equal("Removed 2 apps. Reinstall the others from the Microsoft Store if needed. Vendor Tool did not come "
+            + "from the Microsoft Store: reinstall it from where it came from, such as the PC maker or the app's "
+            + "publisher.", vm.StatusMessage);
     }
 
     // ---------- a search that matches nothing says so (#2811) ----------

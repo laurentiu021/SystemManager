@@ -10,6 +10,34 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.79] - 2026-12-17
+
+**Performance Mode's buttons wait for its settings to be read before they change anything, Preinstalled Apps promises a Microsoft Store reinstall only for apps that came from the Store, and the Dashboard fills in a processor or Windows detail it could not read at first instead of showing "Unknown" all session.**
+
+### Fixed
+- Performance Mode's Apply buttons, Restore All, Trim RAM, Create Restore Point and Toggle Hibernation wait for the
+  tab's settings to be read. Only Refresh did. An Apply pressed while the tab was still reading compared what you
+  asked for with settings it had not read, so it could say the power plan was already set, or go ahead for the
+  wrong reason, and whichever finished first turned Refresh back on while the other still ran (#3780). They are now
+  off while a read or another command runs. The Apply buttons also stay off until the settings have been read once,
+  while Restore All stays available even when they cannot be read. Present since 0.12.0.
+- Preinstalled Apps says an app can be reinstalled from the Microsoft Store only when it came from the Store. Every
+  app not retired by Microsoft was promised back from there, a PC maker's app, one a company installed or a
+  developer's package included, which the Store may not have, so someone could remove one believing it easy to
+  get back (#3735). The list now reads each package's signature, and the question and the result line name the
+  apps that did not come from the Store and say to reinstall them from where they came from. Present since 1.24.0.
+- The Dashboard's processor and Windows card fills in a detail Windows did not answer for when the tab opened. It
+  was read once, and when that read failed or found another part of the app already reading, the card showed
+  "Unknown", "0 cores · 0 threads" and "Windows · Build " for the whole session, while System Health showed the real
+  values (#3723). The card now waits for a read already running, takes a missing detail from the first live sample
+  that has it, and Scan system no longer says every system was scanned when a detail is still missing. Present since
+  1.130.87.
+- A system detail Windows fails to read is asked for again after a wait, not on every refresh. The Dashboard asked
+  for it about three times a second for the rest of the session, and when the reading stalled instead of failing,
+  its processor and memory tiles stopped updating for up to 15 seconds at a time, again and again (#3776). The wait
+  starts at two seconds and doubles after each failure, up to a minute; Scan system and System Health still ask
+  again at once. Present since 1.130.87.
+
 ## [1.137.78] - 2026-12-17
 
 **Display Profiles no longer changes a display's mode when it cannot put the old one back, File Shredder refuses a folder it will not shred as soon as it is added instead of reading all of it first, Notification Blocker keeps a switch you flip while it reads the list again, and Traceroute's table drops the route of a Ping target you switch off or remove.**

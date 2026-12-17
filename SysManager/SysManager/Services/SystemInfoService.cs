@@ -64,6 +64,13 @@ public sealed partial class SystemInfoService
     // placeholders a poll takes (#3414). Guarded by _cacheLock.
     private TaskCompletionSource? _fillDone;
 
+    // How many fills in a row ended with a part still unread, and when the last one ended. A fill that faulted was
+    // claimed again by the very next capture, so a failing read ran about three times a second from the Dashboard's
+    // poll, and one that stalled froze that poll for up to Wmi.ReadTimeout each time (#3776). The next fill waits
+    // FillRetryWait first. Guarded by _cacheLock.
+    private int _fillFaults;
+    private long _fillEndedAt;
+
     private readonly Func<SystemTimes?> _systemTimes;
     private readonly Func<PhysicalMemory?> _physicalMemory;
     private readonly Func<long> _millisecondsSinceBoot;
@@ -146,8 +153,15 @@ public sealed partial class SystemInfoService
         Task? running;
         lock (_cacheLock) running = _fillInFlight ? _fillDone?.Task : null;
         if (running is not null) await running.WaitAsync(ct).ConfigureAwait(false);
-        return await CaptureAsync(ct).ConfigureAwait(false);
+        // A scan the user started asks again at once, whatever the wait after a fault: that is what it is for.
+        return await Task.Run(() => Capture(cpu: null, retryNow: true), ct).ConfigureAwait(false);
     }
+
+    /// <summary>How long a fill that left a part unread waits before the next one, after <paramref name="faults"/> in a row.</summary>
+    /// <remarks>Two seconds after the first, doubling after each one after it, up to a minute.</remarks>
+    internal static TimeSpan FillRetryWait(int faults) => faults <= 0
+        ? TimeSpan.Zero
+        : TimeSpan.FromSeconds(Math.Min(60, 2 * Math.Pow(2, Math.Min(faults, 6) - 1)));
 
     /// <summary>A snapshot whose CPU load is <paramref name="cpu"/>'s next sample.</summary>
     public Task<SystemSnapshot> CaptureAsync(CpuLoadSampler cpu, CancellationToken ct = default)
@@ -166,7 +180,11 @@ public sealed partial class SystemInfoService
     /// and wait for it (#2854). It reads WMI the first time and when the disks are due, so nothing on the UI thread
     /// calls it: <c>ArchitectureTests.OnlyThePoolLoopsCaptureInPlace</c> names the callers.
     /// </remarks>
-    internal SystemSnapshot Capture(CpuLoadSampler? cpu)
+    /// <param name="cpu">The sampler whose next sample is the load, or null for the latest a sampler measured.</param>
+    /// <param name="retryNow">
+    /// True for a scan the user started, which reads a part left unread again without waiting <see cref="FillRetryWait"/>.
+    /// </param>
+    internal SystemSnapshot Capture(CpuLoadSampler? cpu, bool retryNow = false)
     {
         OsInfo? osStatic;
         CpuInfo? cpuStatic;
@@ -187,7 +205,8 @@ public sealed partial class SystemInfoService
             // syscalls with whatever is cached right now (a transient default, on the very first poll) —
             // it never queues up behind this thread's WMI round trips (#2845).
             iAmFilling = (osStatic is null || cpuStatic is null || disks is null || modules is null)
-                         && !_fillInFlight;
+                         && !_fillInFlight
+                         && (retryNow || _time.GetElapsedTime(_fillEndedAt) >= FillRetryWait(_fillFaults));
             if (iAmFilling)
             {
                 _fillInFlight = true;
@@ -224,6 +243,10 @@ public sealed partial class SystemInfoService
                     if (_cachedDisks is null && disks is not null) _disksReadAt = _time.GetTimestamp();
                     _cachedDisks ??= disks;
                     _cachedModules ??= modules;
+                    var unread = _cachedOs is null || _cachedCpuStatic is null || _cachedDisks is null
+                                 || _cachedModules is null;
+                    _fillFaults = unread ? _fillFaults + 1 : 0;
+                    _fillEndedAt = _time.GetTimestamp();
                     _fillInFlight = false;
                     (done, _fillDone) = (_fillDone, null);
                 }
@@ -259,15 +282,24 @@ public sealed partial class SystemInfoService
         // GetSystemTimes rather than a second Win32_Processor query — and never waits on the lock above.
         var processor = (cpuStatic ?? new CpuInfo("Unknown", 0, 0, 0, 0)) with { LoadPercent = CpuLoad(cpu) };
         List<string> unanswered = [];
-        if (osStatic is null) unanswered.Add("the operating system");
-        if (cpuStatic is null) unanswered.Add("the processor");
-        if (disks is null) unanswered.Add("the disks");
-        if (modules is null) unanswered.Add("the memory modules");
+        if (osStatic is null) unanswered.Add(OsPart);
+        if (cpuStatic is null) unanswered.Add(CpuPart);
+        if (disks is null) unanswered.Add(DisksPart);
+        if (modules is null) unanswered.Add(ModulesPart);
         return new SystemSnapshot(os, processor, SampleMemory(modules ?? []), disks ?? [], DateTime.Now)
         {
             Unanswered = unanswered,
         };
     }
+
+    /// <summary>The names <see cref="SystemSnapshot.Unanswered"/> gives the parts read once a session.</summary>
+    internal const string OsPart = "the operating system";
+    /// <inheritdoc cref="OsPart"/>
+    internal const string CpuPart = "the processor";
+    /// <inheritdoc cref="OsPart"/>
+    internal const string DisksPart = "the disks";
+    /// <inheritdoc cref="OsPart"/>
+    internal const string ModulesPart = "the memory modules";
 
     /// <summary><paramref name="cpu"/>'s next sample, or without one the latest a sampler measured.</summary>
     private double CpuLoad(CpuLoadSampler? cpu)

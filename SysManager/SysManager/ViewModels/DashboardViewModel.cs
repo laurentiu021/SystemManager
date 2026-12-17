@@ -460,7 +460,17 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
         RamTotalGB = snapshot.Memory.TotalGB;
         RamAvailableGB = snapshot.Memory.AvailableGB;
         UptimeLine = UptimeText(snapshot.Os.Uptime);
+
+        // A part the start could not read, from the first sample that has more of the card than the last (#3723).
+        if (_staticUnfilled && HasMoreOfTheCard(snapshot)) ShowStatic(snapshot);
     }
+
+    // A sample that still lacks everything the card lacks would only write the same placeholders again.
+    private bool HasMoreOfTheCard(SystemSnapshot snapshot) =>
+        !snapshot.Unanswered.Contains(SystemInfoService.OsPart) && OsLine.EndsWith("Build ", StringComparison.Ordinal)
+        || !snapshot.Unanswered.Contains(SystemInfoService.CpuPart) && CpuName == "Unknown"
+        || !snapshot.Unanswered.Contains(SystemInfoService.ModulesPart) && snapshot.Memory.Modules.Count > 0
+                                                                      && string.IsNullOrEmpty(RamType);
 
     /// <summary>The uptime line under the title.</summary>
     internal static string UptimeText(TimeSpan uptime) => $"Uptime {uptime.Days}d {uptime.Hours}h {uptime.Minutes}m";
@@ -568,28 +578,49 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
     //  STATIC INFO (loaded once)
     // ══════════════════════════════════════════════════════════════════════
 
-    private async Task LoadStaticInfoAsync()
+    /// <summary>Fills the processor and Windows card, and returns the parts of it Windows did not answer for.</summary>
+    /// <remarks>
+    /// Read once the first read of those parts that another caller runs has ended, as System Health and System Report
+    /// read them (#3414). It took the placeholders a poll takes instead, "Unknown" and "Windows · Build ", and kept them
+    /// for the session, since nothing wrote the card again (#3723). A part still unanswered is filled from the first
+    /// sample of the live poll that has it.
+    /// </remarks>
+    private async Task<IReadOnlyList<string>> LoadStaticInfoAsync()
     {
         try
         {
-            var snap = await _sys.CaptureAsync().ConfigureAwait(true);
-            CpuName = snap.Cpu.Name;
-            CpuCores = $"{snap.Cpu.Cores} cores · {snap.Cpu.LogicalProcessors} threads";
-            OsLine = $"{snap.Os.Caption} · Build {snap.Os.BuildNumber}";
+            var snap = await _sys.CaptureFilledAsync().ConfigureAwait(true);
+            ShowStatic(snap);
             UptimeLine = UptimeText(snap.Os.Uptime);
-
-            if (snap.Memory.Modules.Count > 0)
-            {
-                var firstModule = snap.Memory.Modules[0];
-                RamType = $"{(firstModule.SpeedMHz > 0 ? $"DDR · {firstModule.SpeedMHz} MHz" : "")}";
-            }
+            return [.. snap.Unanswered.Where(p => p is not SystemInfoService.DisksPart)];
         }
         catch (Exception ex)
         {
             // Broad on purpose: the static card is filled once, at start, from WMI and the registry, and a failure of
             // any kind leaves it blank rather than the tab half-built.
             Log.Warning("Dashboard static info failed: {Error}", ex.Message);
+            return [];
         }
+    }
+
+    /// <summary>Whether the card shows a part Windows has not answered for yet, which a later sample fills in.</summary>
+    private bool _staticUnfilled;
+
+    /// <summary>Puts the processor, Windows and the memory type on the card.</summary>
+    internal void ShowStatic(SystemSnapshot snap)
+    {
+        CpuName = snap.Cpu.Name;
+        CpuCores = $"{snap.Cpu.Cores} cores · {snap.Cpu.LogicalProcessors} threads";
+        OsLine = $"{snap.Os.Caption} · Build {snap.Os.BuildNumber}";
+
+        if (snap.Memory.Modules.Count > 0)
+        {
+            var firstModule = snap.Memory.Modules[0];
+            RamType = $"{(firstModule.SpeedMHz > 0 ? $"DDR · {firstModule.SpeedMHz} MHz" : "")}";
+        }
+
+        _staticUnfilled = snap.Unanswered.Any(p => p is SystemInfoService.OsPart or SystemInfoService.CpuPart
+                                                       or SystemInfoService.ModulesPart);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -1618,7 +1649,7 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
         StatusMessage = "Scanning...";
         try
         {
-            await LoadStaticInfoAsync();
+            var unanswered = await LoadStaticInfoAsync();
             _newestAtStorageRead = NewestActivity();
             await LoadDrivesAsync();
             await LoadHealthScoreAsync();
@@ -1628,8 +1659,14 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
             LoadActivity();
             // Waited for before the toast below says every system was scanned. The alerts are part of that.
             await alerts;
-            StatusMessage = $"Last scan: {DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
-            ToastService.Instance.Show("Dashboard refreshed", "All systems scanned");
+            // Not "all scanned" when Windows did not answer for part of the card (#3723).
+            var at = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            StatusMessage = unanswered.Count == 0
+                ? $"Last scan: {at}"
+                : $"Last scan: {at}. Windows did not answer for {FormatHelper.JoinForSentence(unanswered)}, which "
+                  + "the card shows once it does.";
+            ToastService.Instance.Show("Dashboard refreshed",
+                unanswered.Count == 0 ? "All systems scanned" : "Scanned, with some details still to come");
         }
         finally
         {

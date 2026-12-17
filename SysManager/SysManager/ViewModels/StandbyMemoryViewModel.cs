@@ -20,8 +20,10 @@ namespace SysManager.ViewModels;
 /// </summary>
 public sealed partial class StandbyMemoryViewModel : ElevatedViewModelBase
 {
-    private readonly StandbyMemoryService _service;
     private readonly StandbyPreferenceService _preferences;
+    private readonly Func<(bool Ok, string Error)> _purge;
+    private readonly Func<MemoryStatus> _readStatus;
+    private readonly TimeProvider _time;
     private readonly DispatcherTimer? _timer;
     // Suppresses saving while the constructor applies the loaded values, so restoring a
     // preference does not immediately rewrite the same file.
@@ -47,9 +49,21 @@ public sealed partial class StandbyMemoryViewModel : ElevatedViewModelBase
     [ObservableProperty] private bool _isActive;
 
     public StandbyMemoryViewModel(StandbyMemoryService service, StandbyPreferenceService? preferences = null)
+        : this(service, preferences, purge: null, readStatus: null, time: null)
     {
-        _service = service;
+    }
+
+    /// <summary>The tab with the purge, the memory read and the clock given, so a test can hold a purge and time a save.</summary>
+    /// <param name="purge">Purges the standby list; the service's purge unless given.</param>
+    /// <param name="readStatus">Reads the memory figures; the service's read unless given.</param>
+    /// <param name="time">Times the purge cooldown and the threshold's save; the real clock unless given.</param>
+    internal StandbyMemoryViewModel(StandbyMemoryService service, StandbyPreferenceService? preferences,
+        Func<(bool Ok, string Error)>? purge, Func<MemoryStatus>? readStatus, TimeProvider? time)
+    {
         _preferences = preferences ?? new StandbyPreferenceService();
+        _purge = purge ?? (() => (service.TryPurgeStandbyList(out var error), error));
+        _readStatus = readStatus ?? service.GetMemoryStatus;
+        _time = time ?? TimeProvider.System;
 
         // Auto-purge is set-and-forget, so losing it on restart made it effectively unusable:
         // the user armed it, closed the app, and it silently reverted to off at the default
@@ -149,54 +163,98 @@ public sealed partial class StandbyMemoryViewModel : ElevatedViewModelBase
         SyncTimer();
     }
 
-    partial void OnThresholdMbChanged(double value) => SavePreferences();
+    /// <summary>How long the threshold has to stay put before it is saved.</summary>
+    internal static readonly TimeSpan ThresholdSaveDelay = TimeSpan.FromMilliseconds(400);
+
+    // Saves one at a time: the threshold's save runs on the timer's thread, the check box's on the window's.
+    private readonly Lock _saveLock = new();
+    private ITimer? _thresholdSave;
+    private bool _thresholdSavePending;
+
+    // Saved once a drag settles. The slider steps 256 MB at a time, and each step replaced the file on the window's
+    // thread, flushed to disk, retrying while a scanner held it, so a drag stuttered (#3686). As the shade slider does.
+    partial void OnThresholdMbChanged(double value)
+    {
+        if (_loadingPreferences || IsDisposed) return;
+        lock (_saveLock)
+        {
+            _thresholdSave ??= _time.CreateTimer(OnThresholdSettled, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _thresholdSave.Change(ThresholdSaveDelay, Timeout.InfiniteTimeSpan);
+            _thresholdSavePending = true;
+        }
+    }
+
+    private void OnThresholdSettled(object? state) => SaveNow();
 
     private void SavePreferences()
     {
         if (_loadingPreferences) return;
-        if (!_preferences.Save(new StandbyPreference(AutoPurgeEnabled, ThresholdMb)))
-            StatusMessage = ChangeNotSavedStatus;
+        SaveNow();
+    }
+
+    // Saves both settings as they are now, which also covers a threshold save still waiting.
+    private void SaveNow()
+    {
+        bool saved;
+        lock (_saveLock)
+        {
+            _thresholdSave?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _thresholdSavePending = false;
+            saved = _preferences.Save(new StandbyPreference(AutoPurgeEnabled, ThresholdMb));
+        }
+        if (!saved) StatusMessage = ChangeNotSavedStatus;
     }
 
     [RelayCommand]
     private void Refresh()
     {
-        var status = _service.GetMemoryStatus();
+        var status = _readStatus();
         TotalDisplay = status.TotalDisplay;
         AvailableDisplay = status.AvailableDisplay;
         LoadDisplay = status.LoadDisplay;
     }
 
-    private bool _autoPurgeInFlight;
+    // True while a purge runs, automatic or pressed: one at a time. The flag covered only the automatic one, so Purge
+    // pressed while it ran, or a tick while Purge ran, asked Windows for a second purge beside the first (#3685).
+    private bool _purging;
 
-    // When the last automatic purge was made, on the monotonic tick count, or null before the first.
-    private long? _lastAutoPurgeAt;
+    private bool NotPurging => !_purging;
 
-    private async void Tick()
+    private void SetPurging(bool value)
+    {
+        _purging = value;
+        PurgeCommand.NotifyCanExecuteChanged();
+    }
+
+    // When the last purge was made, automatic or pressed, on the clock's timestamp, or null before the first. A pressed
+    // one counts too, so the automatic one waits its cooldown after it (#3685).
+    private long? _lastPurgeAt;
+
+    private async void Tick() => await TickAsync();
+
+    /// <summary>One tick of the 2-second poll: the figures, then an automatic purge if one is due.</summary>
+    internal async Task TickAsync()
     {
         try
         {
-            var status = _service.GetMemoryStatus();
+            var status = _readStatus();
             TotalDisplay = status.TotalDisplay;
             AvailableDisplay = status.AvailableDisplay;
             LoadDisplay = status.LoadDisplay;
 
-            // Auto-purge off the UI thread (same reason as PurgeAsync). _autoPurgeInFlight
-            // guards against the 2s timer stacking a second purge on top of one still running.
-            TimeSpan? sinceLastPurge = _lastAutoPurgeAt is { } at
-                ? TimeSpan.FromMilliseconds(Environment.TickCount64 - at)
-                : null;
-            if (AutoPurgeEnabled && IsElevated && !_autoPurgeInFlight
+            // Auto-purge off the UI thread (same reason as PurgeAsync), and never beside another purge.
+            TimeSpan? sinceLastPurge = _lastPurgeAt is { } at ? _time.GetElapsedTime(at) : null;
+            if (AutoPurgeEnabled && IsElevated && !_purging
                 && ShouldAutoPurge(status.FreeMb, status.StandbyMb, ThresholdMb, sinceLastPurge))
             {
-                _autoPurgeInFlight = true;
+                SetPurging(true);
                 try
                 {
                     var free = status.FreeMb;
                     var standby = status.StandbyMb;
                     // Stamped whether or not Windows accepts it: a refused purge is not tried again every 2 seconds.
-                    _lastAutoPurgeAt = Environment.TickCount64;
-                    var purged = await Task.Run(() => _service.TryPurgeStandbyList(out _)).ConfigureAwait(true);
+                    _lastPurgeAt = _time.GetTimestamp();
+                    var (purged, _) = await Task.Run(_purge).ConfigureAwait(true);
                     if (purged)
                     {
                         Log.Information("Auto-purged standby list (free {Free:F0} MB < {Threshold:F0} MB, standby {Standby:F0} MB)",
@@ -205,7 +263,7 @@ public sealed partial class StandbyMemoryViewModel : ElevatedViewModelBase
                         Refresh();
                     }
                 }
-                finally { _autoPurgeInFlight = false; }
+                finally { SetPurging(false); }
             }
         }
         catch (Exception ex)
@@ -218,7 +276,7 @@ public sealed partial class StandbyMemoryViewModel : ElevatedViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotPurging))]
     private async Task PurgeAsync()
     {
         if (!IsElevated)
@@ -226,6 +284,7 @@ public sealed partial class StandbyMemoryViewModel : ElevatedViewModelBase
             StatusMessage = "Purging the standby list requires administrator rights.";
             return;
         }
+        if (_purging) return;
 
         // The native standby-list purge (NtSetSystemInformation) can block for a noticeable
         // time on a large cache, so run it off the UI thread to keep the window responsive —
@@ -235,14 +294,12 @@ public sealed partial class StandbyMemoryViewModel : ElevatedViewModelBase
         // does not: it would strobe the bar on and off in the background every couple of seconds.
         IsBusy = true;
         IsProgressIndeterminate = true;
+        SetPurging(true);
         StatusMessage = "Purging standby list…";
         try
         {
-            var (ok, error) = await Task.Run(() =>
-            {
-                var success = _service.TryPurgeStandbyList(out var err);
-                return (success, err);
-            }).ConfigureAwait(true);
+            var (ok, error) = await Task.Run(_purge).ConfigureAwait(true);
+            _lastPurgeAt = _time.GetTimestamp();
 
             if (ok)
             {
@@ -256,13 +313,25 @@ public sealed partial class StandbyMemoryViewModel : ElevatedViewModelBase
                 StatusMessage = error;
             }
         }
-        finally { IsBusy = false; IsProgressIndeterminate = false; }
+        finally { IsBusy = false; IsProgressIndeterminate = false; SetPurging(false); }
     }
 
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _timer?.Stop();
+        if (disposing)
+        {
+            _timer?.Stop();
+            // A threshold still waiting to be saved is saved now: the tab closing is not the setting being dropped.
+            bool pending;
+            lock (_saveLock)
+            {
+                pending = _thresholdSavePending;
+                _thresholdSave?.Dispose();
+                _thresholdSave = null;
+            }
+            if (pending) SaveNow();
+        }
         base.Dispose(disposing);
     }
 }

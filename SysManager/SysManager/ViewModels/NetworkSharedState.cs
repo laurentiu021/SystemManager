@@ -255,8 +255,8 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
             if (index > 0) Targets.Move(index, 0);
         }
 
-        // The old router's numbers leave the verdict now, not at the next sample, which never comes while stopped.
-        if (card is not null) UpdateHealth();
+        // The old router's numbers left the verdict in RemoveTargetInternal, not at the next sample, which never comes
+        // while stopped.
     }
 
     private PingTarget? GatewayCard() => Targets.FirstOrDefault(t => t.Role == TargetRole.Gateway && !t.IsCustom);
@@ -290,6 +290,8 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
 
         foreach (var t in Targets.Where(t => t.Host is "8.8.8.8" or "1.1.1.1" or "9.9.9.9"))
             t.Role = TargetRole.PublicDns;
+        // Once the new targets are in: while stopped, no sample comes to replace the old preset's verdict (#3720).
+        UpdateHealth();
     }
 
     // ── Target management ──
@@ -513,6 +515,9 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
         Pinger.Remove(target.Host);
         TraceMonitor.Remove(target.Host);
         RefreshHopTable();
+        // A removed target's numbers leave the verdict now. While stopped no sample comes to do it, so the verdict
+        // still named a target that was gone (#3720).
+        UpdateHealth();
     }
 
     /// <summary>

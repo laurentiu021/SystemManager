@@ -204,9 +204,8 @@ public sealed partial class PrivacyMonitorViewModel : ViewModelBase
 
         try
         {
-            var csv = PrivacyMonitorService.ToCsv(Entries, CultureInfo.CurrentCulture);
-            await Csv.WriteAsync(path, csv);
-            StatusMessage = $"Exported {Entries.Count} entry(ies) to {Path.GetFileName(path)}.";
+            var written = await Csv.ExportAsync(path, Entries, PrivacyMonitorService.ToCsv);
+            StatusMessage = $"Exported {written} entry(ies) to {Path.GetFileName(path)}.";
             ToastService.Instance.Show("Access history exported", Path.GetFileName(path));
         }
         catch (IOException ex) { StatusMessage = $"Export failed: {ex.Message}"; }

@@ -245,12 +245,11 @@ public sealed partial class FileLockViewModel : ElevatedViewModelBase
 
         try
         {
-            var csv = FileLockService.ToCsv(Lockers, CultureInfo.CurrentCulture);
-            await Csv.WriteAsync(path, csv);
+            var written = await Csv.ExportAsync(path, Lockers, FileLockService.ToCsv);
             // System.IO.Path in full: this view-model has its own `Path` property — the file being
             // scanned — which shadows the static class, so the unqualified call binds to a string.
             var saved = System.IO.Path.GetFileName(path);
-            StatusMessage = $"Exported {Lockers.Count} process(es) to {saved}.";
+            StatusMessage = $"Exported {written} process(es) to {saved}.";
             ToastService.Instance.Show("Lock list exported", saved);
         }
         catch (IOException ex) { StatusMessage = $"Export failed: {ex.Message}"; }

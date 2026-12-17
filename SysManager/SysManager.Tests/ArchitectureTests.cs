@@ -1311,18 +1311,22 @@ public partial class ArchitectureTests
     /// Each tab wrote its file itself: with commas and dots whatever the region, so Excel in one that writes decimals
     /// with a comma opened every row as one cell (#2888), and ten of eleven without the byte order mark Excel needs to
     /// read UTF-8, so accented names came out garbled (#2794). A tab counts as exporting when its save dialog offers
-    /// "*.csv". It writes through <c>Csv.Write</c> or <c>Csv.WriteAsync</c>, never through <c>File.WriteAllText</c>
-    /// or a <c>StreamWriter</c> of its own, and hands every <c>ToCsv</c> the user's <c>CultureInfo.CurrentCulture</c>,
-    /// the region Excel reads the file in. The compiler already makes each call pass a culture; this makes it the
-    /// user's.
+    /// "*.csv".
+    /// <para>It exports through <c>Csv.ExportAsync</c>, which builds the file off the window's thread from a copy of
+    /// the rows, in the user's <c>CultureInfo.CurrentCulture</c>, and writes it through <c>Csv.WriteAsync</c>. Each
+    /// tab built and wrote it on the window's thread, which froze for as long as a long list or a slow drive took
+    /// (#3645, #3742). So no tab writes a file itself, through <c>Csv.WriteAsync</c>, <c>File.WriteAllText</c> or a
+    /// <c>StreamWriter</c>, and a <c>ToCsv</c> a tab calls in its own lambda passes on the culture it is handed rather
+    /// than naming one. Nothing else in the app writes a CSV past <c>Csv.ExportAsync</c> either.</para>
     /// </remarks>
     [Fact]
     public void EveryCsvExport_IsWrittenThroughCsv_InTheUsersRegion()
     {
-        var viewModels = Path.Combine(TestPaths.AppProject(), "ViewModels");
+        var app = TestPaths.AppProject();
+        var viewModels = Path.Combine(app, "ViewModels");
         var offenders = new List<string>();
         var exports = 0;
-        var calls = 0;
+        var throughExport = 0;
 
         foreach (var file in Directory.EnumerateFiles(viewModels, "*.cs").Order(StringComparer.Ordinal))
         {
@@ -1331,27 +1335,42 @@ public partial class ArchitectureTests
             exports++;
             var name = Path.GetFileName(file);
 
-            if (!code.Contains("Csv.Write", StringComparison.Ordinal))
-                offenders.Add($"{name} offers a .csv but does not write it through Csv.Write or Csv.WriteAsync");
+            if (code.Contains("Csv.ExportAsync(", StringComparison.Ordinal)) throughExport++;
+            else offenders.Add($"{name} offers a .csv but does not export it through Csv.ExportAsync");
             if (code.Contains("File.WriteAllText", StringComparison.Ordinal)
                 || code.Contains("new StreamWriter(", StringComparison.Ordinal))
                 offenders.Add($"{name} writes a file itself, so its encoding is not the one Excel reads as UTF-8");
 
             foreach (Match call in ToCsvCall().Matches(code))
-            {
-                calls++;
-                if (!call.Value.Contains("CultureInfo.CurrentCulture", StringComparison.Ordinal))
-                    offenders.Add($"{name}: {call.Value} does not export in the user's region");
-            }
+                if (call.Value.Contains("CultureInfo.", StringComparison.Ordinal))
+                    offenders.Add($"{name}: {call.Value} names a culture rather than passing on the user's");
         }
+
+        // Past the tabs: a CSV written anywhere but in Csv itself skips the copy and the thread ExportAsync gives it.
+        foreach (var file in Directory.EnumerateFiles(app, "*.cs", SearchOption.AllDirectories)
+                     .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
+                                             StringComparison.Ordinal))
+                     .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
+                                             StringComparison.Ordinal))
+                     .Where(f => Path.GetFileName(f) != "Csv.cs").Order(StringComparer.Ordinal))
+            if (WithoutComments(File.ReadAllText(file)).Contains("Csv.WriteAsync(", StringComparison.Ordinal))
+                offenders.Add($"{Path.GetRelativePath(app, file)} writes a CSV itself; export it through Csv.ExportAsync");
+
+        var csv = WithoutComments(File.ReadAllText(Path.Combine(app, "Helpers", "Csv.cs")));
+        var start = csv.IndexOf(" ExportAsync<T>(", StringComparison.Ordinal);
+        Assert.True(start >= 0, "Csv.ExportAsync<T> was not found in Helpers/Csv.cs, so its culture went unchecked.");
+        var export = csv[start..];
+        if (!export[..export.IndexOf("\n    }", StringComparison.Ordinal)].Contains("CultureInfo.CurrentCulture",
+                StringComparison.Ordinal))
+            offenders.Add("Csv.ExportAsync does not build the file in the user's CultureInfo.CurrentCulture");
 
         // Vacuity floor: ELEVEN tabs export CSV when measured — New App Alerts, Bandwidth Monitor, Disk Analyzer,
         // File Lock Detector, Camera/Mic/Location, Process Manager, Recent Changes, Resource History, Settings
-        // Watchdog, Shortcut Cleaner and System Logs — and each calls one ToCsv. A collapse means the search stopped
-        // finding them, and every absence below would be an absence of looking.
-        Assert.True(exports >= 11 && calls >= 11,
-            $"{exports} tabs offering a .csv and {calls} ToCsv calls were found, out of 11 each measured — the "
-            + "search is out of date, so a pass proves nothing.");
+        // Watchdog, Shortcut Cleaner and System Logs — each through Csv.ExportAsync. A collapse means the search
+        // stopped finding them, and every absence below would be an absence of looking.
+        Assert.True(exports >= 11 && throughExport >= 11,
+            $"{exports} tabs offering a .csv and {throughExport} exporting through Csv.ExportAsync were found, out of "
+            + "11 each measured — the search is out of date, so a pass proves nothing.");
 
         Assert.True(offenders.Count == 0,
             "a CSV export does not go through Csv in the user's region, so Excel would open it with every row in one "

@@ -368,7 +368,9 @@ and 3,7 is a number Excel can sort. Each file is UTF-8 with the mark Excel looks
 arrive intact. A value that holds the separator, a quote or a line break is quoted, so a folder named
 `Grieg, Peer Gynt` stays in one column. A file, folder or program name starting with `=`, `+`, `-` or `@` is
 written as literal text rather than left for Excel to read as a formula — a genuine negative or positive number
-is left alone so the column still sorts.
+is left alone so the column still sorts. Each file is built from a copy of the list taken when you press the
+button and saved in the background, so a long list or a slow drive does not freeze the window, and the tab
+reports the number of rows the file holds.
 
 ### Empty lists
 A list with nothing in it says why. When a search or a filter has hidden everything, it says that nothing matches
@@ -1377,11 +1379,14 @@ Answers "what is actually using my space?" by listing the biggest files in one p
   The trace runs only while the tab is on screen, so its totals count from when you last
   opened it
 - The Download, Upload and Session total columns appear only in precise mode, and sort by the
-  figure itself, so 800 KB/s comes before 1.2 MB/s
-- **Export CSV** saves the per-app list to a file you choose the location for, with the raw
-  bytes-per-second and byte totals beside the readable figures — a file whose only numbers are
-  "1.2 MB/s" cannot be sorted or added up. What it says afterwards stays on screen: the
-  once-a-second refresh does not write over it
+  figure itself, so 800 KB/s comes before 1.2 MB/s. The Connections column appears only in the
+  default mode, because the kernel trace counts bytes, not connections
+- **Export CSV** saves the per-app list to a file you choose the location for, with the columns
+  the current mode measures and no others, so no column fills up with zeros it never measured:
+  connections and remote ports in the default mode, and in precise mode the raw bytes-per-second
+  and byte totals beside the readable figures — a file whose only numbers are "1.2 MB/s" cannot
+  be sorted or added up. What it says afterwards stays on screen: the once-a-second refresh does
+  not write over it
 - **Threshold alert** — set a Mbps limit, with a point or a comma before the decimals
   (2.5 or 2,5), and the tab warns you when total download or upload goes over it (handy
   for catching a runaway background upload); set it to 0, or empty the box, to turn the

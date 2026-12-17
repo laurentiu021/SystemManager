@@ -84,10 +84,13 @@ public sealed class BandwidthMonitorViewUiTests : IDisposable
             vm.PreciseMode = true;
             view.UpdateLayout();
             Assert.All(PreciseColumns, header => Assert.Equal(Visibility.Visible, Column(grid, header).Visibility));
+            // The kernel trace counts no connections, so the column it would leave at 0 goes (#3631).
+            Assert.Equal(Visibility.Collapsed, Column(grid, "Connections").Visibility);
 
             vm.PreciseMode = false;
             view.UpdateLayout();
             Assert.All(PreciseColumns, header => Assert.Equal(Visibility.Collapsed, Column(grid, header).Visibility));
+            Assert.Equal(Visibility.Visible, Column(grid, "Connections").Visibility);
         });
     }
 

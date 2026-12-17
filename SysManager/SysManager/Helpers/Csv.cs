@@ -111,9 +111,27 @@ public static class Csv
     }
 
     /// <summary>Writes <paramref name="csv"/> to <paramref name="path"/> as UTF-8 with a byte order mark.</summary>
-    public static void Write(string path, string csv) => File.WriteAllText(path, csv, Utf8WithMark);
-
-    /// <summary>Writes <paramref name="csv"/> to <paramref name="path"/> as UTF-8 with a byte order mark.</summary>
     public static Task WriteAsync(string path, string csv, CancellationToken ct = default) =>
         File.WriteAllTextAsync(path, csv, Utf8WithMark, ct);
+
+    /// <summary>
+    /// Writes <paramref name="rows"/> to <paramref name="path"/> as the CSV <paramref name="toCsv"/> makes of them,
+    /// built on a worker thread and written without blocking.
+    /// </summary>
+    /// <remarks>
+    /// The rows are copied, and the culture read, on the calling thread, so a list the window shows is read there and
+    /// nowhere else. Built on the window's thread, a large export froze it until the text was done: System Logs' 5,000
+    /// events, written synchronously too, and Resource History's 30 days of samples, up to 259,200 rows (#3645, #3742).
+    /// Every export goes through here, which ArchitectureTests holds.
+    /// </remarks>
+    /// <returns>The number of rows written, which is what the tab reports: the list it shows may have changed since.</returns>
+    public static async Task<int> ExportAsync<T>(string path, IEnumerable<T> rows,
+        Func<IReadOnlyList<T>, CultureInfo, string> toCsv, CancellationToken ct = default)
+    {
+        var copy = rows.ToArray();
+        var culture = CultureInfo.CurrentCulture;
+        var csv = await Task.Run(() => toCsv(copy, culture), ct).ConfigureAwait(false);
+        await WriteAsync(path, csv, ct).ConfigureAwait(false);
+        return copy.Length;
+    }
 }

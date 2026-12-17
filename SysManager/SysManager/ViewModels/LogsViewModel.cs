@@ -636,21 +636,33 @@ public sealed partial class LogsViewModel : ElevatedViewModelBase, IArrivalDesti
     // too.
     private bool CanExportCsv => !IsBusy && Entries.Count > 0;
 
+    /// <summary>Saves the loaded events to a CSV file the user picks.</summary>
+    /// <remarks>
+    /// Busy while the file is built and written, so Refresh, which clears the list, waits for it. It was built and
+    /// written on the window's thread, which froze for as long as a slow drive or a share took (#3645).
+    /// </remarks>
     [RelayCommand(CanExecute = nameof(CanExportCsv))]
-    private void ExportCsv()
+    private async Task ExportCsvAsync()
     {
         // Named for the log the list came from, which the box no longer shows once it has been changed (#2764).
         var fileName = $"sysmanager-{_loadedLog ?? SelectedLog}-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.csv";
         var path = _dialog.PickSaveFile(fileName, "CSV (*.csv)|*.csv|All files (*.*)|*.*");
         if (path is null) return;
 
+        IsBusy = true;
+        IsProgressIndeterminate = true;
         try
         {
-            Csv.Write(path, ToCsv(Entries, CultureInfo.CurrentCulture));
-            StatusMessage = $"Exported {Entries.Count} events to {path}";
+            var written = await Csv.ExportAsync(path, Entries, ToCsv);
+            StatusMessage = $"Exported {written} events to {path}";
         }
         catch (IOException ex) { StatusMessage = "Export failed: " + ex.Message; }
         catch (UnauthorizedAccessException ex) { StatusMessage = "Export failed: " + ex.Message; }
+        finally
+        {
+            IsBusy = false;
+            IsProgressIndeterminate = false;
+        }
     }
 
     [RelayCommand]

@@ -604,9 +604,8 @@ public sealed partial class ProcessManagerViewModel : ElevatedViewModelBase
 
         try
         {
-            var csv = ProcessManagerService.ToCsv(FilteredProcesses, CultureInfo.CurrentCulture);
-            await Csv.WriteAsync(path, csv);
-            StatusMessage = $"Exported {FilteredProcesses.Count} process(es) to {Path.GetFileName(path)}.";
+            var written = await Csv.ExportAsync(path, FilteredProcesses, ProcessManagerService.ToCsv);
+            StatusMessage = $"Exported {written} process(es) to {Path.GetFileName(path)}.";
             ToastService.Instance.Show("Process list exported", Path.GetFileName(path));
         }
         catch (IOException ex) { StatusMessage = $"Export failed: {ex.Message}"; }

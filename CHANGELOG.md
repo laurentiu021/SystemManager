@@ -10,6 +10,25 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.76] - 2026-12-17
+
+**Saving a list to a CSV file no longer freezes the window, and Bandwidth Monitor's file and list leave out the figures the current mode does not measure instead of filling them with zeros.**
+
+### Fixed
+- Every Export CSV button builds and saves its file in the background, so the window keeps responding. System
+  Logs built and wrote its file while the window waited, so up to 5,000 events saved to a slow USB stick or a network
+  share froze it until the write ended (#3645), and Resource History built up to 30 days of samples, 259,200 rows,
+  the same way (#3742). The other nine tabs built their files that way too. All eleven now take a copy of the list
+  when the button is pressed, build the file from it in the background, in your region's format as before, and
+  report the number of rows actually saved. System Logs shows its progress bar while it saves, and Refresh waits
+  for it. Present since 0.3.0 for System Logs and since 1.47.0 for Resource History.
+- Bandwidth Monitor's CSV file carries only what the current mode measures. In the default mode, which counts
+  connections, it wrote 0 under download, upload and total for every app, so every app read as idle. In precise
+  mode, which measures bytes, it wrote 0 connections for every app (#3631). The file now has the connection count
+  and the remote ports in the default mode, and the rates and totals in precise mode. The list on the tab
+  likewise hides its Connections column in precise mode, where it showed 0 for every app. Present since 1.91.0 for
+  the file and 1.54.0 for the list.
+
 ## [1.137.75] - 2026-12-16
 
 **Four fixes: New App Alerts stops announcing JDK updates as new apps, Battery Health reads a laptop with two batteries correctly, the speed test keeps what it measured when a connection drops, and App Updates no longer counts an app with a shortened ID as a failure.**

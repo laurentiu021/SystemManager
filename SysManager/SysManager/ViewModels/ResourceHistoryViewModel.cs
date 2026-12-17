@@ -291,9 +291,8 @@ public sealed partial class ResourceHistoryViewModel : ViewModelBase
         IsProgressIndeterminate = true;
         try
         {
-            var csv = ResourceHistoryService.ToCsv(_loaded, CultureInfo.CurrentCulture);
-            await Csv.WriteAsync(path, csv);
-            StatusMessage = $"Exported {_loaded.Count} sample(s) to {Path.GetFileName(path)}.";
+            var written = await Csv.ExportAsync(path, _loaded, (rows, culture) => ResourceHistoryService.ToCsv(rows, culture));
+            StatusMessage = $"Exported {written} sample(s) to {Path.GetFileName(path)}.";
             ToastService.Instance.Show("Resource history exported", Path.GetFileName(path));
         }
         catch (IOException ex) { StatusMessage = $"Export failed: {ex.Message}"; }

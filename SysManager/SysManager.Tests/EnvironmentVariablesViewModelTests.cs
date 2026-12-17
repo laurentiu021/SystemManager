@@ -96,6 +96,40 @@ public class EnvironmentVariablesViewModelTests : IDisposable
     }
 
     /// <summary>
+    /// Apply's broadcast waits up to 5 seconds, and the tab was not busy meanwhile: the count still held the changes
+    /// already written, so Refresh asked about "unapplied changes", and Refresh could run beside the write (#3725).
+    /// </summary>
+    [Fact]
+    public async Task WhileApplysBroadcastRuns_TheChangesAreCountedAsApplied_AndRefreshWaits()
+    {
+        using var env = new RedirectedEnvironment();
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var vm = new EnvironmentVariablesViewModel(env.Service, null, Directory.Exists, broadcast: () =>
+        {
+            entered.Set();
+            release.Wait(Bound);
+        });
+        await vm.InitializationComplete;
+        vm.NewName = "SAFE_ADDED";
+        vm.NewValue = "added";
+        vm.AddVariableCommand.Execute(null);
+        using var dialog = new DialogAnswer(confirm: true);
+
+        var apply = vm.ApplyChangesCommand.ExecuteAsync(null);
+        Assert.True(entered.Wait(Bound), "Apply never broadcast its change");
+        var during = (vm.PendingChangeCount, vm.IsBusy, vm.RefreshCommand.CanExecute(null),
+            vm.RestoreBackupCommand.CanExecute(null), vm.DiscardChangesCommand.CanExecute(null));
+        release.Set();
+        await apply.WaitAsync(Bound);
+
+        Assert.Equal((0, true, false, false, false), during);
+        Assert.Equal("added", env.GetUser("SAFE_ADDED"));
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.RefreshCommand.CanExecute(null));
+    }
+
+    /// <summary>
     /// A variable the copy cannot keep blocks Apply by name, not as a damaged copy that does not exist (#2775).
     /// </summary>
     [Fact]

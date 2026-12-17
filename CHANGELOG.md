@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.93] - 2026-12-17
+
+**Environment Variables shows that it is busy while Apply or Restore backup runs, and Refresh waits for them.**
+
+### Fixed
+- Environment Variables shows that it is busy while Apply and Restore backup write the variables, and Apply,
+  Discard, Refresh and Restore backup wait for them. Refresh pressed during a restore read a half-restored list,
+  and changes made next were then dropped without a word (#3725). Apply also counts its changes as applied as soon
+  as they are written, so Refresh no longer asks about unapplied changes during the few seconds Windows takes to
+  tell other programs. Present since 1.52.51.
+
 ## [1.137.92] - 2026-12-17
 
 **Display Profiles puts the previous display mode back when SysManager is closed while a new one is still being

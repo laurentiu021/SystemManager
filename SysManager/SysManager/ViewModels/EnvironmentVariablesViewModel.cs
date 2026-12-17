@@ -52,6 +52,7 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
     // thread. Directory.Exists ran on every entry, on the UI thread, at each selection, keystroke and edit, and one
     // folder on a share that could not be reached held the window for the whole connection attempt (#2873).
     private readonly Func<string, bool> _folderExists;
+    private readonly Action _broadcast;
     private readonly Func<string, bool> _fileExists;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task<bool>> _folderChecks =
         new(StringComparer.OrdinalIgnoreCase);
@@ -118,10 +119,26 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
     /// about, with no real folder involved.
     /// </param>
     /// <param name="fileExists">Whether a list entry names a file; <see cref="File.Exists(string)"/> unless given.</param>
+    /// <param name="broadcast">
+    /// Tells running programs the variables changed; <see cref="EnvironmentVariableService.BroadcastSettingChange"/>
+    /// unless a test passes its own, to hold it.
+    /// </param>
     internal EnvironmentVariablesViewModel(EnvironmentVariableService service, IPutBackSignal? putBack,
-                                           Func<string, bool> folderExists, Func<string, bool>? fileExists = null)
+                                           Func<string, bool> folderExists, Func<string, bool>? fileExists = null,
+                                           Action? broadcast = null)
     {
         _fileExists = fileExists ?? File.Exists;
+        _broadcast = broadcast ?? EnvironmentVariableService.BroadcastSettingChange;
+        // Apply, Discard, Refresh and Restore wait for a write and the read after it: Refresh in a Restore read a half
+        // restored registry, and its edits were then dropped by the restore's own read (#3725).
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(IsBusy)) return;
+            ApplyChangesCommand.NotifyCanExecuteChanged();
+            DiscardChangesCommand.NotifyCanExecuteChanged();
+            RefreshCommand.NotifyCanExecuteChanged();
+            RestoreBackupCommand.NotifyCanExecuteChanged();
+        };
         _service = service;
         _putBack = putBack;
         _folderExists = folderExists ?? throw new ArgumentNullException(nameof(folderExists));
@@ -445,8 +462,9 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
 
     // ── Apply / discard / refresh / restore ──────────────────────────────────────
 
+    private bool NotBusy => !IsBusy;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task ApplyChanges()
     {
         if (PendingChangeCount == 0)
@@ -499,97 +517,111 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
             return;
         }
 
-        try { _service.EnsureBackup(touchesUser, touchesMachine); }
-        catch (EnvironmentVariableService.BackupRefusedException ex)
+        // Busy from the first write to the broadcast after the last, so nothing else reads or writes the variables
+        // meanwhile (#3725).
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        try
         {
-            // The variables as they are cannot be kept, which is not a damaged copy, and saying it was sent the user
-            // looking for a copy that may not exist (#2775).
-            StatusMessage = $"No changes were made: SysManager could not take its safety copy, because {ex.Message}.";
-            Log.Warning(ex, "Environment: the safety backup could not be taken; aborting apply");
-            return;
-        }
-        catch (InvalidDataException ex)
-        {
-            StatusMessage = "The existing safety backup is invalid - no changes were made.";
-            Log.Warning(ex, "Environment: invalid safety backup; aborting apply");
-            return;
-        }
-        catch (EnvironmentVariableService.BackupUnreadableException ex)
-        {
-            // Held open by another program, not damaged: the copy is fine, and trying again may work (#1525).
-            StatusMessage = BackupUnreadable;
-            Log.Warning(ex, "Environment: the safety backup could not be read just now; aborting apply");
-            return;
-        }
-        catch (IOException ex)
-        {
-            StatusMessage = "Could not write the safety backup — no changes were made.";
-            Log.Warning(ex, "Environment: backup write failed; aborting apply");
-            return;
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            StatusMessage = "Could not write the safety backup — no changes were made.";
-            Log.Warning(ex, "Environment: backup write denied; aborting apply");
-            return;
-        }
-        catch (System.Security.SecurityException ex)
-        {
-            StatusMessage = "Could not write the safety backup - no changes were made.";
-            Log.Warning(ex, "Environment: protected backup write denied; aborting apply");
-            return;
-        }
-        OnPropertyChanged(nameof(HasBackup));
-
-        var refused = 0;
-        List<string> skipped = [];
-        var applied = 0;
-
-        // Deletions: original variables no longer present in the working set.
-        foreach (var (scope, name) in deletedEntries)
-        {
-            if (!EnvironmentVariableService.TryValidateName(name, out _)) { skipped.Add(name); continue; }
-            if (_service.DeleteVariable(name, scope))
+            try { _service.EnsureBackup(touchesUser, touchesMachine); }
+            catch (EnvironmentVariableService.BackupRefusedException ex)
             {
-                applied++;
-                _baseline.Remove(Key(scope, name));
-                _originals.Remove(Key(scope, name));
+                // The variables as they are cannot be kept, which is not a damaged copy, and saying it was sent the user
+                // looking for a copy that may not exist (#2775).
+                StatusMessage = $"No changes were made: SysManager could not take its safety copy, because {ex.Message}.";
+                Log.Warning(ex, "Environment: the safety backup could not be taken; aborting apply");
+                return;
             }
-            else refused++;
-        }
-
-        // Adds + edits.
-        foreach (var v in changedVariables)
-        {
-            if (!EnvironmentVariableService.TryValidateName(v.Name, out _)) { skipped.Add(v.Name); continue; }
-            if (_service.SetVariable(v.Name, v.Value, v.Scope))
+            catch (InvalidDataException ex)
             {
-                applied++;
-                _baseline[Key(v)] = v.Value;
-                // Keep _originals in lock-step with _baseline. _originals is the SOLE source
-                // for DeletedEntries()/registry deletion; if an applied ADD only updated
-                // _baseline, a later delete of that same variable (same session, before any
-                // Refresh) would be counted as pending by RecomputePending (reads _baseline)
-                // yet skipped by DeletedEntries (reads _originals) — leaving it orphaned in the
-                // registry with PendingChangeCount stuck at 1.
-                _originals[Key(v)] = (v.Scope, v.Name);
+                StatusMessage = "The existing safety backup is invalid - no changes were made.";
+                Log.Warning(ex, "Environment: invalid safety backup; aborting apply");
+                return;
             }
-            else refused++;
+            catch (EnvironmentVariableService.BackupUnreadableException ex)
+            {
+                // Held open by another program, not damaged: the copy is fine, and trying again may work (#1525).
+                StatusMessage = BackupUnreadable;
+                Log.Warning(ex, "Environment: the safety backup could not be read just now; aborting apply");
+                return;
+            }
+            catch (IOException ex)
+            {
+                StatusMessage = "Could not write the safety backup — no changes were made.";
+                Log.Warning(ex, "Environment: backup write failed; aborting apply");
+                return;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                StatusMessage = "Could not write the safety backup — no changes were made.";
+                Log.Warning(ex, "Environment: backup write denied; aborting apply");
+                return;
+            }
+            catch (System.Security.SecurityException ex)
+            {
+                StatusMessage = "Could not write the safety backup - no changes were made.";
+                Log.Warning(ex, "Environment: protected backup write denied; aborting apply");
+                return;
+            }
+            OnPropertyChanged(nameof(HasBackup));
+
+            var refused = 0;
+            List<string> skipped = [];
+            var applied = 0;
+
+            // Deletions: original variables no longer present in the working set.
+            foreach (var (scope, name) in deletedEntries)
+            {
+                if (!EnvironmentVariableService.TryValidateName(name, out _)) { skipped.Add(name); continue; }
+                if (_service.DeleteVariable(name, scope))
+                {
+                    applied++;
+                    _baseline.Remove(Key(scope, name));
+                    _originals.Remove(Key(scope, name));
+                }
+                else refused++;
+            }
+
+            // Adds + edits.
+            foreach (var v in changedVariables)
+            {
+                if (!EnvironmentVariableService.TryValidateName(v.Name, out _)) { skipped.Add(v.Name); continue; }
+                if (_service.SetVariable(v.Name, v.Value, v.Scope))
+                {
+                    applied++;
+                    _baseline[Key(v)] = v.Value;
+                    // Keep _originals in lock-step with _baseline. _originals is the SOLE source
+                    // for DeletedEntries()/registry deletion; if an applied ADD only updated
+                    // _baseline, a later delete of that same variable (same session, before any
+                    // Refresh) would be counted as pending by RecomputePending (reads _baseline)
+                    // yet skipped by DeletedEntries (reads _originals) — leaving it orphaned in the
+                    // registry with PendingChangeCount stuck at 1.
+                    _originals[Key(v)] = (v.Scope, v.Name);
+                }
+                else refused++;
+            }
+
+            // The count and the line first: they are what the writes did, and the broadcast below takes up to 5 seconds,
+            // in which Refresh asked about "unapplied changes" that were applied (#3725).
+            RecomputePending();
+
+            StatusMessage = AppliedStatus(applied, refused, skipped);
+
+            // Broadcast once so running processes (Explorer, new shells) pick up the changes.
+            // The broadcast waits up to 5 s for windows to respond, so run it OFF the UI thread —
+            // the registry writes above are fast and stay on-thread (they own the change bookkeeping).
+            if (applied > 0) await Task.Run(_broadcast);
+            if (refused == 0 && skipped.Count == 0)
+                Log.Information("Environment: applied {Count} changes", applied);
+            else
+                Log.Warning("Environment: {Applied} applied, {Refused} refused by Windows, {Skipped} names not written",
+                    applied, refused, skipped.Count);
         }
-
-        // Broadcast once so running processes (Explorer, new shells) pick up the changes.
-        // The broadcast waits up to 5 s for windows to respond, so run it OFF the UI thread —
-        // the registry writes above are fast and stay on-thread (they own the change bookkeeping).
-        if (applied > 0) await Task.Run(EnvironmentVariableService.BroadcastSettingChange);
-
-        RecomputePending();
-
-        StatusMessage = AppliedStatus(applied, refused, skipped);
-        if (refused == 0 && skipped.Count == 0)
-            Log.Information("Environment: applied {Count} changes", applied);
-        else
-            Log.Warning("Environment: {Applied} applied, {Refused} refused by Windows, {Skipped} names not written",
-                applied, refused, skipped.Count);
+        finally
+        {
+            IsBusy = false;
+            IsProgressIndeterminate = false;
+        }
     }
 
     /// <summary>What the status line says after Apply, from what it wrote, what Windows refused and what it left.</summary>
@@ -668,7 +700,7 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
     /// <summary>True once a pristine backup exists (after the first Apply) — enables Restore.</summary>
     public bool HasBackup => _service.HasBackup;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task RestoreBackup()
     {
         if (!_service.HasBackup)
@@ -725,24 +757,35 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
 
         // Restore rewrites many variables and then broadcasts (up to 5 s) — both run off the
         // UI thread; the list is re-read off-thread too via LoadAsync so the window stays live.
-        var r = await Task.Run(_service.RestoreFromBackup);
-        if (r.InvalidBackup)
+        // Busy until that read is in, so Refresh cannot read a half-restored registry meanwhile (#3725).
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        try
         {
-            StatusMessage = r.UnreadableBackup
-                ? BackupUnreadable
-                : "The available environment backup is invalid; no changes were made.";
-            return;
+            var r = await Task.Run(_service.RestoreFromBackup);
+            if (r.InvalidBackup)
+            {
+                StatusMessage = r.UnreadableBackup
+                    ? BackupUnreadable
+                    : "The available environment backup is invalid; no changes were made.";
+                return;
+            }
+            if (!r.HadBackup)
+            {
+                StatusMessage = "There is no environment backup to restore.";
+                return;
+            }
+
+            if (r.Restored > 0 || r.Removed > 0) await Task.Run(_broadcast);
+            await LoadAsync();
+
+            StatusMessage = RestoredStatus(r, IsElevated);
         }
-        if (!r.HadBackup)
+        finally
         {
-            StatusMessage = "There is no environment backup to restore.";
-            return;
+            IsBusy = false;
+            IsProgressIndeterminate = false;
         }
-
-        if (r.Restored > 0 || r.Removed > 0) await Task.Run(EnvironmentVariableService.BroadcastSettingChange);
-        await LoadAsync();
-
-        StatusMessage = RestoredStatus(r, IsElevated);
     }
 
     /// <summary>The question Restore asks: each variable it would change, as Undo Changes words them.</summary>
@@ -793,14 +836,14 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
         "Some changes affect System variables, which need administrator rights. Run as administrator, then make the "
         + "changes again: changes not applied are not kept across the restart.";
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task DiscardChanges()
     {
         await LoadAsync();
         StatusMessage = "Pending changes discarded.";
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task Refresh()
     {
         // A read replaces the variables and their baseline, so an added variable, a deletion already confirmed or a

@@ -2,7 +2,9 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
+using System.IO;
 using SysManager.Services;
 
 namespace SysManager.Tests;
@@ -117,5 +119,47 @@ public class MemoryTestServiceTests
         var summary = MemoryTestService.Check(records, DateTime.Now.AddDays(-30), CancellationToken.None);
 
         Assert.Equal(0, summary.WheaMemoryErrors);
+    }
+
+    // ---------- opening Windows Memory Diagnostic (#3784) ----------
+
+    /// <summary>
+    /// The memory test opens Windows' own mdsched.exe from System32 through the shell, which asks for administrator
+    /// rights itself.
+    /// </summary>
+    [Fact]
+    public void OpeningTheMemoryTest_StartsWindowsOwnMdsched_ThroughTheShell()
+    {
+        ProcessStartInfo? asked = null;
+        var service = new MemoryTestService("System", info => { asked = info; return null; });
+
+        Assert.Equal(MemoryTestService.DiagnosticLaunch.Opened, service.ScheduleAtNextBoot());
+
+        Assert.NotNull(asked);
+        Assert.Equal(Path.Combine(Environment.SystemDirectory, "mdsched.exe"), asked!.FileName, ignoreCase: true);
+        Assert.True(asked.UseShellExecute);
+    }
+
+    /// <summary>
+    /// A declined administrator prompt is told from a failure, which both read "Failed to launch mdsched.exe." (#3784).
+    /// </summary>
+    [Theory]
+    [InlineData(1223, "Declined")]
+    [InlineData(2, "Failed")]
+    public void ADeclinedPrompt_IsToldFromAFailure(int error, string expected)
+    {
+        var service = new MemoryTestService("System", _ => throw new System.ComponentModel.Win32Exception(error));
+
+        Assert.Equal(Enum.Parse<MemoryTestService.DiagnosticLaunch>(expected), service.ScheduleAtNextBoot());
+    }
+
+    [Fact]
+    public void EachLaunch_SaysWhatHappened_InPlainWords()
+    {
+        Assert.Contains("administrator prompt was declined",
+            SysManager.ViewModels.SystemHealthViewModel.DescribeLaunch(MemoryTestService.DiagnosticLaunch.Declined));
+        var failed = SysManager.ViewModels.SystemHealthViewModel.DescribeLaunch(MemoryTestService.DiagnosticLaunch.Failed);
+        Assert.Contains("Windows Memory Diagnostic could not be opened", failed);
+        Assert.DoesNotContain("mdsched", failed);
     }
 }

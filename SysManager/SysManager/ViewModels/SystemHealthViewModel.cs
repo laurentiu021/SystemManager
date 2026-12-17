@@ -296,13 +296,16 @@ public sealed partial class SystemHealthViewModel : ElevatedViewModelBase
     }
 
     [RelayCommand]
-    private void ScheduleMemoryTest()
+    private void ScheduleMemoryTest() => StatusMessage = DescribeLaunch(_memTest.ScheduleAtNextBoot());
+
+    /// <summary>What the status line says after the memory test was asked to open.</summary>
+    internal static string DescribeLaunch(MemoryTestService.DiagnosticLaunch launch) => launch switch
     {
-        var ok = _memTest.ScheduleAtNextBoot();
-        StatusMessage = ok
-            ? "Windows Memory Diagnostic launched — choose a schedule option."
-            : "Failed to launch mdsched.exe.";
-    }
+        MemoryTestService.DiagnosticLaunch.Opened => "Windows Memory Diagnostic launched — choose a schedule option.",
+        MemoryTestService.DiagnosticLaunch.Declined =>
+            "Windows Memory Diagnostic was not opened, because the administrator prompt was declined.",
+        _ => "Windows Memory Diagnostic could not be opened. See the log for the reason.",
+    };
 
     [RelayCommand]
     private async Task RunChkdskAsync(string? driveLetter)

@@ -37,13 +37,24 @@ public sealed class DuplicateFileService
     /// <param name="OnlineOnlySkipped">
     /// Files above the minimum size left out because they are stored online only, see <see cref="SafeFileWalk.IsOnlineOnly"/>.
     /// </param>
+    /// <param name="Unreadable">
+    /// Files that had to be compared and could not be read, so they are in no group whatever they hold (#3748).
+    /// </param>
     public sealed record ScanProgress(
         long FilesDiscovered,
         long FilesHashed,
         long BytesProcessed,
         string CurrentFile,
         string Phase,
-        long OnlineOnlySkipped = 0);
+        long OnlineOnlySkipped = 0,
+        long Unreadable = 0);
+
+    /// <summary>How the scan opens a file it hashes: for reading, beside any program that has it open.</summary>
+    /// <remarks>
+    /// The scan only reads. It asked for <see cref="FileShare.Read"/>, which a file another program has open for
+    /// writing refuses, so a document open in its editor or a log being written was left out without a word (#3748).
+    /// </remarks>
+    internal const FileShare ReadSharing = FileShare.ReadWrite | FileShare.Delete;
 
     /// <summary>
     /// The <see cref="ScanProgress.Phase"/> of the one final report, sent after the walk finishes so a
@@ -253,6 +264,7 @@ public sealed class DuplicateFileService
         long bytesProcessed = 0;
         var hashGroups = new Dictionary<string, DuplicateFileGroup>();
         var hashedFiles = new HashSet<FileIdentity>();
+        long unreadable = 0;
 
         // Reset the throttle at the phase boundary, for the same reason it starts at zero: the phase the
         // consumer announces changes here, and without this the first hashed file is only reported if 200 ms
@@ -280,8 +292,8 @@ public sealed class DuplicateFileService
                     }
                     pList.Add(fi);
                 }
-                catch (UnauthorizedAccessException) { /* skip inaccessible file during partial hash */ }
-                catch (IOException) { /* skip inaccessible file during partial hash */ }
+                catch (UnauthorizedAccessException) { unreadable++; }
+                catch (IOException) { unreadable++; }
             }
 
             // Only full-hash files whose partial hashes matched 2+ files
@@ -320,8 +332,8 @@ public sealed class DuplicateFileService
                             lastReport = now;
                         }
                     }
-                    catch (UnauthorizedAccessException) { /* skip inaccessible file during full hash */ }
-                    catch (IOException) { /* skip inaccessible file during full hash */ }
+                    catch (UnauthorizedAccessException) { unreadable++; }
+                    catch (IOException) { unreadable++; }
                 }
         }
 
@@ -331,7 +343,7 @@ public sealed class DuplicateFileService
         // branch shows "Scan cancelled." — mirroring LargeFileScanner's finalize.
         ct.ThrowIfCancellationRequested();
 
-        progress?.Report(new ScanProgress(discovered, hashed, bytesProcessed, "Done", CompletePhase, onlineOnly));
+        progress?.Report(new ScanProgress(discovered, hashed, bytesProcessed, "Done", CompletePhase, onlineOnly, unreadable));
 
         // Only return groups with 2+ files (actual duplicates).
         return new DuplicateScan(
@@ -349,7 +361,7 @@ public sealed class DuplicateFileService
     /// </remarks>
     private static string? ComputeHash(string filePath, HashSet<FileIdentity> hashedFiles, CancellationToken ct)
     {
-        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920);
+        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, ReadSharing, 81920);
         if (FileIdentity.Of(stream.SafeFileHandle) is { } identity && !hashedFiles.Add(identity)) return null;
         using var sha = SHA256.Create();
 
@@ -371,7 +383,7 @@ public sealed class DuplicateFileService
     private static string ComputePartialHash(string filePath, CancellationToken ct)
     {
         const int partialSize = 4096;
-        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, partialSize);
+        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, ReadSharing, partialSize);
         var buffer = new byte[partialSize];
         int totalRead = 0;
         int read;

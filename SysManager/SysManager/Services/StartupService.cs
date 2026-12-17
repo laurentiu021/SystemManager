@@ -414,9 +414,9 @@ public sealed class StartupService : IDisposable
                         {
                             shell = Activator.CreateInstance(shellType)!;
                             shortcut = ((dynamic)shell).CreateShortcut(file);
-                            string target = ((dynamic)shortcut).TargetPath ?? file;
+                            string? target = ((dynamic)shortcut).TargetPath;
                             string? arguments = ((dynamic)shortcut).Arguments;
-                            command = ShortcutCommand(target, arguments);
+                            command = StartupFolderCommand(file, target, arguments);
                         }
                     }
                     catch (COMException ex)
@@ -450,6 +450,17 @@ public sealed class StartupService : IDisposable
             Log.Debug("Startup folder I/O error {Folder}: {Error}", folderPath, ex.Message);
         }
     }
+
+    /// <summary>
+    /// The command a Startup-folder shortcut is listed with: <see cref="ShortcutCommand"/> of its target, or the
+    /// shortcut's own path when it names no target.
+    /// </summary>
+    /// <remarks>
+    /// A shortcut to a Store app or a Control Panel item points at a shell item, not a file, and Windows gives its
+    /// target as empty, so the row showed no command at all (#3757). Its path is what a failed read already showed.
+    /// </remarks>
+    internal static string StartupFolderCommand(string shortcut, string? target, string? arguments) =>
+        string.IsNullOrWhiteSpace(target) ? shortcut : ShortcutCommand(target, arguments);
 
     /// <summary>
     /// The command a startup shortcut runs: its target, quoted when it holds a space, then its arguments. The target
@@ -741,31 +752,7 @@ public sealed class StartupService : IDisposable
         {
             using var key = root.OpenSubKey(keyPath, writable: false);
             if (key is null) return;
-
-            foreach (var valueName in key.GetValueNames().Where(v => !string.IsNullOrWhiteSpace(v)))
-            {
-                var command = key.GetValue(valueName)?.ToString() ?? "";
-                if (string.IsNullOrWhiteSpace(command)) continue;
-
-                results.Add(new StartupEntry
-                {
-                    Name = valueName,
-                    Command = command,
-                    Location = $"{rootName}\\{keyPath}",
-                    Source = source,
-                    RegistryKey = keyPath,
-                    ValueName = valueName,
-                    IsEnabled = true, // will be refined by ApplyApprovedState
-                    Publisher = ExtractPublisher(command),
-                    // A policy item says so up front rather than only when a toggle is attempted: it does
-                    // run, so "Enabled" would be true but would imply a switch that this key does not
-                    // have. ApplyApprovedState leaves this alone — a policy source resolves to no
-                    // approved dictionary, so the StatusText it would overwrite is never reached.
-                    StatusText = source == StartupSource.PolicyRun
-                        ? "Set by a system policy — managed elsewhere"
-                        : "Enabled"
-                });
-            }
+            ReadRunValues(key, rootName, keyPath, source, results);
         }
         catch (System.Security.SecurityException ex)
         {
@@ -774,6 +761,56 @@ public sealed class StartupService : IDisposable
         catch (UnauthorizedAccessException ex)
         {
             Log.Debug("Run key access denied {Key}: {Error}", keyPath, ex.Message);
+        }
+    }
+
+    /// <summary>The items of the Run key open in <paramref name="key"/>, added to <paramref name="results"/>.</summary>
+    /// <remarks>
+    /// A key removed while it is read, as an installer or an uninstaller removes its own, throws
+    /// <see cref="IOException"/> from the next read of it. Uncaught, it ended the whole scan with an error, and the tab
+    /// listed nothing (#3759). The items read before it went keep their rows.
+    /// </remarks>
+    internal static void ReadRunValues(RegistryKey key, string rootName, string keyPath, StartupSource source,
+        List<StartupEntry> results)
+    {
+        string[] names;
+        try { names = key.GetValueNames(); }
+        catch (IOException ex)
+        {
+            Log.Debug("Run key gone while read {Key}: {Error}", keyPath, ex.Message);
+            return;
+        }
+
+        foreach (var valueName in names.Where(v => !string.IsNullOrWhiteSpace(v)))
+        {
+            string command;
+            // Per value, so the ones read before the key went keep their rows.
+            try { command = key.GetValue(valueName)?.ToString() ?? ""; }
+            catch (IOException ex)
+            {
+                Log.Debug("Run key value unreadable {Key}\\{Value}: {Error}", keyPath, valueName, ex.Message);
+                continue;
+            }
+            if (string.IsNullOrWhiteSpace(command)) continue;
+
+            results.Add(new StartupEntry
+            {
+                Name = valueName,
+                Command = command,
+                Location = $"{rootName}\\{keyPath}",
+                Source = source,
+                RegistryKey = keyPath,
+                ValueName = valueName,
+                IsEnabled = true, // will be refined by ApplyApprovedState
+                Publisher = ExtractPublisher(command),
+                // A policy item says so up front rather than only when a toggle is attempted: it does
+                // run, so "Enabled" would be true but would imply a switch that this key does not
+                // have. ApplyApprovedState leaves this alone — a policy source resolves to no
+                // approved dictionary, so the StatusText it would overwrite is never reached.
+                StatusText = source == StartupSource.PolicyRun
+                    ? "Set by a system policy — managed elsewhere"
+                    : "Enabled"
+            });
         }
     }
 

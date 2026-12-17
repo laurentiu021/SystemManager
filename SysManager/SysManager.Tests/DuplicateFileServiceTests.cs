@@ -83,6 +83,35 @@ public class DuplicateFileServiceTests : IDisposable
 
     // ── Duplicate detection ──
 
+    /// <summary>
+    /// A file another program has open for writing is still compared, and one it holds without sharing is counted as
+    /// unread rather than left out without a word (#3748).
+    /// </summary>
+    /// <remarks>
+    /// The scan opened files sharing reads only, which a file open for writing refuses, so a document open in its
+    /// editor was in no group. Each file here differs in its last byte from none, so all three are copies.
+    /// </remarks>
+    [Fact]
+    public async Task AFileOpenForWriting_IsStillCompared_AndOneHeldExclusively_IsCountedAsUnread()
+    {
+        var content = new byte[8192];
+        Array.Fill(content, (byte)0x5A);
+        CreateFile("closed.bin", content);
+        var writing = CreateFile("open-for-writing.bin", content);
+        var exclusive = CreateFile("held-exclusively.bin", content);
+        CreateFile("another.bin", content);
+        var progress = new SyncProgress<DuplicateFileService.ScanProgress>();
+
+        DuplicateFileService.DuplicateScan scan;
+        using (new FileStream(writing, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+        using (new FileStream(exclusive, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            scan = await _service.ScanAsync(_root, minSizeBytes: 1024, progress: progress);
+
+        var group = Assert.Single(scan.Groups);
+        Assert.Equal(["another.bin", "closed.bin", "open-for-writing.bin"], group.Files.Select(f => f.Name).Order());
+        Assert.Equal(1, progress.Reports[^1].Unreadable);
+    }
+
     [Fact]
     public async Task Scan_TwoIdenticalFiles_ReturnsOneGroup()
     {

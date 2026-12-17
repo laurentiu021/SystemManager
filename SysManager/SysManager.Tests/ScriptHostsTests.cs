@@ -195,4 +195,24 @@ public sealed class ScriptHostsTests
     [InlineData("", "--tray", "")]
     public void ShortcutCommand_IsTheTargetThenItsArguments(string target, string? arguments, string expected)
         => Assert.Equal(expected, StartupService.ShortcutCommand(target, arguments));
+
+    /// <summary>
+    /// A Startup-folder shortcut that names no target, as one to a Store app or a Control Panel item does, is listed
+    /// by its own path instead of an empty command (#3757).
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void AStartupShortcutWithNoTarget_IsListedByItsOwnPath(string? target)
+    {
+        const string shortcut = @"C:\Users\me\Startup\Calculator.lnk";
+
+        Assert.Equal(shortcut, StartupService.StartupFolderCommand(shortcut, target, "--ignored"));
+    }
+
+    [Fact]
+    public void AStartupShortcutWithATarget_IsListedByItsCommand()
+        => Assert.Equal(@"""C:\Program Files\App\app.exe"" --tray",
+            StartupService.StartupFolderCommand(@"C:\Startup\App.lnk", @"C:\Program Files\App\app.exe", "--tray"));
 }

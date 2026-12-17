@@ -33,6 +33,26 @@ public sealed class MemoryTestService
 
     public MemoryTestService() : this("System") { }
 
+    // How Windows Memory Diagnostic is started: Process.Start, or a stand-in in a test.
+    private readonly Func<ProcessStartInfo, Process?> _start = Process.Start;
+
+    /// <summary>Test seam: reads <paramref name="logName"/> and starts programs through <paramref name="start"/>.</summary>
+    internal MemoryTestService(string logName, Func<ProcessStartInfo, Process?> start) : this(logName) => _start = start;
+
+    /// <summary>How opening Windows Memory Diagnostic ended.</summary>
+    public enum DiagnosticLaunch
+    {
+        /// <summary>It opened, and asks when to run the test.</summary>
+        Opened,
+        /// <summary>The administrator prompt it needs was declined, so it did not open.</summary>
+        Declined,
+        /// <summary>Windows could not start it.</summary>
+        Failed,
+    }
+
+    // ERROR_CANCELLED: the user answered No to the administrator prompt.
+    private const int PromptDeclined = 1223;
+
     internal MemoryTestService(string logName) => _logName = logName;
 
     /// <summary>
@@ -123,21 +143,37 @@ public sealed class MemoryTestService
     /// Its one caller, System Health's Schedule memory test, says that the window opened and to choose a schedule
     /// option. A new caller should say as much, since the window's first choice restarts without asking to save work.
     /// </remarks>
-    public bool ScheduleAtNextBoot()
+    /// <remarks>
+    /// A declined administrator prompt is told from a failure: both read "Failed to launch mdsched.exe.", which named a
+    /// file and blamed the app for the user's own No (#3784).
+    /// </remarks>
+    public DiagnosticLaunch ScheduleAtNextBoot()
     {
         try
         {
             // mdsched.exe takes no arguments: it always asks, in its own window, whether to restart now or check at the
             // next start.
-            using var proc = Process.Start(new ProcessStartInfo
+            using var proc = _start(new ProcessStartInfo
             {
                 FileName = SysManager.Helpers.SystemPaths.ResolveSystemTool("mdsched.exe"),
                 UseShellExecute = true
             });
-            return true;
+            return DiagnosticLaunch.Opened;
         }
-        catch (InvalidOperationException) { return false; }
-        catch (System.ComponentModel.Win32Exception) { return false; }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == PromptDeclined)
+        {
+            return DiagnosticLaunch.Declined;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Serilog.Log.Warning("Windows Memory Diagnostic could not be started: {Error}", ex.Message);
+            return DiagnosticLaunch.Failed;
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Serilog.Log.Warning("Windows Memory Diagnostic could not be started: {Error}", ex.Message);
+            return DiagnosticLaunch.Failed;
+        }
     }
 
 }

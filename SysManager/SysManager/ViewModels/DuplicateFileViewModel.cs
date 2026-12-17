@@ -228,6 +228,7 @@ public sealed partial class DuplicateFileViewModel : ViewModelBase
         StatusMessage = ScanningLabel;
         LastFailure = DuplicateFileService.ScanFailure.None;
         _onlineOnlySkipped = 0;
+        _unreadable = 0;
         // The groups and their counts stay until the scan answers. They were cleared here, so a scan cancelled or
         // failed left an empty list under "No duplicates found" (#2729).
 
@@ -263,7 +264,7 @@ public sealed partial class DuplicateFileViewModel : ViewModelBase
             TotalWasted = Groups.Sum(g => g.WastedBytes);
 
             HasScanned = true;
-            ScanSummary = Summarize(GroupCount, DuplicateFileCount, TotalWasted, _onlineOnlySkipped);
+            ScanSummary = Summarize(GroupCount, DuplicateFileCount, TotalWasted, _onlineOnlySkipped, _unreadable);
             StatusMessage = "Scan complete.";
             ToastService.Instance.Show("Duplicate Scan complete", $"{GroupCount} groups, {FormatSize(TotalWasted)} wasted");
             Log.Information("Duplicate scan completed: {Groups} groups, {Files} files, {Wasted} wasted",
@@ -324,6 +325,7 @@ public sealed partial class DuplicateFileViewModel : ViewModelBase
         if (string.Equals(p.Phase, DuplicateFileService.CompletePhase, StringComparison.Ordinal))
         {
             _onlineOnlySkipped = p.OnlineOnlySkipped;
+            _unreadable = p.Unreadable;
             return;
         }
 
@@ -334,24 +336,43 @@ public sealed partial class DuplicateFileViewModel : ViewModelBase
 
     /// <summary>Files the last scan left unread because they are stored online only, from its final report.</summary>
     private long _onlineOnlySkipped;
+    private long _unreadable;
 
     /// <summary>
     /// The summary under the results: the groups found and, when some files were stored online only, that they were
     /// not checked, so nobody reads "No duplicates found." as covering files the scan never opened.
     /// </summary>
-    internal static string Summarize(int groupCount, int fileCount, long wastedBytes, long onlineOnlySkipped)
+    internal static string Summarize(int groupCount, int fileCount, long wastedBytes, long onlineOnlySkipped,
+        long unreadable = 0)
     {
         var found = groupCount == 0
             ? "No duplicates found."
             : $"{groupCount} groups · {fileCount} files · {FormatSize(wastedBytes)} wasted";
-        if (onlineOnlySkipped == 0) return found;
 
-        var one = onlineOnlySkipped == 1;
-        var skipped = string.Create(CultureInfo.InvariantCulture,
-            $"{onlineOnlySkipped:N0} file{(one ? "" : "s")} stored online only {(one ? "was" : "were")} not checked")
-            + ", so nothing was downloaded";
-        return groupCount == 0 ? $"{found} {skipped}." : $"{found} · {skipped}";
+        List<string> notChecked = [];
+        if (onlineOnlySkipped > 0)
+        {
+            var one = onlineOnlySkipped == 1;
+            notChecked.Add(string.Create(CultureInfo.InvariantCulture,
+                $"{onlineOnlySkipped:N0} file{(one ? "" : "s")} stored online only {(one ? "was" : "were")} not checked")
+                + ", so nothing was downloaded");
+        }
+        // Said, so a file the scan could not open is not taken for one with no copy (#3748).
+        if (unreadable > 0)
+        {
+            var one = unreadable == 1;
+            notChecked.Add(string.Create(CultureInfo.InvariantCulture,
+                $"{unreadable:N0} file{(one ? "" : "s")} could not be read, so {(one ? "it was" : "they were")} not compared"));
+        }
+
+        if (notChecked.Count == 0) return found;
+        return groupCount == 0
+            ? $"{found} {string.Join(". ", notChecked.Select(Capitalize))}."
+            : $"{found} · {string.Join(" · ", notChecked)}";
     }
+
+    private static string Capitalize(string sentence) =>
+        sentence.Length == 0 ? sentence : char.ToUpperInvariant(sentence[0]) + sentence[1..];
 
     /// <summary>The largest <see cref="MinSizeKb"/> that still scales into a <c>long</c> byte count.</summary>
     internal const long MaxMinSizeKb = long.MaxValue / 1024;

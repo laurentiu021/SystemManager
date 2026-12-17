@@ -362,6 +362,70 @@ public class GamingProfileViewModelTests
     private const string RevertedThenStart =
         "Reverted the leftover changes from the previous session. Press Start to start game mode.";
 
+    /// <summary>
+    /// Start is off while the session an earlier run left on is being put back, so its question is not asked twice
+    /// (#3786).
+    /// </summary>
+    /// <remarks>
+    /// The tab was not busy during that revert. Start pressed then found the session still recorded and asked the same
+    /// question again. The revert here is held until the test lets it go.
+    /// </remarks>
+    [Fact]
+    public async Task Start_IsOff_WhileTheLeftoverSessionIsPutBack()
+    {
+        var service = ServiceWith(new GamingProfile { FinestTimerResolution = true });
+        service.ReadPendingRecovery().Returns(new PendingRecovery(PendingRecoveryKind.LeftOn));
+        var reverting = new TaskCompletionSource<GamingRevertResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var entered = new ManualResetEventSlim();
+        service.RecoverPendingAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            entered.Set();
+            return reverting.Task;
+        });
+        using var dialog = new DialogAnswer(confirm: true);
+
+        var vm = new GamingProfileViewModel(service, CpuWith());
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "the leftover session was never put back");
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.StartCommand.CanExecute(null));
+
+        reverting.SetResult(GamingRevertResult.Complete);
+        await vm.InitializationComplete.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.StartCommand.CanExecute(null));
+    }
+
+    /// <summary>Of two process reads that overlap, the newer one's list stays, whichever ends last (#3787).</summary>
+    [Fact]
+    public async Task OfTwoOverlappingProcessReads_TheNewerListStays()
+    {
+        var cpu = CpuWith();
+        var vm = NewVm(ServiceWith(), cpu);
+        using var entered = new SemaphoreSlim(0);
+        using var release = new ManualResetEventSlim();
+        var reads = 0;
+        cpu.GetProcesses().Returns(_ =>
+        {
+            if (Interlocked.Increment(ref reads) == 1)
+            {
+                entered.Release();
+                Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+                return new List<RunningProcess> { new(1, "older.exe", 1) };
+            }
+            return new List<RunningProcess> { new(2, "newer.exe", 1) };
+        });
+
+        var older = vm.RefreshProcessesCommand.ExecuteAsync(null);
+        // The second read starts only once the first is inside the service. Started together, the two reads reach the
+        // worker threads in either order, and the one counted first could be the read this test waits on.
+        Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(5)), "the first read never reached the service");
+        await vm.RefreshProcessesCommand.ExecuteAsync(null);
+        release.Set();
+        await older.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(["newer.exe"], vm.Processes.Select(p => p.Name));
+    }
+
     [Fact]
     public async Task Start_WithGameModeLeftOnByAnEarlierRun_RevertsItFirst_AndStartsNothing()
     {

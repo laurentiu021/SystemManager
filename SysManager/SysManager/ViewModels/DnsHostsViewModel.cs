@@ -95,6 +95,8 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
     // still holds them, so a mapping another program or the user made since the list was read is not undone (#2797).
     private string _loadedFingerprint = "";
 
+    private readonly Func<List<HostsEntry>, string, HostsSaveOutcome> _saveHosts;
+
     // ── Elevation ────────────────────────────────────────────────────────
 
 
@@ -107,11 +109,17 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
     /// on a background thread) runs. Production always passes true; tests pass false to
     /// exercise the command gates deterministically without racing the async init.
     /// </summary>
+    /// <param name="dnsService">Reads and sets the DNS servers.</param>
+    /// <param name="hostsService">Reads and writes the hosts file.</param>
+    /// <param name="autoInit">Whether the startup load runs.</param>
+    /// <param name="putBack">Says when Undo Changes put the hosts file back.</param>
+    /// <param name="saveHosts">How Save writes the list; the hosts service's own unless a test says.</param>
     internal DnsHostsViewModel(DnsService dnsService, HostsFileService hostsService, bool autoInit,
-        IPutBackSignal? putBack = null)
+        IPutBackSignal? putBack = null, Func<List<HostsEntry>, string, HostsSaveOutcome>? saveHosts = null)
     {
         _dnsService = dnsService;
         _hostsService = hostsService;
+        _saveHosts = saveHosts ?? ((entries, loaded) => hostsService.SaveHosts(entries, loaded));
         _putBack = putBack;
         if (_putBack is not null) _putBack.PutBack += OnPutBack;
         Presets = _dnsService.GetPresets();
@@ -652,11 +660,19 @@ public sealed partial class DnsHostsViewModel : ElevatedViewModelBase
         // Snapshot the entries on the UI thread, then write off-thread: SaveHosts does
         // synchronous file I/O (WriteAllLines + File.Replace on the System32 hosts file)
         // that would otherwise block the UI until the disk write completes.
-        var snapshot = HostEntries.ToList();
+        // Copies, not the rows: a switch flipped while the write runs changed the row the write and the fingerprint read,
+        // so the fingerprint took it for saved when the file held the value from before (#3731).
+        var snapshot = HostEntries.Select(e => new HostsEntry
+        {
+            IpAddress = e.IpAddress,
+            Hostname = e.Hostname,
+            Comment = e.Comment,
+            IsEnabled = e.IsEnabled,
+        }).ToList();
         var loaded = _loadedFingerprint;
         try
         {
-            var outcome = await Task.Run(() => _hostsService.SaveHosts(snapshot, loaded)).ConfigureAwait(true);
+            var outcome = await Task.Run(() => _saveHosts(snapshot, loaded)).ConfigureAwait(true);
             if (outcome == HostsSaveOutcome.ChangedOutside)
             {
                 HostsStatus = ChangedOutsideStatus;

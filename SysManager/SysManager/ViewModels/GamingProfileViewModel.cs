@@ -61,6 +61,11 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
         _putBack = putBack;
         _service.SessionAutoReverted += OnSessionAutoReverted;
         if (_putBack is not null) _putBack.PutBack += OnPutBack;
+        // Start follows IsBusy, which is set while the leftover session from an earlier run is being put back (#3786).
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IsBusy)) StartCommand.NotifyCanExecuteChanged();
+        };
 
         LoadConfig(_service.LoadLastConfig());
         IsSessionActive = _service.IsActive;
@@ -73,9 +78,16 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
     {
         await RefreshProcessesAsync();
 
-        // Unless the Dashboard has already asked in this run.
-        if (await OfferToRevertLeftoverAsync(_service) is { } said)
-            StatusMessage = said;
+        // Unless the Dashboard has already asked in this run. Busy meanwhile, so Start waits: pressed while the leftover
+        // session was being put back, it found the session still recorded and asked the same question again (#3786).
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        try
+        {
+            if (await OfferToRevertLeftoverAsync(_service) is { } said)
+                StatusMessage = said;
+        }
+        finally { IsBusy = false; IsProgressIndeterminate = false; }
     }
 
     /// <summary>
@@ -135,11 +147,16 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
     private static bool NeedsAdministratorToRevert(IGamingProfileService service, PendingRecovery pending) =>
         pending.NeedsAdmin && !service.IsElevated;
 
+    // Counts the process reads, so one that ends after a later one does not put its older list back (#3787).
+    private int _processRead;
+
     [RelayCommand]
     private async Task RefreshProcessesAsync()
     {
         var current = SelectedGame;
+        var read = ++_processRead;
         var procs = await System.Threading.Tasks.Task.Run(_cpu.GetProcesses).ConfigureAwait(true);
+        if (read != _processRead) return;
         Processes.ReplaceWith(procs);
         // Preserve the selection across a refresh if that process is still running. The start time is what tells it
         // from a new process Windows has given the same ID (#2559), and the name what still does where Windows gives
@@ -198,7 +215,7 @@ public sealed partial class GamingProfileViewModel : ElevatedViewModelBase
         StartCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanStart() => CanApply;
+    private bool CanStart() => CanApply && !IsBusy;
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()

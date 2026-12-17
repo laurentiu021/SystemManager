@@ -429,20 +429,7 @@ public sealed partial class SystemInfoService
     {
         try
         {
-            using var searcher = Wmi.Searcher("SELECT Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed FROM Win32_Processor");
-            using var cpuCollection = searcher.Get();
-            foreach (ManagementObject mo in cpuCollection)
-            {
-                using (mo)
-                {
-                    return new CpuInfo(
-                        mo["Name"]?.ToString()?.Trim() ?? "Unknown CPU",
-                        Convert.ToUInt32(mo["NumberOfCores"] ?? 0u),
-                        Convert.ToUInt32(mo["NumberOfLogicalProcessors"] ?? 0u),
-                        Convert.ToUInt32(mo["MaxClockSpeed"] ?? 0u),
-                        0);
-                }
-            }
+            return CombineProcessors(QueryProcessorRows());
         }
         catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException
                                        or UnauthorizedAccessException)
@@ -450,8 +437,52 @@ public sealed partial class SystemInfoService
             /* WMI unavailable or refused — return null so the cache retries (Capture supplies a transient default) */
             return null;
         }
-        // Query succeeded but returned no rows — cache the "unknown" answer.
-        return new CpuInfo("Unknown", 0, 0, 0, 0);
+    }
+
+    /// <summary>One <c>Win32_Processor</c> row: one physical processor package.</summary>
+    internal readonly record struct ProcessorRow(string? Name, uint Cores, uint Threads, uint ClockMHz);
+
+    /// <summary>Every <c>Win32_Processor</c> row, each disposed once read.</summary>
+    /// <exception cref="ManagementException">WMI failed.</exception>
+    /// <exception cref="System.Runtime.InteropServices.COMException">WMI could not be reached.</exception>
+    internal static List<ProcessorRow> QueryProcessorRows()
+    {
+        using var searcher = Wmi.Searcher("SELECT Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed FROM Win32_Processor");
+        using var cpuCollection = searcher.Get();
+        List<ProcessorRow> rows = [];
+        foreach (ManagementObject mo in cpuCollection)
+        {
+            using (mo)
+            {
+                rows.Add(new ProcessorRow(
+                    mo["Name"]?.ToString(),
+                    Convert.ToUInt32(mo["NumberOfCores"] ?? 0u),
+                    Convert.ToUInt32(mo["NumberOfLogicalProcessors"] ?? 0u),
+                    Convert.ToUInt32(mo["MaxClockSpeed"] ?? 0u)));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>
+    /// The processor a PC has, from its <c>Win32_Processor</c> rows: the cores and threads of all of them, and the name
+    /// and clock of the first, followed by how many there are when there is more than one.
+    /// </summary>
+    /// <remarks>
+    /// Only the first row was read, so a PC with two processors showed the cores and threads of one (#3778). No rows
+    /// is an answer too, and is "Unknown".
+    /// </remarks>
+    internal static CpuInfo CombineProcessors(IReadOnlyList<ProcessorRow> rows)
+    {
+        if (rows.Count == 0) return new CpuInfo("Unknown", 0, 0, 0, 0);
+
+        var name = rows[0].Name?.Trim() is { Length: > 0 } first ? first : "Unknown CPU";
+        if (rows.Count > 1) name = $"{name} ×{rows.Count}";
+        return new CpuInfo(name,
+            (uint)rows.Sum(r => (long)r.Cores),
+            (uint)rows.Sum(r => (long)r.Threads),
+            rows[0].ClockMHz,
+            0);
     }
 
     // Physical DIMM inventory — static hardware, enumerated once and cached. Kept separate

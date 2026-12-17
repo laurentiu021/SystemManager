@@ -100,9 +100,14 @@ public sealed partial class CpuAffinityViewModel : ViewModelBase
         await RefreshProcessesAsync();
     }
 
+    // Counts the process reads, so one that ends after a later one does not put its older list back, and only the
+    // newest read ends the busy state (#3787).
+    private int _processRead;
+
     [RelayCommand]
     private async Task RefreshProcessesAsync()
     {
+        var read = ++_processRead;
         // Enumerating every process and reading each one's affinity takes real time on a busy
         // machine, and the view already binds a progress bar (plus the sidebar spinner) to IsBusy —
         // without this the click produced no feedback at all.
@@ -117,7 +122,9 @@ public sealed partial class CpuAffinityViewModel : ViewModelBase
             // the name what still does where Windows gives no start time (#2719).
             var selected = SelectedProcess;
 
-            _allProcesses = (await Task.Run(_service.GetProcesses).ConfigureAwait(true)).ToList();
+            var processes = (await Task.Run(_service.GetProcesses).ConfigureAwait(true)).ToList();
+            if (read != _processRead) return;
+            _allProcesses = processes;
             ApplyFilter();
 
             if (selected is not null)
@@ -127,7 +134,15 @@ public sealed partial class CpuAffinityViewModel : ViewModelBase
             // Not over the reason a selected process shows no cores: the grid stays empty, so the reason still holds.
             if (_coresRead || SelectedProcess is null) StatusMessage = Prompt;
         }
-        finally { _refreshingProcesses = false; IsBusy = false; IsProgressIndeterminate = false; }
+        finally
+        {
+            if (read == _processRead)
+            {
+                _refreshingProcesses = false;
+                IsBusy = false;
+                IsProgressIndeterminate = false;
+            }
+        }
     }
 
     /// <summary>What the status line asks for while there is nothing else to say.</summary>

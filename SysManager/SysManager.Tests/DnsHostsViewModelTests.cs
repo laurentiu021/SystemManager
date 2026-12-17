@@ -253,6 +253,48 @@ public class DnsHostsViewModelGateTests
     }
 
     /// <summary>
+    /// A switch flipped while Save writes still counts as unsaved, since the file holds the value from before it
+    /// (#3731).
+    /// </summary>
+    /// <remarks>
+    /// The write and the fingerprint read the rows themselves, so the fingerprint took in the flip and the tab said
+    /// nothing was waiting. Refresh, which asks before it drops a change not saved, shows what the tab believes.
+    /// </remarks>
+    [Fact]
+    public async Task ASwitchFlippedWhileSaveWrites_StillCountsAsUnsaved()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "smtest_dnsflip_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var hostsPath = Path.Combine(dir, "hosts");
+            File.WriteAllText(hostsPath, "127.0.0.1 localhost\n");
+            DnsHostsViewModel? vm = null;
+            List<HostsEntry>? written = null;
+            vm = new DnsHostsViewModel(new DnsService(Substitute.For<IPowerShellRunner>()), new HostsFileService(hostsPath),
+                autoInit: false, saveHosts: (entries, _) =>
+                {
+                    written = entries;
+                    vm!.HostEntries[0].IsEnabled = false;   // flipped while the write runs
+                    return HostsSaveOutcome.Saved;
+                })
+            { IsElevated = true };
+            await vm.RefreshHostsCommand.ExecuteAsync(null);
+            Assert.True(vm.HostEntries[0].IsEnabled);   // the premise
+
+            using (new DialogAnswer(true))
+                await vm.SaveHostsCommand.ExecuteAsync(null);
+            Assert.True(Assert.Single(written!).IsEnabled);   // what was written: the switch as it was
+
+            using var asked = new DialogAnswer(false);
+            await vm.RefreshHostsCommand.ExecuteAsync(null);
+            Assert.Single(asked.Messages);
+            Assert.False(vm.HostEntries[0].IsEnabled);   // kept, as a change not saved
+        }
+        finally { DeleteTestDirectory(dir); }
+    }
+
+    /// <summary>
     /// A save refused as administrator says why, rather than to run as administrator, which SysManager already does
     /// (#3315).
     /// </summary>

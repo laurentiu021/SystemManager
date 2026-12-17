@@ -910,22 +910,17 @@ public sealed partial class AboutViewModel : ViewModelBase
             // CPU
             try
             {
-                using var cpuSearch = Wmi.Searcher(
-                    "SELECT Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed FROM Win32_Processor");
-                using var cpuResults = cpuSearch.Get();
-                foreach (System.Management.ManagementObject mo in cpuResults)
-                    using (mo)
-                    {
-                        var name = mo["Name"]?.ToString()?.Trim() ?? "unknown";
-                        var cores = mo["NumberOfCores"];
-                        var threads = mo["NumberOfLogicalProcessors"];
-                        var mhz = mo["MaxClockSpeed"];
-                        sb.Append("CPU: ").Append(name);
-                        if (cores is not null) sb.Append($" ({cores}c/{threads}t)");
-                        if (mhz is uint speed) sb.Append(string.Create(CultureInfo.InvariantCulture, $" @ {speed / 1000.0:F1} GHz"));
-                        sb.AppendLine();
-                        break;
-                    }
+                // Every processor, as the Dashboard and System Report count them (#3778).
+                var rows = SystemInfoService.QueryProcessorRows();
+                if (rows.Count > 0)
+                {
+                    var cpu = SystemInfoService.CombineProcessors(rows);
+                    sb.Append("CPU: ").Append(cpu.Name);
+                    if (cpu.Cores > 0) sb.Append($" ({cpu.Cores}c/{cpu.LogicalProcessors}t)");
+                    if (cpu.MaxClockMHz > 0)
+                        sb.Append(string.Create(CultureInfo.InvariantCulture, $" @ {cpu.MaxClockMHz / 1000.0:F1} GHz"));
+                    sb.AppendLine();
+                }
             }
             catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException)
             {

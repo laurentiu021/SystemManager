@@ -246,6 +246,34 @@ public class SystemInfoServiceTests
         Assert.Equal(75.0, memory.UsedPercent, precision: 6);
     }
 
+    /// <summary>
+    /// A PC with two processors shows the cores and threads of both, the first one's name and clock, and how many
+    /// there are (#3778).
+    /// </summary>
+    [Fact]
+    public void TwoProcessors_AreCountedTogether()
+    {
+        var cpu = SystemInfoService.CombineProcessors(
+        [
+            new(" Intel(R) Xeon(R) Gold 6230 ", 20, 40, 2100),
+            new("Intel(R) Xeon(R) Gold 6230", 20, 40, 2100),
+        ]);
+
+        Assert.Equal("Intel(R) Xeon(R) Gold 6230 ×2", cpu.Name);
+        Assert.Equal(40u, cpu.Cores);
+        Assert.Equal(80u, cpu.LogicalProcessors);
+        Assert.Equal(2100u, cpu.MaxClockMHz);
+    }
+
+    [Fact]
+    public void OneProcessor_IsShownAsItIs_AndNoneIsUnknown()
+    {
+        Assert.Equal(new CpuInfo("Ryzen 7 7800X3D", 8, 16, 4200, 0),
+            SystemInfoService.CombineProcessors([new("Ryzen 7 7800X3D", 8, 16, 4200)]));
+        Assert.Equal("Unknown", SystemInfoService.CombineProcessors([]).Name);
+        Assert.Equal("Unknown CPU", SystemInfoService.CombineProcessors([new(null, 4, 8, 3000)]).Name);
+    }
+
     /// <summary>A failed syscall zeroes the totals without dividing by zero, and keeps the DIMM list.</summary>
     [Fact]
     public void Memory_WhenTheSyscallFails_ZeroesTheTotalsAndStillListsTheModules()

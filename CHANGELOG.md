@@ -10,6 +10,24 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.82] - 2026-12-17
+
+**Gaming Profile no longer asks twice about a game mode session left on, its process list and CPU Core Affinity's no longer go back to an older reading, DNS & Hosts no longer takes a switch flipped during Save for saved, and a PC with two processors shows the cores and threads of both.**
+
+### Fixed
+- Gaming Profile's Start waits while the game mode session an earlier run left on is put back. Pressed then, it found
+  the session still recorded and asked the same question a second time (#3786). Present since 1.52.38.
+- Gaming Profile and CPU Core Affinity keep the newest process list when two reads overlap. Each read replaced the
+  list as it ended, so a slow one started first put its older list back over the newer one (#3787). Present since
+  1.52.38 in Gaming Profile and 1.74.0 in CPU Core Affinity.
+- DNS & Hosts counts a switch flipped while Save is writing as a change still to save. Save wrote the list and then
+  recorded it as saved, reading the rows again, so the flip was recorded as saved while the file held the value
+  from before it, and Refresh then dropped it without asking (#3731). Save now writes and records the same copy of
+  the list. Present since 1.130.59.
+- A PC with two processors shows the cores and threads of both on the Dashboard, in System Report and in the About
+  tab's details, with the processor's name followed by "×2". Only the first processor was read, so such a PC showed
+  half its cores (#3778). Present since 0.3.0.
+
 ## [1.137.81] - 2026-12-17
 
 **Startup Manager keeps its list when a program's Run key goes away during the read and lists a shortcut to a Store app by its path, Duplicate Finder compares files other programs have open and says how many it could not read, and System Health says so when you decline the administrator prompt for the memory test.**

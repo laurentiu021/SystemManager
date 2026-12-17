@@ -135,7 +135,17 @@ public sealed class ThemeService
     /// the life of the process — harmless for a singleton, but it also means the handler can fire during
     /// shutdown, after the dispatcher has stopped accepting work.
     /// </remarks>
-    public void Shutdown() => SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+    /// <para>A shade still waiting for its save is saved first: the timer that saves it is the dispatcher's, which stops
+    /// at exit, so a shade moved just before closing was lost (#3682).</para>
+    public void Shutdown()
+    {
+        if (_shadeSaveTimer is { IsEnabled: true } pending)
+        {
+            pending.Stop();
+            Save();
+        }
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+    }
 
     private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
@@ -967,7 +977,12 @@ public sealed class ThemeService
 
             if (custom is { } colours)
             {
-                SetCustom(colours.Accent, colours.Background, colours.Surface, colours.Text);
+                // Set here, as the preset branch below does, rather than through SetCustom, which saves: every start with a
+                // custom theme wrote back the file it had just read (#3683).
+                CurrentMode = "custom";
+                CurrentPresetId = "custom";
+                _baseTheme = CustomPreset(colours.Accent, colours.Background, colours.Surface, colours.Text);
+                ApplyShade();
             }
             else if (ThemePreset.Defaults.TryGetValue(data.PresetId, out var preset))
             {
@@ -1008,7 +1023,14 @@ public sealed class ThemeService
             return false;
         }
 
-        if (data.PresetId != "custom") return true;
+        // A preset no preset has, one from another version or a hand-edited file, was taken: the default theme was painted
+        // under its id, no preset was marked as chosen, and every later save wrote it back (#3683).
+        if (data.PresetId != "custom")
+        {
+            if (ThemePreset.Defaults.ContainsKey(data.PresetId)) return true;
+            Log.Debug("Theme load failed: the file names a preset SysManager does not have");
+            return false;
+        }
         custom = CustomColours(data);
         if (custom is not null) return true;
         Log.Debug("Theme load failed: a custom colour is not written #RRGGBB or #AARRGGBB");

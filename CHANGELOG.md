@@ -10,6 +10,23 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.90] - 2026-12-17
+
+**A background shade moved just before closing SysManager is kept, a theme file naming a theme SysManager does not
+have is no longer taken, and a custom theme is no longer written back at every start.**
+
+### Fixed
+- The background shade moved just before closing SysManager is saved. It is saved a moment after the slider stops,
+  and closing within that moment lost it (#3682). Present since 1.52.65.
+- A theme file that names a theme SysManager does not have, one from another version or edited by hand, is set
+  aside rather than taken. The default theme was shown under that name, no theme was marked as chosen in the
+  appearance menu, and every later change saved the unknown name again. A profile import refuses such a theme too
+  (#3683). Present since 1.13.0.
+- A custom theme is no longer saved again at every start, when it has only just been read (#3683). Present since
+  1.13.0.
+- The app's shared show-or-hide rule no longer fails for a number such as NaN, an infinity, or one too large to
+  convert; such a number counts as not zero (#3652). No screen passes one today. Present since 1.42.3.
+
 ## [1.137.89] - 2026-12-17
 
 **Standby List Cleaner runs one purge at a time and no longer stutters while the threshold slider is dragged, and

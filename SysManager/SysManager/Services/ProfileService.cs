@@ -344,10 +344,14 @@ public sealed class ProfileService
     /// A section is written only when its owning service's own reader takes it, and the file it replaces is copied to
     /// <see cref="BeforeImportSuffix"/> beside it first. A section was written unread and unkept, so one that did not
     /// read left this PC's own file replaced by one its service could not use, past getting back (#3450).
+    /// <para>The copy is made once per file and call: the file as it was before the import. A section repeated in a
+    /// hand-edited profile is written each time, the last copy winning, and each write used to copy the file first, so
+    /// the second kept the first's content over this PC's own (#3690). A file with nothing to keep stays that way.</para>
     /// </remarks>
     public int ApplySections(IEnumerable<ConfigSection> sections)
     {
         var applied = 0;
+        var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var section in sections)
         {
             var known = Array.Find(Catalog, c => c.Key == section.Key);
@@ -379,7 +383,12 @@ public sealed class ProfileService
             var path = Path.Combine(dir, known.FileName);
             try
             {
-                if (File.Exists(path)) File.Copy(path, path + BeforeImportSuffix, overwrite: true);
+                // Marked once the copy is made, or once there was none to make: a copy that failed is tried again.
+                if (!kept.Contains(path))
+                {
+                    if (File.Exists(path)) File.Copy(path, path + BeforeImportSuffix, overwrite: true);
+                    kept.Add(path);
+                }
                 AtomicFile.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 applied++;
             }

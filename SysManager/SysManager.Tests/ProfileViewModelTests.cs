@@ -50,6 +50,61 @@ public class ProfileViewModelTests : IDisposable
         return vm;
     }
 
+    /// <summary>
+    /// Refresh and F5 read every settings file and every privacy switch on the window's thread, and could be pressed
+    /// again while a read ran (#3689). Here the privacy read is held.
+    /// </summary>
+    [Fact]
+    public async Task Refresh_ReadsOffTheCallingThread_AndWaitsForTheReadItStarted()
+    {
+        using var reading = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var reads = 0;
+        var privacy = Substitute.For<IPrivacyService>();
+        privacy.LoadToggles().Returns(_ =>
+        {
+            if (Interlocked.Increment(ref reads) > 1)
+            {
+                reading.Set();
+                release.Wait(TimeSpan.FromSeconds(10));
+            }
+            return [];
+        });
+        var vm = await NewVmAsync(privacy);
+
+        var refresh = vm.RefreshCommand.ExecuteAsync(null);
+        var returnedWhileReading = !refresh.IsCompleted;
+        Assert.True(reading.Wait(TimeSpan.FromSeconds(5)), "Refresh never read the privacy switches");
+        var canRefreshMeanwhile = vm.RefreshCommand.CanExecute(null);
+        release.Set();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(returnedWhileReading, "Refresh read the sections on the calling thread");
+        Assert.False(canRefreshMeanwhile);
+        Assert.True(vm.RefreshCommand.CanExecute(null));
+        Assert.Equal("Section list refreshed.", vm.StatusMessage);
+    }
+
+    /// <summary>
+    /// An import or an export reads and writes the same files as the list read, so Refresh waits for them too, and
+    /// the button and F5 hear the moment it may run again (#3689).
+    /// </summary>
+    [Fact]
+    public async Task Refresh_IsUnavailable_WhileAnImportOrExportRuns()
+    {
+        var vm = await NewVmAsync();
+        var heard = 0;
+        vm.RefreshCommand.CanExecuteChanged += (_, _) => heard++;
+
+        vm.IsBusy = true;
+        var whileBusy = vm.RefreshCommand.CanExecute(null);
+        vm.IsBusy = false;
+
+        Assert.False(whileBusy);
+        Assert.True(vm.RefreshCommand.CanExecute(null));
+        Assert.Equal(2, heard);
+    }
+
     [Fact]
     public void DescribeImport_WhenEverySectionLanded_KeepsTheFullImportSentence()
         => Assert.Equal("Imported 3 sections. Restart SysManager to apply everything.",
@@ -240,7 +295,7 @@ public class ProfileViewModelTests : IDisposable
             + "{\"Key\":\"volume\",\"DisplayName\":\"Volume presets\",\"FileName\":\"volume-presets.json\",\"Json\":\"[]\"}"
             + "]}";
 
-        vm.Import(ProfileService.Deserialize(json));
+        await vm.ApplyImportAsync(ProfileService.Deserialize(json));
 
         Assert.Equal(["volume-presets.json"], Directory.EnumerateFiles(_dir).Select(Path.GetFileName));
         Assert.Equal("Imported 1 section. Restart SysManager to apply everything.", vm.StatusMessage);
@@ -285,7 +340,7 @@ public class ProfileViewModelTests : IDisposable
         using var dialog = new DialogAnswer(confirm: true);
         var vm = await NewVmAsync(ThisPc());
 
-        vm.Import(ProfileWithPrivacy());
+        await vm.ApplyImportAsync(ProfileWithPrivacy());
 
         var choices = _handoff.Take();
         Assert.NotNull(choices);
@@ -307,7 +362,7 @@ public class ProfileViewModelTests : IDisposable
         using var dialog = new DialogAnswer(confirm: true);
         var vm = await NewVmAsync(ThisPc());
 
-        vm.Import(ProfileWithPrivacy(withTheme: false));
+        await vm.ApplyImportAsync(ProfileWithPrivacy(withTheme: false));
 
         Assert.DoesNotContain("Restart", vm.StatusMessage, StringComparison.Ordinal);
         Assert.Contains("waiting on the Privacy & Telemetry tab", vm.StatusMessage, StringComparison.Ordinal);
@@ -321,7 +376,7 @@ public class ProfileViewModelTests : IDisposable
         using var dialog = new DialogAnswer(confirm: false);
         var vm = await NewVmAsync(ThisPc());
 
-        vm.Import(ProfileWithPrivacy());
+        await vm.ApplyImportAsync(ProfileWithPrivacy());
 
         Assert.Equal(1, dialog.Calls);
         Assert.Null(_handoff.Take());
@@ -337,7 +392,7 @@ public class ProfileViewModelTests : IDisposable
         // None of the profile's toggles exists in this build, so there is nothing to stage.
         var vm = await NewVmAsync(FakePrivacy.Returning(FakePrivacy.Toggle("cortana", on: false)));
 
-        vm.Import(ProfileWithPrivacy());
+        await vm.ApplyImportAsync(ProfileWithPrivacy());
 
         Assert.Null(_handoff.Take());
         _navigation.DidNotReceiveWithAnyArgs().GoTo(default!);
@@ -466,7 +521,7 @@ public class ProfileViewModelTests : IDisposable
             + "\"Json\":\"[]\"}"
             + "]}";
 
-        vm.Import(ProfileService.Deserialize(json));
+        await vm.ApplyImportAsync(ProfileService.Deserialize(json));
 
         Assert.StartsWith("Import profile\nImport 1 section from this profile?\n\n  • App-icon fetching\n\n"
             + "The profile has 1 more section that this version of SysManager does not know. It is skipped.\n\n",
@@ -482,7 +537,7 @@ public class ProfileViewModelTests : IDisposable
         using var dialog = new DialogAnswer(confirm: true);
         var vm = await NewVmAsync();
 
-        vm.Import(ProfileOf(
+        await vm.ApplyImportAsync(ProfileOf(
             new ConfigSection("rogue", "Theme & appearance", "theme.json", "{}"),
             new ConfigSection("Theme", "Volume presets", "volume-presets.json", "[]")));
 
@@ -516,7 +571,7 @@ public class ProfileViewModelTests : IDisposable
         using var dialog = new DialogAnswer(confirm: true);
         var otherPc = ThisPc();
         var importer = await NewVmAsync(otherPc);
-        importer.Import(ProfileService.Deserialize(ProfileService.Serialize(exported)));
+        await importer.ApplyImportAsync(ProfileService.Deserialize(ProfileService.Serialize(exported)));
 
         var privacyTab = new PrivacyViewModel(otherPc, Substitute.For<ISessionRestorePoint>(), _handoff);
         await privacyTab.InitializationComplete;

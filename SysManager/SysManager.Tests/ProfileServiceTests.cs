@@ -775,4 +775,40 @@ public class ProfileServiceTests : IDisposable
         // Nothing was there to keep for the theme.
         Assert.False(File.Exists(Path.Combine(_dir, ThemeService.FileName + ProfileService.BeforeImportSuffix)));
     }
+
+    /// <summary>
+    /// A section repeated in one profile copied the file before each write, so the second copy kept the first one's
+    /// content and this PC's own was gone (#3690).
+    /// </summary>
+    [Fact]
+    public void ARepeatedSection_KeepsTheFileAsItWasBeforeTheImport_AndTheLastCopyWins()
+    {
+        var mine = VolumePresetService.Serialize([]);
+        WriteConfig(VolumePresetService.FileName, mine);
+
+        var applied = _svc.ApplySections(
+        [
+            new ConfigSection("volume", "Volume presets", VolumePresetService.FileName, "[ ]"),
+            new ConfigSection("volume", "Volume presets", VolumePresetService.FileName, "[  ]"),
+        ]);
+
+        Assert.Equal(2, applied);
+        Assert.Equal("[  ]", File.ReadAllText(Path.Combine(_dir, VolumePresetService.FileName)));
+        Assert.Equal(mine,
+            File.ReadAllText(Path.Combine(_dir, VolumePresetService.FileName + ProfileService.BeforeImportSuffix)));
+    }
+
+    /// <summary>With no file before the import, a repeated section leaves nothing kept, not the first copy (#3690).</summary>
+    [Fact]
+    public void ARepeatedSection_OverNoFile_KeepsNothing()
+    {
+        _svc.ApplySections(
+        [
+            new ConfigSection("volume", "Volume presets", VolumePresetService.FileName, "[ ]"),
+            new ConfigSection("volume", "Volume presets", VolumePresetService.FileName, "[  ]"),
+        ]);
+
+        Assert.Equal("[  ]", File.ReadAllText(Path.Combine(_dir, VolumePresetService.FileName)));
+        Assert.False(File.Exists(Path.Combine(_dir, VolumePresetService.FileName + ProfileService.BeforeImportSuffix)));
+    }
 }

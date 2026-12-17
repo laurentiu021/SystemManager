@@ -710,7 +710,10 @@ public sealed partial class FileShredderService
             try
             {
                 // ShredFileAsync clears ReadOnly itself, and sets it again on a file it then leaves (#2757).
-                await ShredFileAsync(files[i], method, null, confinedTo, ct).ConfigureAwait(false);
+                // The file's passes move the folder's bar too, each file taking its share of it: with none, a folder of
+                // one large file sat at 0% through every pass and read as a hang (#3699).
+                var passes = progress is null ? null : new ShareOfFolder(progress, i, totalFiles);
+                await ShredFileAsync(files[i], method, passes, confinedTo, ct).ConfigureAwait(false);
                 shredded++;
             }
             catch (OperationCanceledException)
@@ -1378,6 +1381,16 @@ public sealed partial class FileShredderService
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 296)]
             public string cStreamName;
         }
+    }
+
+    /// <summary>One file's progress, 0 to 100, reported as the folder's: the files before it, and its part of its own share.</summary>
+    /// <remarks>
+    /// Reported on the caller's thread, as the file's own shred reports it: the folder's own progress already
+    /// carries the reports to the window's thread.
+    /// </remarks>
+    private sealed class ShareOfFolder(IProgress<int> folder, int index, int files) : IProgress<int>
+    {
+        public void Report(int value) => folder.Report((int)((index * 100.0 + value) / files));
     }
 
     /// <summary>A <c>FindFirstStreamW</c> search handle, closed via <c>FindClose</c> like a file-find handle.</summary>

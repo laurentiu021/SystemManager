@@ -396,7 +396,8 @@ to scroll.
 - `AppBlockerViewModel` — block/unblock apps via IFEO (Image File Execution Options) registry mechanism. A block list that could not be read sets `ListFailed`; a failed refresh keeps the list and its warning.
 - `FileShredderViewModel` — secure multi-pass file overwrite and deletion. Add Folder measures the folder off the
   UI thread with `SafeFileWalk`, the walk the shred itself takes, and a run uses the method read when it was
-  confirmed (#2757).
+  confirmed (#2757). Add Files reads the picked files off the UI thread (`ReadPicked`), against the queue as it was
+  when they were picked, then checks them against what was queued meanwhile and adds them in one change (#3703).
 - `BulkInstallerViewModel` — batch app installation via winget with progress tracking. Install Selected confirms first, because winget turns an install of an installed app into an upgrade. Cancel and Escape stop a batch before its next app: the running winget has a token of its own, which only `Dispose` cancels (#2942).
   A winget search marks the tab busy as an install does, and the install's Cancel, its bar and the Install Selected
   gate follow `IsInstalling` alone, so a search leaves them as they are (#2876).
@@ -1535,6 +1536,8 @@ Key services:
   place and counted, the files already destroyed with it. Every path the service's own Win32 calls take goes
   through `ExtendedPathIfNeeded`, so a path of 260 characters or more reaches them
   (`ArchitectureTests.EveryPathTheShredderGivesWin32_IsExtendedWhenItNeedsToBe`).
+  A folder's progress takes each file's pass reports, scaled into that file's share of the folder (`ShareOfFolder`), so
+  a folder of one large file moves with its passes rather than jumping from 0% to 100% (#3699).
 - `PrivacyService` (`IPrivacyService`) — reads and writes Windows privacy and telemetry
   registry toggles (activity history, advertising ID, diagnostics, etc.). Each toggle carries a
   stable `Key` that a privacy profile names it by; the list is pinned by a test, because renaming a

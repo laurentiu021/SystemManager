@@ -66,19 +66,19 @@ public class FileShredderViewModelTests
     // ── AddFiles / AddFolder: the pickers the issue named by hand, now substitutable (#2860) ──
 
     [Fact]
-    public void AddFiles_WhenCancelled_QueuesNothing()
+    public async Task AddFiles_WhenCancelled_QueuesNothing()
     {
         var dialog = Substitute.For<IDialogService>();
         dialog.PickOpenFiles(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>()).Returns([]);
         var vm = NewVm(dialog);
 
-        vm.AddFilesCommand.Execute(null);
+        await vm.AddFilesCommand.ExecuteAsync(null);
 
         Assert.Empty(vm.Items);
     }
 
     [Fact]
-    public void AddFiles_WhenFilesArePicked_QueuesEachOne()
+    public async Task AddFiles_WhenFilesArePicked_QueuesEachOne()
     {
         var a = Path.Combine(Path.GetTempPath(), "smtest_shredder_" + Guid.NewGuid().ToString("N") + "_a.txt");
         var b = Path.Combine(Path.GetTempPath(), "smtest_shredder_" + Guid.NewGuid().ToString("N") + "_b.txt");
@@ -90,7 +90,7 @@ public class FileShredderViewModelTests
             dialog.PickOpenFiles(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>()).Returns([a, b]);
             var vm = NewVm(dialog);
 
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
 
             Assert.Equal(2, vm.Items.Count);
             Assert.Contains(vm.Items, i => i.Path == a && i.SizeBytes == 1);
@@ -101,6 +101,38 @@ public class FileShredderViewModelTests
         {
             File.Delete(a);
             File.Delete(b);
+        }
+    }
+
+    /// <summary>
+    /// Many files picked at once are read with the tab shown as busy and added in one change, a file picked twice
+    /// once (#3703). Each was read on the window's thread and added as its own change, with nothing to show the
+    /// window was working.
+    /// </summary>
+    [Fact]
+    public async Task AddFiles_ReadsThePickedFilesAsBusy_AndAddsThemInOneChange()
+    {
+        var dir = Directory.CreateTempSubdirectory("smtest_shred_many_").FullName;
+        try
+        {
+            var files = Enumerable.Range(0, 5).Select(i => FileIn(dir, $"f{i}.txt")).ToList();
+            var dialog = Substitute.For<IDialogService>();
+            dialog.PickOpenFiles(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>())
+                .Returns([.. files, files[0]]);
+            var vm = NewVm(dialog);
+            var busy = vm.RecordChangesOf(nameof(vm.IsBusy), () => vm.IsBusy);
+            var changes = 0;
+            vm.Items.CollectionChanged += (_, _) => changes++;
+
+            await vm.AddFilesCommand.ExecuteAsync(null);
+
+            Assert.Equal(files, vm.Items.Select(i => i.Path));
+            Assert.Equal(1, changes);
+            Assert.Equal([true, false], busy);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
         }
     }
 
@@ -421,7 +453,7 @@ public class FileShredderViewModelTests
         {
             var vm = NewVm(Picking([folder], inside));
             await vm.AddFolderCommand.ExecuteAsync(null);
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
 
             Assert.Equal(folder, Assert.Single(vm.Items).Path);
             Assert.Contains("\"a.jpg\"", vm.StatusMessage, StringComparison.Ordinal);
@@ -447,7 +479,7 @@ public class FileShredderViewModelTests
         try
         {
             var vm = NewVm(Picking([sub, folder], inside));
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
             await vm.AddFolderCommand.ExecuteAsync(null);
             Assert.Equal(2, vm.Items.Count);
 
@@ -473,7 +505,7 @@ public class FileShredderViewModelTests
         {
             var vm = NewVm(Picking([photos], other));
             await vm.AddFolderCommand.ExecuteAsync(null);
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
 
             Assert.Equal(2, vm.Items.Count);
         }
@@ -498,7 +530,7 @@ public class FileShredderViewModelTests
             var service = new FileShredderService(openExclusiveWrite: null, heldRoots: [held]);
             var vm = new FileShredderViewModel(service, Picking([held], inside));
             await vm.AddFolderCommand.ExecuteAsync(null);
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
 
             Assert.Equal(inside, Assert.Single(vm.Items).Path);
             Assert.DoesNotContain("shredded with", vm.StatusMessage, StringComparison.Ordinal);
@@ -523,7 +555,7 @@ public class FileShredderViewModelTests
             Symlinks.RequireJunction(link, elsewhere);
             var vm = NewVm(Picking([queued], Path.Combine(link, "x.txt")));
             await vm.AddFolderCommand.ExecuteAsync(null);
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
 
             Assert.Equal(2, vm.Items.Count);
         }
@@ -739,24 +771,36 @@ public class FileShredderViewModelTests
         var source = File.ReadAllText(TestPaths.AppFile("ViewModels", "FileShredderViewModel.cs"));
 
         var offenders = new List<string>();
-        foreach (var command in new[] { "private void AddFiles()", "private async Task AddFolderAsync()" })
+        // Each command, and the method its skipped items are logged in. Add Files reads the picked files in
+        // ReadPicked, off the window's thread, and puts what it skipped on the status line itself (#3703).
+        foreach (var (command, reader) in new[]
         {
-            var start = source.IndexOf(command, StringComparison.Ordinal);
-            Assert.True(start >= 0, $"{command} not found — update this guard.");
-            var body = source[start..source.IndexOf("\n    }", start, StringComparison.Ordinal)];
+            ("private async Task AddFilesAsync()", "private Picked ReadPicked("),
+            ("private async Task AddFolderAsync()", "private async Task AddFolderAsync()"),
+        })
+        {
+            var body = BodyOf(command);
+            var read = BodyOf(reader);
 
             // Every catch that logs a skipped item must also surface it.
-            var logs = body.Split("Log.Warning", StringSplitOptions.None).Length - 1;
-            var surfaced = body.Split("StatusMessage", StringSplitOptions.None).Length - 1;
+            var logs = read.Split("Log.Warning", StringSplitOptions.None).Length - 1;
+            var surfaced = body.Split("StatusMessage = ", StringSplitOptions.None).Length - 1;
             if (logs == 0)
-                offenders.Add($"{command}: no failure logging found — guard is inspecting nothing");
-            else if (surfaced == 0)
+                offenders.Add($"{reader}: no failure logging found — guard is inspecting nothing");
+            else if (surfaced == 0 || !body.Contains("DescribeSkipped(", StringComparison.Ordinal))
                 offenders.Add($"{command}: {logs} logged failure(s), none reported on screen");
         }
 
         Assert.True(offenders.Count == 0,
             "an item the user picked can vanish from the shred queue with nothing said on screen:\n  "
             + string.Join("\n  ", offenders));
+
+        string BodyOf(string signature)
+        {
+            var start = source.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(start >= 0, $"{signature} not found — update this guard.");
+            return source[start..source.IndexOf("\n    }", start, StringComparison.Ordinal)];
+        }
     }
 
     // ---------- the reason a shred failed has to reach the screen ----------
@@ -1285,7 +1329,7 @@ public class FileShredderViewModelTests
     }
 
     [Fact]
-    public void AFileInOneDrive_IsMarkedOnItsRow_AndOneOutsideIsNot()
+    public async Task AFileInOneDrive_IsMarkedOnItsRow_AndOneOutsideIsNot()
     {
         var oneDrive = Directory.CreateTempSubdirectory("smtest_shred_onedrive_").FullName;
         var outside = Directory.CreateTempSubdirectory("smtest_shred_local_").FullName;
@@ -1295,7 +1339,7 @@ public class FileShredderViewModelTests
             var local = FileIn(outside, "notes.txt");
             var vm = InOneDriveVm(oneDrive, PickingFiles([synced, local]));
 
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
 
             Assert.True(vm.Items.Single(i => i.Path == synced).InOneDrive);
             Assert.False(vm.Items.Single(i => i.Path == local).InOneDrive);
@@ -1359,7 +1403,7 @@ public class FileShredderViewModelTests
     }
 
     [Fact]
-    public void TheOneDriveLine_FollowsTheWholeQueue_NotTheLastAdd()
+    public async Task TheOneDriveLine_FollowsTheWholeQueue_NotTheLastAdd()
     {
         var oneDrive = Directory.CreateTempSubdirectory("smtest_shred_onedrive_").FullName;
         var outside = Directory.CreateTempSubdirectory("smtest_shred_local_").FullName;
@@ -1370,10 +1414,10 @@ public class FileShredderViewModelTests
             var vm = InOneDriveVm(oneDrive, PickingFiles([synced], [local]));
             const string line = "1 item in the queue is in a folder OneDrive syncs";
 
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
             Assert.Contains(line, vm.StatusMessage, StringComparison.Ordinal);
 
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
             Assert.Contains(line, vm.StatusMessage, StringComparison.Ordinal);
 
             vm.RemoveItemCommand.Execute(vm.Items.Single(i => i.Path == local));
@@ -1407,7 +1451,7 @@ public class FileShredderViewModelTests
                 return true;
             });
             var vm = InOneDriveVm(oneDrive, dialog);
-            vm.AddFilesCommand.Execute(null);
+            await vm.AddFilesCommand.ExecuteAsync(null);
 
             await vm.ShredAllCommand.ExecuteAsync(null);
 

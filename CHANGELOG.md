@@ -10,6 +10,14 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.96] - 2026-12-17
+
+**File Shredder's bar moves while a folder's files are overwritten, and adding many files at once no longer holds the window.**
+
+### Fixed
+- **File Shredder: a folder's progress bar moved only when a whole file was finished** (#3699). A single file's bar moves after each overwrite pass, but a folder's took no report from its files and moved once per file, so a folder holding one large video sat at 0% through all seven Thorough passes and then jumped to 100%, which read as a hang. Each pass of each file now moves the folder's bar by its share of the folder. Present since 1.4.0.
+- **File Shredder: adding many files at once held the window** (#3703). Each picked file was read on the window's thread and compared with the whole queue twice, and each row was added as its own change, so picking a thousand files from one folder left the window unresponsive until all of them were done, longer on a slow or network drive. The files are now read off the window's thread, with the tab shown as busy, and added to the queue in one change; a file already queued, or inside a folder in the queue, is still left out and the status line still says so. Present since 1.4.0.
+
 ## [1.137.95] - 2026-12-17
 
 **Ping sends each host's samples to one address instead of looking the name up for every sample, and Stop ends the pings still waiting for an answer.**

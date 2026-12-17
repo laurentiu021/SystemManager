@@ -16,7 +16,16 @@ namespace SysManager.Services;
 public sealed class LargeFileScanner
 {
     /// <summary>Progress payload: files scanned, bytes scanned, current folder.</summary>
-    public sealed record LargeFileProgress(long FilesScanned, long BytesScanned, string CurrentFolder);
+    /// <param name="FilesScanned">Files the scan looked at, not counting those it never offers.</param>
+    /// <param name="BytesScanned">Their length together.</param>
+    /// <param name="CurrentFolder">The folder being listed, or empty once the scan has ended.</param>
+    /// <param name="OnlineOnlySkipped">
+    /// Files of at least the minimum size left out because they are stored online only, see
+    /// <see cref="SafeFileWalk.IsOnlineOnly"/>.
+    /// </param>
+    /// <param name="OnlineOnlyBytes">Their length together, which they do not take on the drive.</param>
+    public sealed record LargeFileProgress(long FilesScanned, long BytesScanned, string CurrentFolder,
+        long OnlineOnlySkipped = 0, long OnlineOnlyBytes = 0);
 
     public Task<IReadOnlyList<LargeFileEntry>> ScanAsync(
         string rootPath,
@@ -66,6 +75,8 @@ public sealed class LargeFileScanner
         stack.Push(rootPath);
         long scanned = 0;
         long bytesScanned = 0;
+        long onlineOnly = 0;
+        long onlineOnlyBytes = 0;
         // Zero, not the current tick. The throttle below is "not more often than every 200 ms", and
         // seeding it with now made it "not before 200 ms have passed" as well — so a scan that finished
         // inside that window reported nothing at all and the panel showed 0 files, 0 bytes and a blank
@@ -105,6 +116,25 @@ public sealed class LargeFileScanner
                 // not come from. Matches the sibling scanner, which also increments only past this check.
                 if (ShouldSkipFile(fi.Name)) continue;
 
+                // Stored online only, as OneDrive keeps a file it has freed the space of: its length is the file's,
+                // but it takes no space on this drive, and deleting it in Explorer deletes it from OneDrive too. It was
+                // listed among the biggest files, so the tab pointed at files whose removal frees nothing (#3632). Left
+                // out of the list and of the bytes scanned, as Disk Analyzer leaves it out of its sizes, and counted
+                // apart when it is big enough to have been listed, so the tab can say so.
+                if (SafeFileWalk.IsOnlineOnly(fi.Attributes))
+                {
+                    try
+                    {
+                        if (fi.Length >= minSizeBytes)
+                        {
+                            onlineOnly++;
+                            onlineOnlyBytes += fi.Length;
+                        }
+                    }
+                    catch (IOException) { /* gone since the listing: nothing to count */ }
+                    continue;
+                }
+
                 scanned++;
 
                 try
@@ -130,7 +160,7 @@ public sealed class LargeFileScanner
             var now = Environment.TickCount64;
             if (now - lastReport >= 200)
             {
-                progress?.Report(new LargeFileProgress(scanned, bytesScanned, cur));
+                progress?.Report(new LargeFileProgress(scanned, bytesScanned, cur, onlineOnly, onlineOnlyBytes));
                 lastReport = now;
             }
 
@@ -151,7 +181,7 @@ public sealed class LargeFileScanner
         // being scanned, so the panel showed a folder called "Done" (#2273). Empty is the honest value:
         // these are the final counts and no folder is being scanned any more. Nothing has to recognise a
         // sentinel to avoid displaying it.
-        progress?.Report(new LargeFileProgress(scanned, bytesScanned, string.Empty));
+        progress?.Report(new LargeFileProgress(scanned, bytesScanned, string.Empty, onlineOnly, onlineOnlyBytes));
         return biggest.Largest();
     }
 

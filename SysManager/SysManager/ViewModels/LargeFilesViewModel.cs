@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -81,6 +82,23 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
     internal Task ShownLocations { get; private set; } = Task.CompletedTask;
 
     public string BytesScannedDisplay => FormatHelper.FormatSize(BytesScanned);
+
+    /// <summary>
+    /// What the status line adds when the scan left out files stored online only, or empty when it left out none.
+    /// </summary>
+    /// <remarks>
+    /// Such a file takes no space on this PC, so the scan does not list it (#3632). Said, so a OneDrive video the user
+    /// remembers is not taken for one the scan missed.
+    /// </remarks>
+    internal static string DescribeOnlineOnly(long files, long bytes)
+    {
+        if (files <= 0) return "";
+        var one = files == 1;
+        return string.Create(CultureInfo.InvariantCulture,
+                   $" {files:N0} file{(one ? "" : "s")} of that size ({FormatHelper.FormatSize(bytes)}) ")
+               + $"{(one ? "is" : "are")} stored online only, as OneDrive keeps files it has freed space from, and "
+               + $"{(one ? "was" : "were")} left out: {(one ? "it takes" : "they take")} no space on this PC.";
+    }
 
     /// <summary>What the status line says when Top is below 1, so the scan would list nothing (#3380).</summary>
     internal const string TopBelowOne =
@@ -270,11 +288,14 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
         _cts = new CancellationTokenSource();
         try
         {
+            long onlineOnly = 0, onlineOnlyBytes = 0;
             var progress = new SettlingProgress<LargeFileScanner.LargeFileProgress>(p =>
             {
                 FilesScanned = p.FilesScanned;
                 BytesScanned = p.BytesScanned;
                 CurrentFolder = p.CurrentFolder;
+                onlineOnly = p.OnlineOnlySkipped;
+                onlineOnlyBytes = p.OnlineOnlyBytes;
             });
             var list = await progress.SettleAfterAsync(reporter => _scan(
                 location.Path,
@@ -284,8 +305,10 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
                 _cts.Token));
             Files.ReplaceWith(list);
             EmptyTitle = $"No files of at least {minSizeMb} MB here";
-            EmptyMessage = $"Nothing in {location.Label.Trim()} is {minSizeMb} MB or larger. Lower Min size to list smaller files.";
-            ScanStatus = $"Found {list.Count} files ≥ {minSizeMb} MB in {location.Label.Trim()}.";
+            var onlineNote = DescribeOnlineOnly(onlineOnly, onlineOnlyBytes);
+            EmptyMessage = $"Nothing in {location.Label.Trim()} is {minSizeMb} MB or larger. Lower Min size to list smaller files."
+                           + onlineNote;
+            ScanStatus = $"Found {list.Count} files ≥ {minSizeMb} MB in {location.Label.Trim()}." + onlineNote;
             ToastService.Instance.Show("Large file scan complete", $"{list.Count} files found ≥ {minSizeMb} MB");
             Log.Information("Large file scan completed: {Count} files ≥ {MinSize} MB", list.Count, minSizeMb);
         }

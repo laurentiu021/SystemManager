@@ -324,12 +324,24 @@
                         <DataGridTemplateColumn Header="" Width="46" MinWidth="46" CanUserSort="False" CanUserResize="False">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <Button Style="{StaticResource GhostButton}" Padding="6,2"
+                                    <Button Padding="6,2"
                                             Command="{Binding DataContext.ToggleHighlightCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}"
-                                            AutomationProperties.Name="{Binding Message, StringFormat='Mark or unmark this event: {0}'}"
-                                            ToolTip="Mark this event so it stays easy to find while you scroll"
                                             VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <!-- Named for what pressing it does now. One name for both states never said which
+                                             rows were marked (#3641). -->
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                                <Setter Property="AutomationProperties.Name" Value="{Binding MarkSubject, StringFormat='Mark this event: {0}'}"/>
+                                                <Setter Property="ToolTip" Value="Mark this event so it stays easy to find while you scroll"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
+                                                        <Setter Property="AutomationProperties.Name" Value="{Binding MarkSubject, StringFormat='Unmark this event: {0}'}"/>
+                                                        <Setter Property="ToolTip" Value="Unmark this event"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
                                         <TextBlock FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets" FontSize="14">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">

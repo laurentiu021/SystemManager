@@ -30,6 +30,7 @@ public class SafetyDatabaseTests
     [InlineData("WinDefend", SafetyLevel.Critical)]
     [InlineData("lmhosts", SafetyLevel.Safe)]          // the gaming advice says to turn these two off (#2611)
     [InlineData("WbioSrvc", SafetyLevel.Caution)]
+    [InlineData("TabletInputService", SafetyLevel.Caution)]   // typing in Start search, Win+V and Win+. go with it (#3676)
     public void GetServiceSafety_MapsKnownServicesToTier(string service, SafetyLevel expected)
         => Assert.Equal(expected, SafetyDatabase.GetServiceSafety(service).Level);
 

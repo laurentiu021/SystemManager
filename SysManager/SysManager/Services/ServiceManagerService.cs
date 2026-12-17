@@ -35,7 +35,7 @@ public sealed partial class ServiceManagerService
         ["XblGameSave"] = ("advanced", "Xbox Live Game Save — syncs game saves to Xbox Live. Disable only if you don't use Xbox cloud saves."),
         ["XboxGipSvc"] = ("advanced", "Xbox Accessory Management — manages Xbox controllers. Keep if you use Xbox controllers."),
         ["XboxNetApiSvc"] = ("advanced", "Xbox Live Networking — needed for Xbox multiplayer. Keep if you play Xbox games."),
-        ["TabletInputService"] = ("safe-to-disable", "Touch Keyboard and Handwriting — safe to disable on desktops without touchscreens."),
+        ["TabletInputService"] = ("advanced", "Touch Keyboard and Handwriting — on Windows 10 and some Windows 11 builds it also runs the emoji panel (Win+.), clipboard history (Win+V), the candidate window for Chinese, Japanese and Korean input, and typing in Start's search box. Disable only if you use none of them."),
         ["WbioSrvc"] = ("safe-to-disable", "Windows Biometric Service — fingerprint/face login. Disable if you don't use biometrics."),
         ["Spooler"] = ("safe-to-disable", "Print Spooler — manages print jobs. Disable if you don't have a printer."),
         ["RemoteRegistry"] = ("safe-to-disable", "Remote Registry — allows remote registry editing. Security risk, safe to disable."),

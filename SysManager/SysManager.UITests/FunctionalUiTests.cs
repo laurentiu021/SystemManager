@@ -62,10 +62,10 @@ public class FunctionalUiTests
 
         // Wait for the list to populate, then click the first row's mark button. Per-row buttons cannot
         // carry a stable AutomationId (one per row, and ids must be unique), so each is named per
-        // service — "Mark or unmark this service: Print Spooler" — and is matched on the prefix. Matching
+        // service — "Mark this service: Print Spooler" while it is unmarked — and is matched on the prefix. Matching
         // the full name would make the test depend on which service this machine lists first.
         Assert.NotNull(_fx.WaitForText("total", 15));
-        var mark = _fx.FindButtonByAccessibleNamePrefix("Mark or unmark this service", timeoutSeconds: 15);
+        var mark = _fx.FindButtonByAccessibleNamePrefix("Mark this service", timeoutSeconds: 15);
 
         Assert.NotNull(mark);
         mark!.Invoke();
@@ -99,7 +99,7 @@ public class FunctionalUiTests
     {
         _fx.GoToTab("nav-services");
         Assert.NotNull(_fx.WaitForText("total", 15));
-        var mark = _fx.FindButtonByAccessibleNamePrefix("Mark or unmark this service", timeoutSeconds: 15);
+        var mark = _fx.FindButtonByAccessibleNamePrefix("Mark this service", timeoutSeconds: 15);
         Assert.NotNull(mark);
         var name = AppFixture.NameOf(mark!);
         var before = RuntimeIdOf(mark!);

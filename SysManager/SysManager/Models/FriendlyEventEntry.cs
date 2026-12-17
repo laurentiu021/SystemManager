@@ -21,10 +21,15 @@ public sealed partial class FriendlyEventEntry : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RelativeTime))]
     [NotifyPropertyChangedFor(nameof(FullTimestamp))]
+    [NotifyPropertyChangedFor(nameof(MarkSubject))]
     private DateTime _timestamp;
     [ObservableProperty] private string _logName = "";          // System / Application / Security / Setup
-    [ObservableProperty] private string _providerName = "";      // source
-    [ObservableProperty] private int _eventId;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MarkSubject))]
+    private string _providerName = "";      // source
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MarkSubject))]
+    private int _eventId;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SeverityIcon))]
     [NotifyPropertyChangedFor(nameof(SeverityColor))]
@@ -45,6 +50,13 @@ public sealed partial class FriendlyEventEntry : ObservableObject
     [ObservableProperty] private string _explanation = "";       // friendly explanation
     [ObservableProperty] private string _recommendation = "";    // what to try
     [ObservableProperty] private bool _isHighlighted;
+
+    /// <summary>How the row's mark button names its event: by source, event ID and time.</summary>
+    /// <remarks>
+    /// Those tell rows apart without the message, which the button's name carried in full, so a screen reader read
+    /// out every message once more for every mark button (#3641).
+    /// </remarks>
+    public string MarkSubject => $"{ProviderName} {EventId} at {FullTimestamp}";
 
     public string SeverityIcon => Severity switch
     {

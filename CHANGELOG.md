@@ -10,6 +10,37 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.77] - 2026-12-17
+
+**Large Files no longer lists files kept only in OneDrive, Services no longer calls the touch keyboard service safe to turn off, CPU Core Affinity lists each core once on PCs with more than 64 logical processors, Right-Click Menu stops treating some programs' entries as part of Windows, and the mark buttons in System Logs and Services tell a screen reader whether a row is marked.**
+
+### Fixed
+- Large Files leaves out files stored online only. OneDrive keeps a file it has freed the space of at its full size,
+  so on a PC whose Desktop, Documents or Pictures OneDrive backs up, the list filled with cloud-only videos and
+  archives that take no space on the PC, and deleting one in Explorer deletes it from OneDrive too (#3632). Such files
+  are no longer listed or added to the bytes scanned, and the status line says how many of at least the minimum size
+  were left out, as Disk Analyzer and Duplicate Finder already do. Present since 0.5.0.
+- Services rates the Touch Keyboard and Handwriting Panel Service "Caution" instead of "Safe", and the gaming advice
+  calls it advanced instead of safe to disable. Both said it only mattered on touchscreens, but on Windows 10 and some
+  Windows 11 builds it also runs the emoji panel (Win+.), clipboard history (Win+V), the candidate window for
+  Chinese, Japanese and Korean input, and typing in Start's search box, so a desktop that followed the advice lost
+  them with nothing to say why (#3676). The description now says what goes with it. Present since 0.13.0 in the
+  gaming advice and since 1.10.0 in the rating.
+- CPU Core Affinity lists each logical processor once on a PC with more than 64 of them. Windows numbers the cores of
+  each processor group from 0, and only the number was read, so the second group's cores were listed again under the
+  first group's numbers, and ticking one pinned the program to the first group's core of that number (#3680). The
+  tab now lists the cores of the first group, which is the group a program's affinity applies to, and never more than
+  64. Present since 1.38.0.
+- Right-Click Menu judges an entry whose label is an indirect string by the module it comes from. Any label starting
+  with "@" counted as Windows', so a program's own entry labelled through its own module, or a Store app's, was
+  hidden until "Show system entries" was ticked, left on by Win10 Default and Win11 Default, and called
+  "Menu (System)" (#3658). It now counts as the program's and is named by its registry key, as the same label in
+  MUIVerb already was. Present since 1.7.5.
+- The mark button on each row of System Logs and Services, and the Services row menu, now say "Mark" or "Unmark" for
+  what pressing them does. Both states were called "Mark or unmark", so a screen reader never said which rows were
+  marked, and on System Logs the name carried the whole event message (#3641). An event is now named by its source,
+  event ID and time. Present since 1.61.6.
+
 ## [1.137.76] - 2026-12-17
 
 **Saving a list to a CSV file no longer freezes the window, and Bandwidth Monitor's file and list leave out the figures the current mode does not measure instead of filling them with zeros.**

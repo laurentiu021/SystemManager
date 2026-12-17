@@ -64,9 +64,10 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
     private readonly HeldTimers _clock = new(new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero));
 
     /// <summary>Registers a verb with a command, the way a program's installer does.</summary>
-    private void GivenVerb(string path = Verb, string? muiVerb = null, bool hidden = false)
+    private void GivenVerb(string path = Verb, string? muiVerb = null, bool hidden = false, string? label = null)
     {
         using var key = _root.CreateSubKey(path, writable: true)!;
+        if (label is not null) key.SetValue("", label);
         if (muiVerb is not null) key.SetValue("MUIVerb", muiVerb);
         if (hidden) key.SetValue("LegacyDisable", "", RegistryValueKind.String);
         using var cmd = key.CreateSubKey("command", writable: true)!;
@@ -266,6 +267,38 @@ public sealed class ContextMenuServiceVerbTests : IDisposable
             StringComparison.Ordinal)).IsSystemEntry);
         Assert.False(Assert.Single(entries, e => e.RegistryPath.EndsWith("VendorTool",
             StringComparison.Ordinal)).IsSystemEntry);
+    }
+
+    /// <summary>
+    /// A verb whose (Default) label is a program's own indirect string is the program's, and is not called
+    /// "(System)"; one from a Windows module stays Windows' (#3658).
+    /// </summary>
+    /// <remarks>
+    /// Every <c>@</c> label counted as Windows', so a program's verb was hidden until "Show system entries" was ticked,
+    /// left on by both presets and named "Menu (System)", while the same string in MUIVerb counted as the program's.
+    /// The program's string is not resolved, so the key name names the verb.
+    /// </remarks>
+    [Fact]
+    public void ScanEntries_JudgesAVerbsIndirectLabelByItsModule_AsMuiVerbIs()
+    {
+        GivenVerb(@"Directory\shell\VendorTool", label: @"@C:\Program Files\Vendor\menu.dll,-5");
+        GivenVerb(@"Directory\shell\PhotosEdit",
+            label: "@{Microsoft.Windows.Photos_8wekyb3d8bbwe?ms-resource://Microsoft.Windows.Photos/Resources/Edit}");
+        GivenVerb(@"Directory\shell\WindowsOwnership", label: "@efscore.dll,-101");
+
+        var entries = Service().ScanEntries();
+        ContextMenuEntry Named(string key) =>
+            Assert.Single(entries, e => e.RegistryPath.EndsWith(key, StringComparison.Ordinal));
+
+        var vendor = Named("VendorTool");
+        Assert.False(vendor.IsSystemEntry);
+        Assert.Equal("Vendor Tool", vendor.Name);
+        var photos = Named("PhotosEdit");
+        Assert.False(photos.IsSystemEntry);
+        Assert.Equal("Photos Edit", photos.Name);
+        var windows = Named("WindowsOwnership");
+        Assert.True(windows.IsSystemEntry);
+        Assert.EndsWith("(System)", windows.Name, StringComparison.Ordinal);
     }
 
     [Theory]

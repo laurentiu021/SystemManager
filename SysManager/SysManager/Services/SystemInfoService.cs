@@ -38,6 +38,8 @@ public sealed partial class SystemInfoService
     private OsInfo? _cachedOs;
     private CpuInfo? _cachedCpuStatic;
     private List<DiskInfo>? _cachedDisks;
+    // True when the cached disks came from the Storage provider, with each disk's health, media and bus (#3779).
+    private bool _cachedDisksFromStorage;
     private IReadOnlyList<MemoryModule>? _cachedModules;
     private readonly Lock _cacheLock = new();
 
@@ -76,7 +78,7 @@ public sealed partial class SystemInfoService
     private readonly Func<long> _millisecondsSinceBoot;
     private readonly Func<OsInfo?> _queryOsStatic;
     private readonly Func<CpuInfo?> _queryCpuStatic;
-    private readonly Func<List<DiskInfo>?> _queryDisks;
+    private readonly Func<(List<DiskInfo>? Disks, bool FromStorage)> _queryDisks;
     private readonly Func<IReadOnlyList<MemoryModule>?> _queryMemoryModules;
 
     // The load a sampler from NewCpuSampler last measured over a real interval, which is what a capture without a
@@ -99,7 +101,7 @@ public sealed partial class SystemInfoService
                               Func<long> millisecondsSinceBoot,
                               Func<OsInfo?>? queryOsStatic = null,
                               Func<CpuInfo?>? queryCpuStatic = null,
-                              Func<List<DiskInfo>?>? queryDisks = null,
+                              Func<(List<DiskInfo>? Disks, bool FromStorage)>? queryDisks = null,
                               Func<IReadOnlyList<MemoryModule>?>? queryMemoryModules = null,
                               TimeProvider? time = null)
     {
@@ -227,11 +229,12 @@ public sealed partial class SystemInfoService
             // RPC-server-too-busy) is retried on a LATER poll instead of being cached as the permanent
             // "Unknown CPU" / "Windows" / no disks / no RAM answer.
             TaskCompletionSource? done = null;
+            var disksFromStorage = false;
             try
             {
                 osStatic ??= _queryOsStatic();
                 cpuStatic ??= _queryCpuStatic();
-                disks ??= _queryDisks();
+                if (disks is null) (disks, disksFromStorage) = _queryDisks();
                 modules ??= _queryMemoryModules();
             }
             finally
@@ -240,7 +243,11 @@ public sealed partial class SystemInfoService
                 {
                     _cachedOs ??= osStatic;
                     _cachedCpuStatic ??= cpuStatic;
-                    if (_cachedDisks is null && disks is not null) _disksReadAt = _time.GetTimestamp();
+                    if (_cachedDisks is null && disks is not null)
+                    {
+                        _disksReadAt = _time.GetTimestamp();
+                        _cachedDisksFromStorage = disksFromStorage;
+                    }
                     _cachedDisks ??= disks;
                     _cachedModules ??= modules;
                     var unread = _cachedOs is null || _cachedCpuStatic is null || _cachedDisks is null
@@ -259,13 +266,21 @@ public sealed partial class SystemInfoService
             // A fault keeps the disks as last read, and waits the interval like a read that worked, rather than
             // asking WMI again on every capture. The claim is given back however the read ends: one that threw kept
             // it, and the disks were never read again that session (#3237).
-            List<DiskInfo>? fresh = null;
+            //
+            // A Storage read that faulted is a fault too, even when Win32_DiskDrive answered in its place: that list has
+            // no health, media or bus, so it replaces only a list that was itself one of its kind. Written over the
+            // Storage read's, each disk showed Unknown media and bus and "OK" health for five minutes (#3779).
+            (List<DiskInfo>? Disks, bool FromStorage) fresh = (null, false);
             try { fresh = _queryDisks(); }
             finally
             {
                 lock (_cacheLock)
                 {
-                    if (fresh is not null) _cachedDisks = disks = fresh;
+                    if (fresh.Disks is not null && (fresh.FromStorage || !_cachedDisksFromStorage))
+                    {
+                        _cachedDisks = disks = fresh.Disks;
+                        _cachedDisksFromStorage = fresh.FromStorage;
+                    }
                     _disksReadAt = _time.GetTimestamp();
                     _diskRefreshInFlight = false;
                 }
@@ -529,7 +544,8 @@ public sealed partial class SystemInfoService
 
     // Returns null on a WMI fault that yields NO disks so the caller's ??= cache retries next
     // poll; a successful (even if empty) enumeration returns the list so it is cached.
-    private static List<DiskInfo>? QueryDisks() => QueryDisksFrom(ReadStorageDisks, ReadDiskDrives);
+    private static (List<DiskInfo>? Disks, bool FromStorage) QueryDisks() =>
+        QueryDisksFrom(ReadStorageDisks, ReadDiskDrives);
 
     /// <summary>
     /// The disks, from Windows' Storage provider (<paramref name="readStorageDisks"/>), or from Win32_DiskDrive
@@ -542,15 +558,17 @@ public sealed partial class SystemInfoService
     /// read before a fault, such as a stalled provider's read timeout, was listed twice (#3301). Of the two lists, the
     /// one with more disks is kept, so a disk the Storage read never reached is still listed, and the Storage read's,
     /// with its health and media, when the fallback lists no more.
+    /// <para><c>FromStorage</c> is true only when the Storage read answered in full. Anything else is a fault the
+    /// periodic refresh does not put over a full Storage answer (#3779).</para>
     /// </remarks>
-    internal static List<DiskInfo>? QueryDisksFrom(Action<List<DiskInfo>> readStorageDisks,
-                                                   Action<List<DiskInfo>> readDiskDrives)
+    internal static (List<DiskInfo>? Disks, bool FromStorage) QueryDisksFrom(Action<List<DiskInfo>> readStorageDisks,
+                                                                           Action<List<DiskInfo>> readDiskDrives)
     {
         List<DiskInfo> storage = [];
         try
         {
             readStorageDisks(storage);
-            return storage;
+            return (storage, true);
         }
         catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
         {
@@ -567,11 +585,11 @@ public sealed partial class SystemInfoService
         {
             faulted = true;
         }
-        if (drives.Count > storage.Count) return drives;
-        if (storage.Count > 0) return storage;
+        if (drives.Count > storage.Count) return (drives, false);
+        if (storage.Count > 0) return (storage, false);
         // Nothing from either source. A fault of both is no answer, so the cache retries next poll rather than keep an
         // empty disk list; a fallback that answered with no disks is one.
-        return faulted ? null : drives;
+        return (faulted ? null : drives, false);
     }
 
     // MSFT_PhysicalDisk, in the Storage namespace, which gives each disk's health, media and bus type.

@@ -308,6 +308,9 @@ public sealed partial class DiagnosticsBundleService
     /// of the same repeated failure cannot crowd out a different one in an older file, nor the newest errors of its own.
     /// One budget for all the logs stopped part-way through the newest, read from its first line, and read no other,
     /// silently (#3287).
+    /// <para>A log that could not be read is named, first, and the closing line then says only the others were searched.
+    /// One was skipped without a word, so "no error lines in any retained log" also covered a log never read, and older
+    /// logs are not in the bundle themselves to check (#3771).</para>
     /// </remarks>
     internal static string BuildErrorsText(string logDir, CancellationToken ct = default)
     {
@@ -326,13 +329,23 @@ public sealed partial class DiagnosticsBundleService
             return "The log folder could not be read.";
         }
 
+        List<string> unread = [];
         for (var i = 0; i < files.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            AppendErrorLines(files[i], ErrorShare(i, files.Count), sb);
+            if (!AppendErrorLines(files[i], ErrorShare(i, files.Count), sb)) unread.Add(Path.GetFileName(files[i]));
         }
 
-        return sb.Length > 0 ? sb.ToString() : "No [ERR] or [FTL] lines were found in any retained log.";
+        if (unread.Count == 0)
+            return sb.Length > 0 ? sb.ToString() : "No [ERR] or [FTL] lines were found in any retained log.";
+
+        var names = string.Join(", ", unread);
+        if (sb.Length == 0)
+            return string.Create(CultureInfo.InvariantCulture,
+                $"No [ERR] or [FTL] lines were found in the logs that could be read; {unread.Count} could not be read: {names}.");
+        return string.Create(CultureInfo.InvariantCulture,
+            $"[SysManager: {unread.Count} log(s) could not be read, so any errors in them are not listed here: {names}.]")
+            + Environment.NewLine + sb;
     }
 
     /// <summary>
@@ -349,7 +362,8 @@ public sealed partial class DiagnosticsBundleService
     /// The <c>[ERR]</c>/<c>[FTL]</c> entries of one log, its most recent within <paramref name="share"/>, with a line
     /// first saying how much older error text was left out.
     /// </summary>
-    private static void AppendErrorLines(string path, long share, StringBuilder sb)
+    /// <returns>False when the log could not be opened or read, so its errors are not in <paramref name="sb"/>.</returns>
+    private static bool AppendErrorLines(string path, long share, StringBuilder sb)
     {
         try
         {
@@ -393,10 +407,12 @@ public sealed partial class DiagnosticsBundleService
                     $"[SysManager: {Math.Max(1, dropped / 1024)} KB of older errors in {Path.GetFileName(path)} were left "
                     + $"out to keep the bundle small enough to attach. What follows are its most recent errors.]");
             foreach (var text in kept) sb.Append(text);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warning("Diagnostics bundle skipped a log file while building errors.txt: {Error}", ex.Message);
+            return false;
         }
     }
 

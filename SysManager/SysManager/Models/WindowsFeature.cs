@@ -32,10 +32,31 @@ public sealed partial class WindowsFeature : ObservableObject
     /// </remarks>
     public void ResetSwitch() => OnPropertyChanged(nameof(IsEnabled));
 
-    /// <summary>Category assignment based on feature name patterns.</summary>
+    /// <summary>
+    /// Feature families whose names hold a word one of the rules below takes for another group, matched first by how the
+    /// name starts (#3775).
+    /// </summary>
+    /// <remarks>
+    /// <c>MSMQ-Container</c> holds CONTAINER and went to Virtualization, <c>Internet-Explorer-Optional-amd64</c> and
+    /// <c>Printing-Foundation-InternetPrinting-Client</c> hold INTERNET and went to Networking.
+    /// </remarks>
+    private static readonly (string Prefix, string Category)[] KnownFamilies =
+    [
+        ("MSMQ-", "Networking"),
+        ("Internet-Explorer-Optional-", "Legacy"),
+        ("Printing-", "Media & Print"),
+    ];
+
+    /// <summary>
+    /// The group a feature is listed under: by the family its name starts with when it is one of
+    /// <see cref="KnownFamilies"/>, otherwise by the first group whose words the name contains.
+    /// </summary>
     public static string CategorizeFeature(string featureName)
     {
         if (string.IsNullOrWhiteSpace(featureName)) return "Other";
+
+        foreach (var (prefix, category) in KnownFamilies)
+            if (featureName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return category;
 
         var name = featureName.ToUpperInvariant();
 

@@ -100,6 +100,13 @@ public class WindowsFeaturesTests
     // Regression: a bare "WORK" substring used to drop any "...work..." feature into
     // Legacy. An unknown feature that merely contains "work" must NOT be Legacy now.
     [InlineData("SomeFrameworkThing", "Other")]
+    // Regression (#3775): a word from another group anywhere in the name used to win.
+    [InlineData("MSMQ-Container", "Networking")]
+    [InlineData("MSMQ-Server", "Networking")]
+    [InlineData("Internet-Explorer-Optional-amd64", "Legacy")]
+    [InlineData("Printing-Foundation-InternetPrinting-Client", "Media & Print")]
+    [InlineData("Printing-PrintToPDFServices-Features", "Media & Print")]
+    [InlineData("Containers-DisposableClientVM", "Virtualization")]
     [InlineData("SomeRandomFeature", "Other")]
     public void CategorizeFeature_AssignsCorrectCategory(string featureName, string expected)
     {

@@ -742,7 +742,9 @@ Key services:
   syscalls, never waiting on someone else's round trip (#2845). The disks are the exception to the static
   cache: their list carries each disk's health, so one caller at a time reads it again every
   `DiskRefreshInterval`, five minutes, timed through an injected `TimeProvider`, and a read that faults keeps
-  the disks as last read (#2732). The two loops that already run on the thread pool, the Dashboard's vitals and the
+  the disks as last read (#2732). A read the Storage provider did not answer in full counts as a fault even when
+  `Win32_DiskDrive` answered in its place, since that list has no health, media or bus; it replaces only a cached
+  list of its own kind (#3779). The two loops that already run on the thread pool, the Dashboard's vitals and the
   Resource History sampler, take their snapshot with `Capture`, on their own thread, rather than through
   `CaptureAsync`'s `Task.Run`; every other caller uses `CaptureAsync`, and
   `ArchitectureTests.OnlyThePoolLoopsCaptureInPlace` fails on a new one that does not (#2854).

@@ -173,8 +173,11 @@ jobs:
 
       # The next step checks the newest release's assets, and a release that loses its assets later is
       # no longer the newest by then: its page stays without a download while every check stays green.
+      # From here each check runs whatever the ones before it found. A bare if: means success() && ..., so one
+      # failed comparison skipped every check after it, the download's hash and attestation among them, and the
+      # tag v1.137.0 never released switched them off for every run until it was listed above (#3671).
       - name: Every release has its download
-        if: steps.busy.outputs.skip != 'true'
+        if: ${{ !cancelled() && steps.busy.outputs.skip != 'true' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -218,7 +221,7 @@ jobs:
           echo "Read ${COUNT} releases: each one not withdrawn carries its executable, and its checksum after the first four."
 
       - name: The newest CHANGELOG version has a release
-        if: steps.busy.outputs.skip != 'true'
+        if: ${{ !cancelled() && steps.busy.outputs.skip != 'true' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -279,7 +282,7 @@ jobs:
       # Checked for the newest version, and for the release whose run started this check, even while a
       # later release is publishing or has become the newest, so no release goes unchecked (#3327).
       - name: The newest version is Latest, and its download checks out
-        if: steps.busy.outputs.skip != 'true' || inputs.tag != ''
+        if: ${{ !cancelled() && (steps.busy.outputs.skip != 'true' || inputs.tag != '') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

@@ -119,7 +119,8 @@ if (restored.TryGetProperty("downloadDependencies", out var packs))
             continue;
         }
         List<string> notices = FirstFile(folder, "THIRD-PARTY-NOTICES.TXT") is { } notice ? [notice] : [];
-        runtimes.Add(new Component(title, "MIT", null, projectUrl, null, licenseText, notices));
+        // With its version: no other published file said which .NET servicing level a release carries (#3705).
+        runtimes.Add(new Component(title, "MIT", null, projectUrl, null, licenseText, notices, version));
     }
 }
 if (runtimes.Count == 0) problems.Add("no runtime pack in the restore graph: was the app restored self-contained?");
@@ -271,6 +272,7 @@ static void Section(StringBuilder sb, List<Component> section, Dictionary<string
         sb.AppendLine("It builds on the GNU General Public License 3.0, whose text is under LICENSE TEXTS at the end of this file.");
     if (first.Copyright is { } copyright) sb.AppendLine($"Copyright: {copyright}");
     if (first.Project is { } project) sb.AppendLine($"Project: {project}");
+    if (section.Count == 1 && first.Version is { } version) sb.AppendLine($"Version: {version}");
     if (first.Source is { } source && (first.License.StartsWith("MPL", StringComparison.Ordinal)
                                        || first.License.StartsWith("LGPL", StringComparison.Ordinal)))
         sb.AppendLine($"Source code: {source}");
@@ -291,7 +293,7 @@ static void Section(StringBuilder sb, List<Component> section, Dictionary<string
 }
 
 sealed record Component(string Name, string License, string? Copyright, string? Project, string? Source, string? Text,
-    List<string> Notices);
+    List<string> Notices, string? Version = null);
 
 sealed record Nuspec(string Authors, string? Copyright, string? LicenseType, string? License, string? LicenseUrl,
     string? ProjectUrl, string? Repository)

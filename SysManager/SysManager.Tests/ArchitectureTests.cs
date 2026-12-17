@@ -13249,6 +13249,41 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// The SBOM lists the .NET and Windows Desktop runtimes the self-contained exe carries, with their versions (#3705).
+    /// </summary>
+    /// <remarks>
+    /// CycloneDX reads the package graph, and the runtime packs are restored as download dependencies outside it, so
+    /// the SBOM left out the parts that get security servicing most often, and nothing published said which servicing
+    /// level a release carries. The step after it adds them, and fails when either is missing. Comments are removed
+    /// first, so prose naming a pack cannot stand in for the code that reads it.
+    /// </remarks>
+    [Fact]
+    public void TheSbom_ListsTheRuntimesTheExeCarries()
+    {
+        var lines = File.ReadAllLines(Path.Combine(TestPaths.RepoRoot(), ".github", "workflows", "release.yml"));
+        var sbom = ReleaseStepLine(lines, "Generate CycloneDX SBOM");
+        var runtimes = ReleaseStepLine(lines, "Add the runtimes the exe carries to the SBOM");
+        var publish = ReleaseStepLine(lines, "Create GitHub Release");
+        Assert.True(sbom < runtimes && runtimes < publish,
+            $"the runtimes are added at line {runtimes + 1}, which is not after the SBOM is written (line {sbom + 1}) and "
+            + $"before the release is made (line {publish + 1}).");
+
+        var code = ReleaseStepCode(lines, runtimes);
+        foreach (var required in new[]
+                 {
+                     "SysManager/SysManager/obj/project.assets.json", "downloadDependencies",
+                     "'Microsoft.NETCore.App.Runtime.win-x64', 'Microsoft.WindowsDesktop.App.Runtime.win-x64'",
+                     "type = 'framework'", "$purl = \"pkg:nuget/$name@$version\"", "$bom.components +=",
+                     "ConvertTo-Json -Depth 100 | Set-Content $sbom",
+                 })
+        {
+            Assert.Contains(required, code, StringComparison.Ordinal);
+        }
+        Assert.True(code.Split('\n').Count(l => l.Contains("throw ", StringComparison.Ordinal)) >= 3,
+            "the step must fail for a missing framework, a missing pack and an SBOM written without them.");
+    }
+
+    /// <summary>
     /// Every way back the integrity check offers goes through the release workflow, which builds, checks, attests and
     /// submits a release, never around it (#3374).
     /// </summary>

@@ -10,6 +10,18 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.87] - 2026-12-17
+
+**Each release's software bill of materials now lists the .NET and Windows Desktop runtimes the app carries, with
+their versions.**
+
+### Fixed
+- The SBOM published with each release lists the .NET runtime and the Windows Desktop runtime the self-contained
+  exe carries, with their versions, and THIRD-PARTY-NOTICES.txt gives each runtime's version. The SBOM listed only
+  the NuGet packages, so nothing published said which .NET servicing level a release carries, and a check of a
+  release against a vulnerability feed could not tell whether it ships a runtime with a known issue (#3705).
+  Present since 1.56.6.
+
 ## [1.137.86] - 2026-12-17
 
 **Performance Mode says so when Windows refuses a visual-effects change, and no longer records unread visual effects

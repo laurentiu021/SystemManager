@@ -3179,7 +3179,8 @@ attestation is signed by GitHub's own infrastructure at build time and logged pu
 it also records *which* commit and workflow produced the file, and that record cannot be
 rewritten after the fact. Each release also ships
 `SysManager-v<version>.sbom.json`, a CycloneDX inventory of every NuGet package resolved
-for that build — useful for checking the dependency set against a vulnerability feed — and
+for that build and of the .NET and Windows Desktop runtimes the exe carries, with their
+versions — useful for checking the dependency set against a vulnerability feed — and
 `THIRD-PARTY-NOTICES.txt`, the licenses and notices of the open-source components the exe carries.
 
 ### First launch: Windows will warn you

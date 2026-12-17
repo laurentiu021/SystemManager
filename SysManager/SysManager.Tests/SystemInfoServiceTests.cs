@@ -261,6 +261,21 @@ public class SystemInfoServiceTests
         Assert.Single(memory.Modules);
     }
 
+    /// <summary>
+    /// A failed memory reading says it was not measured, and the snapshot names it as unanswered, rather than passing
+    /// its zeros off as a reading (#3792).
+    /// </summary>
+    [Fact]
+    public async Task AMemoryReadingThatFailed_IsMarkedUnmeasured_AndNamedAsUnanswered()
+    {
+        var failed = NewService(memory: () => null);
+        var read = NewService();
+
+        Assert.False(failed.SampleMemory([]).WasMeasured);
+        Assert.True(read.SampleMemory([]).WasMeasured);
+        Assert.Contains(SystemInfoService.MemoryPart, (await failed.CaptureAsync()).Unanswered);
+    }
+
     [Fact]
     public void Memory_PassesTheStaticModuleInventoryThrough()
     {

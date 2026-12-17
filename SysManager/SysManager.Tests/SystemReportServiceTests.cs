@@ -34,6 +34,31 @@ public class SystemReportServiceTests
 
     // ---------- BuildText ----------
 
+    /// <summary>
+    /// A report made when Windows did not give the memory figures says so, in text and in HTML, instead of
+    /// "0.0 GB total", and still lists the modules (#3792).
+    /// </summary>
+    [Fact]
+    public void AReport_WhoseMemoryWasNotRead_SaysSo_InsteadOfShowingZeros()
+    {
+        var data = Sample() with
+        {
+            Memory = new MemoryInfo(0, 0, 0, 0, [new MemoryModule("DIMM0", "Corsair", 16, 3200, 2400, "PN1")])
+            {
+                WasMeasured = false,
+            },
+        };
+
+        var text = SystemReportService.BuildText(data);
+        var html = SystemReportService.BuildHtml(data);
+
+        Assert.Contains(SystemReportService.MemoryNotRead, text);
+        Assert.DoesNotContain("0.0 GB total", text);
+        Assert.Contains("DIMM0", text);
+        Assert.Contains(SystemReportService.MemoryNotRead, html);
+        Assert.DoesNotContain("0.0 / 0.0 GB", html);
+    }
+
     [Fact]
     public void BuildText_ContainsHeaderAndFooterWithVersion()
     {

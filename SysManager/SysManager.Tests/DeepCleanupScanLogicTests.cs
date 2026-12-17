@@ -61,6 +61,47 @@ public sealed class DeepCleanupScanLogicTests
         Assert.Equal(0, category.SkippedCount);
     }
 
+    /// <summary>
+    /// A FILE named like a driver-leftover folder at the drive's root is not driver leftovers, and a clean handed it
+    /// leaves it alone, while MEMORY.DMP, the one bucket entry that is a file, is still measured (#3745).
+    /// </summary>
+    /// <remarks>
+    /// Both the scan and the clean took an entry that was a folder or a file, so a file called Intel, AMD or NVIDIA
+    /// at the root of the system drive was counted, ticked, and deleted.
+    /// </remarks>
+    [Fact]
+    public async Task AFileNamedLikeADriverFolder_IsNotScannedOrCleaned_WhileMemoryDmpStillIs()
+    {
+        using var roots = Roots();
+        var intel = Path.Combine(roots.SystemDrive, "Intel");
+        WriteFile(intel, 10);
+        WriteFile(Path.Combine(roots.WindowsDirectory, "MEMORY.DMP"), 7);
+        var service = new DeepCleanupService(roots);
+
+        var categories = await service.ScanAsync();
+
+        var drivers = Named(categories, "Intel driver extracts");
+        Assert.Equal(0, drivers.TotalSizeBytes);
+        Assert.False(drivers.IsSelected);
+        Assert.Empty(drivers.Paths);
+        Assert.Equal(7, Named(categories, "Blue-screen memory dumps").TotalSizeBytes);
+
+        // A category handed in with the file as a folder entry, as a stale or hand-built one could be.
+        var handed = new CleanupCategory
+        {
+            Name = "Intel driver extracts",
+            Description = "",
+            Paths = [intel],
+            TotalSizeBytes = 10,
+            FileCount = 1,
+            IsSelected = true,
+        };
+        var result = await service.CleanAsync([handed]);
+
+        Assert.True(File.Exists(intel), "a file named like the bucket's folder was deleted");
+        Assert.Equal(0, result.FilesDeleted);
+    }
+
     [Fact]
     public async Task Scan_AsAnotherAccountThanTheSignedInOne_LeavesThePerUserFoldersOut_AndKeepsTheMachinesOwn()
     {

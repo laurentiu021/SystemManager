@@ -49,7 +49,24 @@ public sealed class MemoryTestService
     /// </remarks>
     public async Task<MemoryErrorSummary> CheckErrorLogsAsync(CancellationToken ct = default)
     {
-        return await Task.Run(() => Summarize(ReadNewestFirst(ct), DateTime.Now.AddDays(-30)), ct).ConfigureAwait(false);
+        return await Task.Run(() => Check(ReadNewestFirst(ct), DateTime.Now.AddDays(-30), ct), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// <see cref="Summarize"/> over records the token can end part-way, which then throws rather than returns.
+    /// </summary>
+    /// <remarks>
+    /// The read stops quietly when the token is cancelled, and the counts read so far were returned as if the whole 30
+    /// days had been read: a cancel before the first record was a green "No memory errors" (#3783). Thrown, as the event
+    /// log, duplicate and large-file reads end a cancelled read.
+    /// </remarks>
+    /// <exception cref="OperationCanceledException"><paramref name="ct"/> was cancelled.</exception>
+    internal static MemoryErrorSummary Check(
+        IEnumerable<(string? Provider, int Id, DateTime? Created)> newestFirst, DateTime since, CancellationToken ct)
+    {
+        var summary = Summarize(newestFirst, since);
+        ct.ThrowIfCancellationRequested();
+        return summary;
     }
 
     /// <summary>The two providers' records, newest first, each disposed as the next one is read.</summary>

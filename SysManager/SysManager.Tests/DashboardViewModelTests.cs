@@ -627,6 +627,19 @@ public sealed class DashboardViewModelTests : IDisposable
         Assert.DoesNotContain(nameof(DashboardViewModel.CpuName), changed);
     }
 
+    /// <summary>A sample whose memory reading failed keeps the memory tiles as last read, not zeros (#3792).</summary>
+    [Fact]
+    public void ASampleWhoseMemoryWasNotRead_KeepsTheMemoryTiles()
+    {
+        var vm = NewVm(QuietWinget());
+        vm.ShowVitals(Sample(TimeSpan.Zero, ramUsedPercent: 50));
+
+        vm.ShowVitals(Sample(TimeSpan.Zero) with { Memory = new MemoryInfo(0, 0, 0, 0, []) { WasMeasured = false } });
+
+        Assert.Equal(50.0, vm.RamPercent);
+        Assert.Equal(16, vm.RamTotalGB);
+    }
+
     private static SystemSnapshot Sample(TimeSpan uptime, double cpuLoad = 12, double ramUsedPercent = 50) => new(
         new OsInfo("Windows 11 Pro", "10.0.26200", "26200", uptime, "64-bit"),
         new CpuInfo("CPU", 8, 16, 3600, cpuLoad),

@@ -88,4 +88,34 @@ public class MemoryTestServiceTests
 
         Assert.Equal(1, summary.WheaMemoryErrors);
     }
+
+    /// <summary>A check the token ends part-way throws, rather than returning the counts read so far (#3783).</summary>
+    /// <remarks>
+    /// The read stops quietly on a cancel, so a check cancelled before its first record was a green "No memory
+    /// errors". The records here stop the way the log's read does once the token is cancelled.
+    /// </remarks>
+    [Fact]
+    public void ACheckCancelledPartWay_Throws_InsteadOfReportingNoErrors()
+    {
+        using var cts = new CancellationTokenSource();
+        IEnumerable<(string? Provider, int Id, DateTime? Created)> Records()
+        {
+            yield return ("Microsoft-Windows-Kernel-General", 1, DateTime.Now);
+            cts.Cancel();
+            while (!cts.IsCancellationRequested) yield return ("Microsoft-Windows-WHEA-Logger", 19, DateTime.Now);
+        }
+
+        Assert.Throws<OperationCanceledException>(
+            () => MemoryTestService.Check(Records(), DateTime.Now.AddDays(-30), cts.Token));
+    }
+
+    [Fact]
+    public void ACheckReadToTheEnd_ReturnsItsCounts()
+    {
+        (string?, int, DateTime?)[] records = [("Microsoft-Windows-Kernel-General", 1, DateTime.Now)];
+
+        var summary = MemoryTestService.Check(records, DateTime.Now.AddDays(-30), CancellationToken.None);
+
+        Assert.Equal(0, summary.WheaMemoryErrors);
+    }
 }

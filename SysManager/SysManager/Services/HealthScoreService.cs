@@ -170,11 +170,8 @@ public sealed class HealthScoreService
             unavailable.Add(FreeSpaceComponent);
         }
 
-        if (snapshot is null)
-        {
-            unavailable.Add(MemoryComponent);
-            unavailable.Add(UptimeComponent);
-        }
+        if (snapshot is null || !snapshot.Memory.WasMeasured) unavailable.Add(MemoryComponent);
+        if (snapshot is null) unavailable.Add(UptimeComponent);
 
         // A battery Windows reports without the capacities that make up its health, which is every run without
         // administrator rights. A PC with no battery is not listed: there is nothing to read (#2501).
@@ -403,8 +400,9 @@ public sealed class HealthScoreService
 
     internal static int ComputeRamScore(SystemSnapshot? snapshot)
     {
-        // Same rule as the disk: a snapshot that never arrived is not evidence of healthy memory.
-        if (snapshot is null) return UnknownComponentScore;
+        // Same rule as the disk: a snapshot that never arrived is not evidence of healthy memory, and nor is a reading
+        // Windows did not give, whose zeros scored 100 (#3792).
+        if (snapshot is null || !snapshot.Memory.WasMeasured) return UnknownComponentScore;
         double usedPct = snapshot.Memory.UsedPercent;
 
         // Linear scale: 0% used = 100 score, 100% used = 0 score
@@ -514,7 +512,7 @@ public sealed class HealthScoreService
         }
 
         // RAM
-        if (ramScore < 75 && snapshot is not null)
+        if (ramScore < 75 && snapshot is { Memory.WasMeasured: true })
         {
             recs.Add(new HealthRecommendation
             {

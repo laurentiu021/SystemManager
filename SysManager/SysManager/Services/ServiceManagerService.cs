@@ -54,44 +54,69 @@ public sealed partial class ServiceManagerService
     /// <summary>
     /// Enumerate all Windows services with their current state and gaming recommendations.
     /// </summary>
-    public static List<ServiceEntry> GetAllServices()
-    {
-        var services = ServiceController.GetServices();
-        var result = new List<ServiceEntry>(services.Length);
+    public static List<ServiceEntry> GetAllServices() =>
+        [.. Collect(ServiceController.GetServices(), Read, sc => sc.ServiceName)
+            .OrderBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase)];
 
+    /// <summary>
+    /// The entries <paramref name="read"/> makes of <paramref name="services"/>, each disposed once read, leaving out
+    /// one that cannot be read.
+    /// </summary>
+    /// <remarks>
+    /// A service that has gone throws <see cref="InvalidOperationException"/>, and one whose configuration Windows
+    /// refuses to give throws <see cref="System.ComponentModel.Win32Exception"/> from <c>StartType</c> or <c>Status</c>.
+    /// Only the first was caught, so the second ended the whole read and the tab listed nothing (#3749).
+    /// </remarks>
+    internal static List<ServiceEntry> Collect<T>(IReadOnlyCollection<T> services, Func<T, ServiceEntry> read,
+        Func<T, string> nameOf) where T : IDisposable
+    {
+        var result = new List<ServiceEntry>(services.Count);
         foreach (var sc in services)
         {
             using (sc)
             {
                 try
                 {
-                    var (rec, reason) = GamingGuide.TryGetValue(sc.ServiceName, out var guide)
-                        ? guide
-                        : ("", "");
-
-                    var (safety, safetyDesc) = SafetyDatabase.GetServiceSafety(sc.ServiceName);
-                    var startMode = sc.StartType;
-
-                    result.Add(new ServiceEntry
-                    {
-                        Name = sc.ServiceName,
-                        DisplayName = sc.DisplayName,
-                        Description = GetServiceDescription(sc),
-                        Status = sc.Status.ToString(),
-                        StartType = startMode.ToString(),
-                        IsDelayedAutoStart = IsDelayedAutomatic(startMode, sc.ServiceName),
-                        Recommendation = rec,
-                        RecommendationReason = reason,
-                        SafetyLevel = safety,
-                        SafetyDescription = safetyDesc,
-                        DependentServices = ReadDependentServices(sc),
-                    });
+                    result.Add(read(sc));
                 }
-                catch (InvalidOperationException) { /* service disappeared — skip */ }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    Log.Debug("Services: {Service} could not be read and is left out: {Error}", SafeName(sc), ex.Message);
+                }
             }
         }
+        return result;
 
-        return result.OrderBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
+        string SafeName(T sc)
+        {
+            try { return nameOf(sc); }
+            catch (InvalidOperationException) { return "(a service)"; }
+        }
+    }
+
+    private static ServiceEntry Read(ServiceController sc)
+    {
+        var (rec, reason) = GamingGuide.TryGetValue(sc.ServiceName, out var guide)
+            ? guide
+            : ("", "");
+
+        var (safety, safetyDesc) = SafetyDatabase.GetServiceSafety(sc.ServiceName);
+        var startMode = sc.StartType;
+
+        return new ServiceEntry
+        {
+            Name = sc.ServiceName,
+            DisplayName = sc.DisplayName,
+            Description = GetServiceDescription(sc),
+            Status = sc.Status.ToString(),
+            StartType = startMode.ToString(),
+            IsDelayedAutoStart = IsDelayedAutomatic(startMode, sc.ServiceName),
+            Recommendation = rec,
+            RecommendationReason = reason,
+            SafetyLevel = safety,
+            SafetyDescription = safetyDesc,
+            DependentServices = ReadDependentServices(sc),
+        };
     }
 
     /// <summary>
@@ -510,8 +535,8 @@ public sealed partial class ServiceManagerService
         catch (InvalidOperationException) { entry.Status = "Unknown"; }
         // The status/start-type getters call into the SCM and can throw
         // Win32Exception (access denied, or the handle became invalid right after a
-        // stop/disable). Mirror GetAllServices/RefreshAsync which already catch it,
-        // so refreshing one entry after a mutation can't crash the command.
+        // stop/disable). Caught as GetAllServices catches it (#3749), so refreshing one
+        // entry after a mutation can't crash the command.
         catch (System.ComponentModel.Win32Exception) { entry.Status = "Unknown"; }
     }
 

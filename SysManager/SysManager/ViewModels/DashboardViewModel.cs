@@ -455,10 +455,14 @@ public sealed partial class DashboardViewModel : ElevatedViewModelBase
     internal void ShowVitals(SystemSnapshot snapshot)
     {
         CpuPercent = Math.Round(snapshot.Cpu.LoadPercent);
-        RamPercent = Math.Round(snapshot.Memory.UsedPercent);
-        RamUsedGB = snapshot.Memory.UsedGB;
-        RamTotalGB = snapshot.Memory.TotalGB;
-        RamAvailableGB = snapshot.Memory.AvailableGB;
+        // A memory reading Windows did not give keeps the last one, rather than showing its zeros (#3792).
+        if (snapshot.Memory.WasMeasured)
+        {
+            RamPercent = Math.Round(snapshot.Memory.UsedPercent);
+            RamUsedGB = snapshot.Memory.UsedGB;
+            RamTotalGB = snapshot.Memory.TotalGB;
+            RamAvailableGB = snapshot.Memory.AvailableGB;
+        }
         UptimeLine = UptimeText(snapshot.Os.Uptime);
 
         // A part the start could not read, from the first sample that has more of the card than the last (#3723).

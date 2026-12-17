@@ -1027,7 +1027,8 @@ System → System Fixes, where the tab name matches what they do.
 - **System buckets**: NVIDIA / AMD / Intel installer leftovers, Windows
   Update cache, Delivery Optimization cache, Windows Installer patch
   cache, TEMP, Prefetch, crash dumps, old CBS logs, DirectX shader cache,
-  Recycle Bin on every drive.
+  Recycle Bin on every drive. A bucket that names a folder takes only that folder, so a file of
+  the same name, such as a file called `Intel` at the root of the drive, is never counted or deleted.
 - **The Recycle Bin is counted the way Explorer counts it.** Its size and item count come
   from Windows, so an empty bin reads as empty and starts unticked, and a deleted folder is
   one item however many files it holds. When a clean empties the bin, the result in Recent

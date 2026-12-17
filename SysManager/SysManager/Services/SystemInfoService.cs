@@ -286,7 +286,9 @@ public sealed partial class SystemInfoService
         if (cpuStatic is null) unanswered.Add(CpuPart);
         if (disks is null) unanswered.Add(DisksPart);
         if (modules is null) unanswered.Add(ModulesPart);
-        return new SystemSnapshot(os, processor, SampleMemory(modules ?? []), disks ?? [], DateTime.Now)
+        var memory = SampleMemory(modules ?? []);
+        if (!memory.WasMeasured) unanswered.Add(MemoryPart);
+        return new SystemSnapshot(os, processor, memory, disks ?? [], DateTime.Now)
         {
             Unanswered = unanswered,
         };
@@ -300,6 +302,8 @@ public sealed partial class SystemInfoService
     internal const string DisksPart = "the disks";
     /// <inheritdoc cref="OsPart"/>
     internal const string ModulesPart = "the memory modules";
+    /// <summary>The name <see cref="SystemSnapshot.Unanswered"/> gives the memory in use, read on every capture.</summary>
+    internal const string MemoryPart = "the memory in use";
 
     /// <summary><paramref name="cpu"/>'s next sample, or without one the latest a sampler measured.</summary>
     private double CpuLoad(CpuLoadSampler? cpu)
@@ -325,7 +329,7 @@ public sealed partial class SystemInfoService
         var freeGB = memory is { } available ? available.AvailableBytes / 1024d / 1024d / 1024d : 0;
         var usedGB = totalGB - freeGB;
         var pct = totalGB > 0 ? usedGB / totalGB * 100.0 : 0;
-        return new MemoryInfo(totalGB, freeGB, usedGB, pct, modules);
+        return new MemoryInfo(totalGB, freeGB, usedGB, pct, modules) { WasMeasured = memory is not null };
     }
 
     private static SystemTimes? QuerySystemTimes()

@@ -69,12 +69,14 @@ public class CpuAffinityViewModelTests
     {
         var service = FourCoreServiceWith(4242, 0b0001);
         var vm = NewVm(service);
+        using var entered = new SemaphoreSlim(0);
         using var release = new ManualResetEventSlim();
         var reads = 0;
         service.GetProcesses().Returns(_ =>
         {
             if (Interlocked.Increment(ref reads) == 1)
             {
+                entered.Release();
                 Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
                 return new List<RunningProcess> { new(1, "older.exe", 1) };
             }
@@ -82,6 +84,9 @@ public class CpuAffinityViewModelTests
         });
 
         var older = vm.RefreshProcessesCommand.ExecuteAsync(null);
+        // The second read starts only once the first is inside the service. Started together, the two reads reach the
+        // worker threads in either order, and the one counted first could be the read this test waits on.
+        Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(5)), "the first read never reached the service");
         await vm.RefreshProcessesCommand.ExecuteAsync(null);
         Assert.Equal(["newer.exe"], vm.Processes.Select(p => p.Name));
         release.Set();

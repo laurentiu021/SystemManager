@@ -447,19 +447,38 @@ public sealed partial class EnvironmentVariableService
         string.Join(';', directories.Select(d => d.Trim()).Where(d => d.Length > 0));
 
     /// <summary>
-    /// Removes duplicate directories (case-insensitive, ignoring a trailing '\'),
-    /// keeping the first occurrence and preserving order. Returns the deduplicated list.
+    /// Removes duplicate directories (by <see cref="DuplicateKey"/>), keeping the first occurrence and preserving order.
+    /// Returns the deduplicated list.
     /// </summary>
-    public static List<string> Deduplicate(IEnumerable<string> directories)
+    /// <param name="directories">The entries, as written.</param>
+    /// <param name="folderOf">
+    /// The folder an entry names, which is what is compared; the entry itself unless given. The tab passes the one it
+    /// marks duplicates by, so what it marks and what this removes are the same entries.
+    /// </param>
+    public static List<string> Deduplicate(IEnumerable<string> directories, Func<string, string>? folderOf = null)
     {
         List<string> result = [];
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         foreach (var dir in directories)
         {
-            var key = dir.TrimEnd('\\', '/');
-            if (seen.Add(key)) result.Add(dir);
+            if (seen.Add(DuplicateKey(folderOf?.Invoke(dir) ?? dir))) result.Add(dir);
         }
         return result;
+    }
+
+    /// <summary>
+    /// What two entries are the same folder by, with case left out of the comparison: the folder without a trailing
+    /// separator, except where that leaves a bare drive.
+    /// </summary>
+    /// <remarks>
+    /// <c>C:\</c> is the root of drive C, and a bare <c>C:</c> is drive-relative, the current folder on drive C. Both
+    /// became <c>C:</c>, so one of them was marked a duplicate and Remove duplicates took it out of PATH (#3674).
+    /// </remarks>
+    internal static string DuplicateKey(string folder)
+    {
+        var trimmed = folder.TrimEnd('\\', '/');
+        var bareDrive = trimmed.Length == 2 && trimmed[1] == ':' && char.IsAsciiLetter(trimmed[0]);
+        return bareDrive && trimmed.Length < folder.Length ? trimmed + "\\" : trimmed;
     }
 
     // ── Backup / restore ───────────────────────────────────────────────────────

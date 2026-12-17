@@ -25,22 +25,38 @@ public class BiosServiceTests
     [InlineData("Hewlett-Packard", "https://support.hp.com")]
     [InlineData("LENOVO", "https://pcsupport.lenovo.com")]
     public void SupportUrl_ResolvesKnownManufacturers(string manufacturer, string expected)
-        => Assert.Equal(expected, BiosService.SupportUrl(manufacturer, "X570"));
+        => Assert.Equal(new BiosService.SupportPage(expected, IsWebSearch: false), BiosService.SupportUrl(manufacturer, "X570"));
 
     [Fact]
     public void SupportUrl_UnknownManufacturer_FallsBackToWebSearch()
     {
-        var url = BiosService.SupportUrl("Acme Boards", "SuperBoard 9000");
-        Assert.StartsWith("https://www.google.com/search?q=", url);
-        Assert.Contains("BIOS", url);
-        Assert.Contains("Acme", url);
+        var page = BiosService.SupportUrl("Acme Boards", "SuperBoard 9000");
+        Assert.StartsWith("https://www.google.com/search?q=", page.Url);
+        Assert.Contains("BIOS", page.Url);
+        Assert.Contains("Acme", page.Url);
+        Assert.True(page.IsWebSearch);   // so the tab does not call it the maker's page (#3636)
     }
 
     [Fact]
     public void SupportUrl_NullManufacturer_DoesNotThrow()
     {
-        var url = BiosService.SupportUrl(null!, "Board");
-        Assert.StartsWith("https://www.google.com/search?q=", url);
+        var page = BiosService.SupportUrl(null!, "Board");
+        Assert.StartsWith("https://www.google.com/search?q=", page.Url);
+        Assert.True(page.IsWebSearch);
+    }
+
+    /// <summary>
+    /// The tab said it had opened the maker's support page when it had opened a web search for an unlisted maker
+    /// (#3636).
+    /// </summary>
+    [Fact]
+    public void TheStatusLine_SaysWhichPageWasOpened()
+    {
+        Assert.Equal("Opened the manufacturer support page in your browser.",
+            ViewModels.SystemHealthViewModel.DescribeOpenedBiosPage(BiosService.SupportUrl("ASUSTeK COMPUTER INC.", "X570")));
+        Assert.StartsWith("Opened a web search for your board's BIOS updates",
+            ViewModels.SystemHealthViewModel.DescribeOpenedBiosPage(BiosService.SupportUrl("Acme Boards", "X570")),
+            StringComparison.Ordinal);
     }
 
     [Theory]

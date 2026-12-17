@@ -548,12 +548,14 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Clears Ping's history: each target's latency and figures, and the chart's window.</summary>
+    /// <remarks>
+    /// Ping's only. It also emptied Traceroute's chart and hops table, which then said "Done — N hops" over nothing, and
+    /// nothing on Ping's Clear said another tab's result went with it (#3718).
+    /// </remarks>
     public void ClearHistory()
     {
         foreach (var buf in Buffers.Values) buf.Clear();
-        foreach (var buf in TraceBuffers.Values) buf.Clear();
-        LatestRoutes.Clear();
-        TracerouteHops.Clear();
         foreach (var t in Targets)
         {
             t.LastLatencyMs = null;

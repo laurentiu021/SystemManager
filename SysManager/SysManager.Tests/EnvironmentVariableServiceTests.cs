@@ -158,6 +158,30 @@ public class EnvironmentVariableServiceTests
         Assert.Equal(@"C:\A\", result[0]);
     }
 
+    /// <summary>
+    /// The root of a drive and the bare drive are two entries: <c>C:\</c> is the root, and <c>C:</c> the current folder on
+    /// drive C. Both were keyed <c>C:</c>, so Remove duplicates took one out of PATH (#3674).
+    /// </summary>
+    [Fact]
+    public void Deduplicate_KeepsADrivesRoot_AndTheBareDrive()
+    {
+        Assert.Equal([@"C:\", "C:", @"d:\"], EnvironmentVariableService.Deduplicate([@"C:\", "C:", @"d:\", @"D:\\", "c:"]));
+    }
+
+    [Fact]
+    public void Deduplicate_MergesAFolder_WithItselfAndATrailingSeparator()
+    {
+        Assert.Equal([@"C:\Tools"], EnvironmentVariableService.Deduplicate([@"C:\Tools", @"C:\Tools\", @"c:\tools\\"]));
+    }
+
+    [Fact]
+    public void Deduplicate_ComparesTheFolderItIsToldEachEntryNames()
+    {
+        var result = EnvironmentVariableService.Deduplicate(["\"C:\\Tools\"", @"C:\Tools"], entry => entry.Trim('"'));
+
+        Assert.Equal(["\"C:\\Tools\""], result);
+    }
+
     [Fact]
     public void Deduplicate_NoDuplicates_PreservesAll()
     {

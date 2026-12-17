@@ -54,6 +54,19 @@ public class ServiceManagerServiceTests
         Assert.True(ServiceManagerService.GamingGuide.ContainsKey("SYSMAIN"));
     }
 
+    /// <summary>
+    /// The touch keyboard service is not advice to turn off on a desktop: Windows' text input runs through it (#3676).
+    /// </summary>
+    [Fact]
+    public void GamingGuide_TheTouchKeyboardService_IsAdvanced_AndSaysWhatGoesWithIt()
+    {
+        var (rec, reason) = ServiceManagerService.GamingGuide["TabletInputService"];
+
+        Assert.Equal("advanced", rec);
+        Assert.Contains("clipboard history", reason, StringComparison.Ordinal);
+        Assert.Contains("Start's search box", reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void GamingGuide_XboxServicesAreAdvanced()
     {

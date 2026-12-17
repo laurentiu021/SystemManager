@@ -427,7 +427,9 @@ anything a program registered, so both are undone by turning the switch back on:
   Windows keeps its own files in is treated as a system entry: hidden behind "Show system entries"
   and never touched by a preset. Other companies' add-ons inside the Windows folder, such as a
   graphics driver's, stay in the list. Presets only ever change plain menu entries, so one click
-  cannot block every add-on on the machine
+  cannot block every add-on on the machine. A menu entry whose label comes from a Windows file is a
+  system entry the same way; one whose label comes from a program's own file, or a Store app's, is
+  that program's and is named after its registry key
 - **"Applies to" column** — shows whether the entry affects Files, Folders, Files and folders,
   Desktop, or Directory Background
 - **HKCU fallback** — system-protected entries can be toggled via user-level registry override,
@@ -1256,6 +1258,9 @@ Answers "what is actually using my space?" by listing the biggest files in one p
   affects them.
   [Disk Analyzer](#disk-analyzer) still counts them, which is where to look if you want to know
   how much they take
+- Files stored online only, as OneDrive keeps a file it has freed the space of, are left out too:
+  they take no space on this PC, and deleting one in Explorer deletes it from OneDrive as well. The
+  result line says how many of at least the minimum size were left out
 - Lives beside [Disk Analyzer](#disk-analyzer) and [Duplicate Finder](#duplicate-finder) because
   all three answer the same question and none of them delete anything. It used to sit below Deep
   Cleanup's scan-and-delete list, where it was both hard to find and easy to mistake for part of
@@ -2338,7 +2343,8 @@ offers, "rate us" prompts:
   you've already tuned instead of selecting each one to find out
 - **Hybrid-CPU aware** — on Intel 12th-gen+ CPUs, P-cores and E-cores are
   detected and labelled (via `GetLogicalProcessorInformationEx`), with one-click
-  **P-cores** / **All cores** presets
+  **P-cores** / **All cores** presets. On a PC with more than 64 logical processors, the
+  cores of the first processor group are listed, the group a process's affinity applies to
 - **Safe and temporary** — affinity is per-running-process and reverts when the
   process exits; no admin for your own processes (changing another user's
   process is surfaced as needing admin, not a crash)
@@ -2462,8 +2468,8 @@ offers, "rate us" prompts:
 - Start, stop, disable, or enable services with confirmation dialogs. SysManager keeps responding
   while Windows starts or stops a service, a service that stops as soon as it starts is reported as
   a failed start straight away, and the filter chips' counts follow every change
-- **Stops and disables only services it knows** — SysManager rates 48 services by name (21
-  safe, 12 caution, 15 critical). Every other service is **Not rated**: a grey pill, because
+- **Stops and disables only services it knows** — SysManager rates 48 services by name (20
+  safe, 13 caution, 15 critical). Every other service is **Not rated**: a grey pill, because
   SysManager has not checked it, rather than the red one that means "this breaks Windows" — so
   red stays rare enough to mean something. A critical or not-rated service can be started and
   enabled but not stopped or disabled here, and the status line says why; services.msc is the

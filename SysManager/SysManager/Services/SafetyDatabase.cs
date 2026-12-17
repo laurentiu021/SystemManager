@@ -47,7 +47,6 @@ public static class SafetyDatabase
         ["lfsvc"] = "Geolocation Service — tracks device location. Disable for privacy unless apps need it.",
         ["RetailDemo"] = "Retail Demo Service — only for store display PCs. Always safe to disable.",
         ["wisvc"] = "Windows Insider Service — only needed if in Insider Program.",
-        ["TabletInputService"] = "Touch Keyboard and Handwriting — only needed on touchscreen devices.",
         ["Fax"] = "Windows Fax — only needed if you send faxes through a modem.",
         ["XblAuthManager"] = "Xbox Live Auth Manager — only needed for Xbox/Game Pass features.",
         ["XblGameSave"] = "Xbox Live Game Save — only needed for Xbox cloud saves.",
@@ -78,6 +77,9 @@ public static class SafetyDatabase
         ["LanmanWorkstation"] = "Workstation — SMB client. Disable if you don't access network shares.",
         ["Schedule"] = "Task Scheduler — many system tasks depend on this. Disabling can break maintenance.",
         ["WbioSrvc"] = "Windows Biometric Service — fingerprint and face sign-in (Windows Hello). Disable only if you sign in without them.",
+        // Rated safe as touchscreen-only, but on a desktop turning it off took typing in Start's search box, the emoji
+        // panel and clipboard history with it (#3676).
+        ["TabletInputService"] = "Touch Keyboard and Handwriting — on Windows 10 and some Windows 11 builds it also runs the emoji panel (Win+.), clipboard history (Win+V), the candidate window for Chinese, Japanese and Korean input, and typing in Start's search box. Disable only if you use none of them.",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     private static readonly FrozenDictionary<string, string> CriticalServices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

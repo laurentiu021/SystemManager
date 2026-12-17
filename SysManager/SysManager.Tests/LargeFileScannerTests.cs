@@ -265,6 +265,36 @@ public class LargeFileScannerTests : IDisposable
             + "folder line for its whole duration.");
     }
 
+    /// <summary>
+    /// A file stored online only is not listed, nor counted in the bytes scanned, and the scan says how many it left
+    /// out (#3632).
+    /// </summary>
+    /// <remarks>
+    /// OneDrive keeps a file it has freed the space of at its full length, so the tab listed cloud-only videos among
+    /// the biggest files on the drive, whose removal frees nothing. Marked here with the Offline attribute, the one of
+    /// the three a test can set on an ordinary file. A small one is left out too but not counted, since it would not
+    /// have been listed.
+    /// </remarks>
+    [Fact]
+    public async Task Scan_LeavesOutFilesStoredOnlineOnly_AndCountsTheOnesBigEnoughToList()
+    {
+        CreateFile("local.bin", 2000);
+        var online = CreateFile("online.bin", 3000);
+        File.SetAttributes(online, File.GetAttributes(online) | FileAttributes.Offline);
+        var smallOnline = CreateFile("small-online.bin", 100);
+        File.SetAttributes(smallOnline, File.GetAttributes(smallOnline) | FileAttributes.Offline);
+        var progress = new SyncProgress<LargeFileScanner.LargeFileProgress>();
+
+        var result = await _scanner.ScanAsync(_root, minSizeBytes: 500, top: 10, progress: progress);
+
+        Assert.Equal("local.bin", Assert.Single(result).Name);
+        var last = progress.Reports[^1];
+        Assert.Equal(1, last.FilesScanned);
+        Assert.Equal(2000, last.BytesScanned);
+        Assert.Equal(1, last.OnlineOnlySkipped);
+        Assert.Equal(3000, last.OnlineOnlyBytes);
+    }
+
     // ---------- LargeFileEntry model ----------
 
     [Fact]

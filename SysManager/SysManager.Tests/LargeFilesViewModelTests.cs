@@ -294,6 +294,50 @@ public class LargeFilesViewModelTests
         Assert.Equal(["a.iso", "b.iso"], vm.Files.Select(f => f.Name));
     }
 
+    /// <summary>
+    /// After a scan that left out files stored online only, the status line says how many and why (#3632).
+    /// </summary>
+    /// <remarks>
+    /// The scan ends only once the tab has taken its report, as on the window's thread, where the report is handled
+    /// before the scan's end: without a window, the report lands on a pool thread and could come after it.
+    /// </remarks>
+    [Fact]
+    public async Task AScanThatLeftOutOnlineOnlyFiles_SaysSo()
+    {
+        var reported = new TaskCompletionSource<IReadOnlyList<LargeFileEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+            (_, _, _, progress, ct) =>
+            {
+                progress?.Report(new Services.LargeFileScanner.LargeFileProgress(1, 600L * 1024 * 1024, "",
+                    OnlineOnlySkipped: 2, OnlineOnlyBytes: 3L * 1024 * 1024 * 1024));
+                return reported.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            });
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LargeFilesViewModel.FilesScanned) && vm.FilesScanned == 1)
+                reported.TrySetResult([Big("a.iso")]);
+        };
+        await vm.InitializationComplete;
+        vm.SelectedLocation = vm.ScanLocations[0];
+
+        await vm.ScanCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("Found 1 files", vm.ScanStatus, StringComparison.Ordinal);
+        Assert.Contains(" 2 files of that size (3", vm.ScanStatus, StringComparison.Ordinal);
+        Assert.Contains("are stored online only", vm.ScanStatus, StringComparison.Ordinal);
+        Assert.Contains("they take no space on this PC.", vm.ScanStatus, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DescribeOnlineOnly_SaysNothingForNone_AndSpeaksOfOneFileInTheSingular()
+    {
+        Assert.Equal("", LargeFilesViewModel.DescribeOnlineOnly(0, 0));
+        var one = LargeFilesViewModel.DescribeOnlineOnly(1, 1024L * 1024 * 1024);
+        Assert.StartsWith(" 1 file of that size (", one, StringComparison.Ordinal);
+        Assert.Contains("is stored online only", one, StringComparison.Ordinal);
+        Assert.EndsWith("was left out: it takes no space on this PC.", one, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task TheEmptyCard_SaysAScanIsRunning_ThenThatNothingWasThatLarge()
     {

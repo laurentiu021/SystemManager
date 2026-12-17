@@ -358,7 +358,7 @@ public sealed class AppFixture : IDisposable
     /// <remarks>
     /// For per-row buttons inside a DataGrid, which cannot carry a stable AutomationId — there is one
     /// per row, and an id must be unique — so their identity comes from a name built per item
-    /// ("Mark or unmark this service: Print Spooler"). The exact-match overload above cannot find those
+    /// ("Mark this service: Print Spooler"). The exact-match overload above cannot find those
     /// without knowing which service the machine happens to list first, which would make the test depend
     /// on the machine rather than on the app.
     /// </remarks>

@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using SysManager.Services;
 
 namespace SysManager.Tests;
@@ -189,5 +190,52 @@ public class CpuAffinityServiceTests
 
         Assert.False(changed);
         Assert.Equal("That process is no longer running.", error);
+    }
+
+    // ── More than one processor group (#3680) ──
+
+    /// <summary>
+    /// A RelationProcessorCore record as GetLogicalProcessorInformationEx lays it out on x64: Size at +4,
+    /// EfficiencyClass at +9, GroupMask[0].Mask at +32 and its Group at +40.
+    /// </summary>
+    private static void WriteCore(IntPtr buffer, int at, long mask, short group, byte efficiency)
+    {
+        Marshal.WriteInt32(buffer, at + 4, CoreRecordSize);
+        Marshal.WriteByte(buffer, at + 9, efficiency);
+        Marshal.WriteInt64(buffer, at + 32, mask);
+        Marshal.WriteInt16(buffer, at + 40, group);
+    }
+
+    private const int CoreRecordSize = 48;
+
+    /// <summary>
+    /// On a PC with two processor groups, each logical processor is listed once: those of group 0, which a process's
+    /// affinity mask names, and not group 1's under the same numbers (#3680).
+    /// </summary>
+    /// <remarks>
+    /// Windows numbers each group's mask bits from 0, and only the mask was read, so group 1's cores came back as 0 to
+    /// 63 again and ticking one pinned the process to group 0's core of that number.
+    /// </remarks>
+    [Fact]
+    public void ParseCores_WithTwoProcessorGroups_ListsEachIndexOnce_FromGroupZero()
+    {
+        Assert.Equal(8, IntPtr.Size);   // the offsets above are x64's, the only build SysManager ships
+        var length = CoreRecordSize * 4;
+        var buffer = Marshal.AllocHGlobal(length);
+        try
+        {
+            for (var i = 0; i < length; i++) Marshal.WriteByte(buffer, i, 0);
+            WriteCore(buffer, 0, mask: 0b0011, group: 0, efficiency: 1);
+            WriteCore(buffer, CoreRecordSize, mask: 0b1100, group: 0, efficiency: 1);
+            WriteCore(buffer, CoreRecordSize * 2, mask: 0b0011, group: 1, efficiency: 0);
+            WriteCore(buffer, CoreRecordSize * 3, mask: 0b1100, group: 1, efficiency: 0);
+
+            var cores = CpuAffinityService.ParseCores(buffer, (uint)length);
+
+            Assert.Equal([0, 1, 2, 3], cores.Select(c => c.LogicalIndex));
+            // Group 1's other efficiency class does not make group 0 read as hybrid.
+            Assert.All(cores, c => Assert.Equal("Standard", c.CoreType));
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
     }
 }

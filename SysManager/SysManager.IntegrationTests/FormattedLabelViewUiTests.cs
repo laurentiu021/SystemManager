@@ -141,8 +141,80 @@ public sealed class FormattedLabelViewUiTests
 
         StaHelper.Run(() => AssertMenuReads(RowMenu<ServicesView>(spooler),
             "Start Print Spooler", "Stop Print Spooler", "Disable Print Spooler", "Enable Print Spooler",
-            "Mark or unmark this service: Print Spooler"));
+            "Mark this service: Print Spooler"));
     }
+
+    /// <summary>
+    /// The Services row menu says "Unmark" for a marked row and "Mark" for the rest (#3641).
+    /// </summary>
+    [Fact]
+    public void Services_RowMenu_SaysUnmarkForAMarkedService()
+    {
+        var spooler = new ServiceEntry { Name = "Spooler", DisplayName = "Print Spooler", IsHighlighted = true };
+
+        StaHelper.Run(() => Assert.Equal("Unmark this service: Print Spooler",
+            RowMenu<ServicesView>(spooler)[^1].Header as string));
+    }
+
+    /// <summary>
+    /// A row's mark button is named for what pressing it does now, and says it again once pressed (#3641).
+    /// </summary>
+    /// <remarks>
+    /// Both states were called "Mark or unmark", so a screen reader never said which rows were marked, and System
+    /// Logs' name carried the whole event message. Read from the button the grid builds for the row, through UI
+    /// Automation, before and after the row is marked.
+    /// </remarks>
+    [Fact]
+    public void TheMarkButtons_SayWhetherTheRowIsMarked()
+    {
+        var spooler = new ServiceEntry { Name = "Spooler", DisplayName = "Print Spooler" };
+        var evt = new FriendlyEventEntry
+        {
+            ProviderName = "Service Control Manager",
+            EventId = 7036,
+            Timestamp = new DateTime(2026, 12, 17, 9, 30, 5, DateTimeKind.Local),
+            Message = "The Print Spooler service entered the stopped state, and a very long message follows.",
+        };
+
+        StaHelper.Run(() =>
+        {
+            var service = MarkButton<ServicesView>(spooler);
+            Assert.Equal(("Mark this service: Print Spooler", "Mark this service so it stays easy to find while you scroll"),
+                NameAndTip(service));
+            spooler.IsHighlighted = true;
+            service.UpdateLayout();
+            Assert.Equal(("Unmark this service: Print Spooler", "Unmark this service"), NameAndTip(service));
+
+            var logs = MarkButton<LogsView>(evt);
+            Assert.Equal(("Mark this event: Service Control Manager 7036 at 2026-12-17 09:30:05",
+                "Mark this event so it stays easy to find while you scroll"), NameAndTip(logs));
+            evt.IsHighlighted = true;
+            logs.UpdateLayout();
+            Assert.Equal(("Unmark this event: Service Control Manager 7036 at 2026-12-17 09:30:05", "Unmark this event"),
+                NameAndTip(logs));
+        });
+    }
+
+    /// <summary>The mark button <typeparamref name="TView"/>'s grid builds for <paramref name="row"/>, laid out.</summary>
+    private static Button MarkButton<TView>(object row) where TView : FrameworkElement, new()
+    {
+        AppResources.Ensure();
+        var template = Logical(new TView()).OfType<DataGrid>()
+            .SelectMany(g => g.Columns.OfType<DataGridTemplateColumn>())
+            .Select(c => c.CellTemplate)
+            .Single(t => t?.LoadContent() is Button b && System.Windows.Data.BindingOperations
+                .GetBinding(b, System.Windows.Controls.Primitives.ButtonBase.CommandProperty)?.Path.Path
+                == "DataContext.ToggleHighlightCommand")!;
+        var button = (Button)template.LoadContent();
+        var host = new Border { DataContext = row, Child = button };
+        host.Measure(new Size(200, 100));
+        host.Arrange(new Rect(0, 0, 200, 100));
+        host.UpdateLayout();
+        return button;
+    }
+
+    private static (string? Name, string? Tip) NameAndTip(Button button) =>
+        (UIElementAutomationPeer.CreatePeerForElement(button)?.GetName(), button.ToolTip as string);
 
     // ── Process Manager ────────────────────────────────────────────────────
 

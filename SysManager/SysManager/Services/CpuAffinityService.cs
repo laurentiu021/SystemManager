@@ -19,7 +19,7 @@ namespace SysManager.Services;
 /// no admin; other users' / elevated processes raise access-denied, surfaced cleanly.
 ///
 /// Scope: a single processor group (≤64 logical processors), which covers all consumer
-/// hybrid CPUs. Topology detection uses the kernel32 GetLogicalProcessorInformationEx
+/// hybrid CPUs. On a PC with more, only processor group 0 is listed (#3680). Topology detection uses the kernel32 GetLogicalProcessorInformationEx
 /// API via classic <c>[DllImport]</c> (the returned buffer is a variable-length record
 /// stream walked by each record's Size — not something the source generator marshals).
 /// </summary>
@@ -42,9 +42,11 @@ public sealed class CpuAffinityService : ICpuAffinityService
         catch (Win32Exception ex) { Log.Debug("CPU topology query failed: {Error}", ex.Message); }
         catch (DllNotFoundException ex) { Log.Debug("CPU topology API unavailable: {Error}", ex.Message); }
 
-        // Fallback: flat list, all Standard.
-        var list = new List<CpuCore>(LogicalProcessorCount);
-        for (int i = 0; i < LogicalProcessorCount; i++)
+        // Fallback: flat list, all Standard, and no more than one processor group's 64, which is all a mask can name:
+        // past that, MaskFromIndices and IsCoreInMask ignore an index, so a ticked core changed nothing (#3680).
+        var count = Math.Min(LogicalProcessorCount, 64);
+        var list = new List<CpuCore>(count);
+        for (int i = 0; i < count; i++)
             list.Add(new CpuCore(i, 0, "Standard"));
         return list;
     }
@@ -259,48 +261,67 @@ public sealed class CpuAffinityService : ICpuAffinityService
             if (!NativeMethods.GetLogicalProcessorInformationEx(NativeMethods.RelationProcessorCore, buffer, ref length))
                 return [];
 
-            var raw = new List<(int Index, byte Efficiency)>();
-            byte maxEff = 0, minEff = byte.MaxValue;
-
-            long offset = 0;
-            while (offset < length)
-            {
-                IntPtr record = buffer + (int)offset;
-                int size = Marshal.ReadInt32(record, NativeMethods.OffsetSize);
-                if (size <= 0 || offset + size > length) break; // guard against corrupt record
-
-                byte efficiency = Marshal.ReadByte(record, NativeMethods.OffsetEfficiencyClass);
-                long groupMask = IntPtr.Size == 8
-                    ? Marshal.ReadInt64(record, NativeMethods.OffsetGroupMask0)
-                    : Marshal.ReadInt32(record, NativeMethods.OffsetGroupMask0);
-
-                for (int bit = 0; bit < 64; bit++)
-                {
-                    if ((groupMask & (1L << bit)) != 0)
-                    {
-                        raw.Add((bit, efficiency));
-                        if (efficiency > maxEff) maxEff = efficiency;
-                        if (efficiency < minEff) minEff = efficiency;
-                    }
-                }
-                offset += size;
-            }
-
-            bool hybrid = maxEff != minEff;
-            var cores = new List<CpuCore>(raw.Count);
-            foreach (var (index, efficiency) in raw)
-            {
-                string label = !hybrid ? "Standard"
-                    : efficiency == maxEff ? "Performance" : "Efficiency";
-                cores.Add(new CpuCore(index, efficiency, label));
-            }
-            cores.Sort((a, b) => a.LogicalIndex.CompareTo(b.LogicalIndex));
-            return cores;
+            return ParseCores(buffer, length);
         }
         finally
         {
             Marshal.FreeHGlobal(buffer);
         }
+    }
+
+    /// <summary>
+    /// The logical processors of processor group 0 in a <c>RelationProcessorCore</c> record stream, each once, in order.
+    /// </summary>
+    /// <remarks>
+    /// Windows numbers each group's mask bits from 0, so on a PC with more than 64 logical processors group 1's cores
+    /// came back as 0 to 63 again: each index was listed twice, and ticking one of the second group pinned the process
+    /// to the first group's core of that number (#3680). <see cref="Process.ProcessorAffinity"/> is a mask of one
+    /// group, so the other groups' cores are left out rather than listed under a number that means another core.
+    /// </remarks>
+    /// <param name="buffer">The records, as <c>GetLogicalProcessorInformationEx</c> fills them.</param>
+    /// <param name="length">How many bytes of <paramref name="buffer"/> they take.</param>
+    internal static List<CpuCore> ParseCores(IntPtr buffer, uint length)
+    {
+        var raw = new List<(int Index, byte Efficiency)>();
+        byte maxEff = 0, minEff = byte.MaxValue;
+
+        long offset = 0;
+        while (offset < length)
+        {
+            IntPtr record = buffer + (int)offset;
+            int size = Marshal.ReadInt32(record, NativeMethods.OffsetSize);
+            if (size <= 0 || offset + size > length) break; // guard against corrupt record
+
+            offset += size;
+            // GROUP_AFFINITY.Group, the WORD after the mask.
+            if (Marshal.ReadInt16(record, NativeMethods.OffsetGroupMask0 + IntPtr.Size) != 0) continue;
+
+            byte efficiency = Marshal.ReadByte(record, NativeMethods.OffsetEfficiencyClass);
+            long groupMask = IntPtr.Size == 8
+                ? Marshal.ReadInt64(record, NativeMethods.OffsetGroupMask0)
+                : Marshal.ReadInt32(record, NativeMethods.OffsetGroupMask0);
+
+            for (int bit = 0; bit < 64; bit++)
+            {
+                if ((groupMask & (1L << bit)) != 0)
+                {
+                    raw.Add((bit, efficiency));
+                    if (efficiency > maxEff) maxEff = efficiency;
+                    if (efficiency < minEff) minEff = efficiency;
+                }
+            }
+        }
+
+        bool hybrid = maxEff != minEff;
+        var cores = new List<CpuCore>(raw.Count);
+        foreach (var (index, efficiency) in raw)
+        {
+            string label = !hybrid ? "Standard"
+                : efficiency == maxEff ? "Performance" : "Efficiency";
+            cores.Add(new CpuCore(index, efficiency, label));
+        }
+        cores.Sort((a, b) => a.LogicalIndex.CompareTo(b.LogicalIndex));
+        return cores;
     }
 
     private static class NativeMethods
@@ -312,7 +333,7 @@ public sealed class CpuAffinityService : ICpuAffinityService
         // (RelationProcessorCore variant) on x64.
         public const int OffsetSize = 4;            // DWORD Size at +4
         public const int OffsetEfficiencyClass = 9; // +8 Flags, +9 EfficiencyClass
-        public const int OffsetGroupMask0 = 32;     // GROUP_AFFINITY GroupMask[0].Mask
+        public const int OffsetGroupMask0 = 32;     // GROUP_AFFINITY GroupMask[0].Mask, then its WORD Group
 
         // No A/W variant (not a string function) → no EntryPoint suffix needed.
         [DllImport("kernel32.dll", SetLastError = true)]

@@ -122,4 +122,43 @@ public class FriendlyEventEntryDisplayTests
         var entry = new FriendlyEventEntry { Timestamp = new DateTime(2026, 4, 25, 14, 30, 45) };
         Assert.Equal("2026-04-25 14:30:45", entry.FullTimestamp);
     }
+
+    // ---------- MarkSubject (#3641) ----------
+
+    /// <summary>
+    /// The mark button names its event by source, event ID and time, not by the message, which it read out in full.
+    /// </summary>
+    [Fact]
+    public void MarkSubject_IsTheSourceTheIdAndTheTime_NotTheMessage()
+    {
+        var entry = new FriendlyEventEntry
+        {
+            ProviderName = "Service Control Manager",
+            EventId = 7036,
+            Timestamp = new DateTime(2026, 4, 25, 14, 30, 45),
+            Message = "The Print Spooler service entered the stopped state.",
+        };
+
+        Assert.Equal("Service Control Manager 7036 at 2026-04-25 14:30:45", entry.MarkSubject);
+    }
+
+    [Theory]
+    [InlineData("ProviderName")]
+    [InlineData("EventId")]
+    [InlineData("Timestamp")]
+    public void MarkSubject_IsRaisedWithWhatItIsMadeOf(string changed)
+    {
+        var entry = new FriendlyEventEntry();
+        var raised = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+        entry.PropertyChanged += (_, e) => raised.Enqueue(e.PropertyName);
+
+        switch (changed)
+        {
+            case "ProviderName": entry.ProviderName = "Disk"; break;
+            case "EventId": entry.EventId = 7; break;
+            default: entry.Timestamp = new DateTime(2026, 4, 25, 14, 30, 45); break;
+        }
+
+        Assert.Contains(nameof(FriendlyEventEntry.MarkSubject), raised);
+    }
 }

@@ -3331,7 +3331,12 @@ public partial class ArchitectureTests
                     .Concat(item.Elements().Where(e => e.Name.LocalName == "MenuItem.Header")
                         .SelectMany(e => e.Descendants())
                         .Where(e => e.Name.LocalName is "Binding" or "MultiBinding")
-                        .Select(e => "{Binding " + (string?)e.Attribute("Converter") + "}"));
+                        .Select(e => "{Binding " + (string?)e.Attribute("Converter") + "}"))
+                    // A header the item's own style sets, as Services' mark item does, one for each state (#3641).
+                    .Concat(item.Elements().Where(e => e.Name.LocalName == "MenuItem.Style")
+                        .SelectMany(e => e.Descendants())
+                        .Where(e => e.Name.LocalName == "Setter" && (string?)e.Attribute("Property") == "Header")
+                        .Select(e => (string?)e.Attribute("Value") ?? ""));
                 foreach (var header in headers.Where(h => h.StartsWith("{Binding", StringComparison.Ordinal)
                                                           || h.StartsWith("{MultiBinding", StringComparison.Ordinal)))
                 {
@@ -3342,8 +3347,9 @@ public partial class ArchitectureTests
             }
         }
 
-        // 8 when written: Process Manager's two, Services' five and Disk Analyzer's one.
-        Assert.True(bound >= 8, $"only {bound} menu headers bound to data were read, of 8, so this checks nothing.");
+        // 8 when written: Process Manager's two, Services' five and Disk Analyzer's one. 9 since Services' mark item
+        // sets its header in its style, once for each state (#3641).
+        Assert.True(bound >= 9, $"only {bound} menu headers bound to data were read, of 9, so this checks nothing.");
         Assert.True(offenders.Count == 0,
             "these menu headers come from data without the MenuHeader converter, so an underscore in the name is read "
             + "as an access key and is neither drawn nor announced. Bind them through "
@@ -14363,7 +14369,8 @@ public partial class ArchitectureTests
             e.Ancestors().Any(a => a.Name.LocalName == "DataTemplate");
 
         // The name a row control is announced by, wherever the markup gives it: the attribute, the property element
-        // a MultiBinding needs, or a Setter of the keyed Style it takes from the same file. Null when it has none.
+        // a MultiBinding needs, a Setter of its own Style, as a mark button's one name for each state is (#3641), or a
+        // Setter of the keyed Style it takes from the same file. Null when it has none.
         static string? RowNameOf(System.Xml.Linq.XElement e, System.Xml.Linq.XElement root)
         {
             var attribute = e.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name");
@@ -14374,6 +14381,10 @@ public partial class ArchitectureTests
                 return property.Descendants().Any(d => d.Name.LocalName is "Binding" or "MultiBinding")
                     ? "{Binding}"
                     : property.Value;
+            var own = e.Elements().Where(c => c.Name.LocalName == e.Name.LocalName + ".Style")
+                .SelectMany(c => c.Descendants().Where(d => d.Name.LocalName == "Setter"))
+                .FirstOrDefault(s => (string?)s.Attribute("Property") == "AutomationProperties.Name");
+            if (own is not null) return (string?)own.Attribute("Value") ?? "";
 
             if ((string?)e.Attribute("Style") is { } style
                 && style.StartsWith("{StaticResource ", StringComparison.Ordinal) && style.EndsWith('}'))
@@ -18873,7 +18884,7 @@ public partial class ArchitectureTests
     private static partial Regex ExposedNameAttribute();
 
     /// <summary>
-    /// The literal template inside a bound name, e.g. <c>StringFormat='Mark or unmark this service: {0}'</c>.
+    /// The literal template inside a bound name, e.g. <c>StringFormat='Mark this service: {0}'</c>.
     /// </summary>
     /// <remarks>
     /// Missing this is what made the guard's first run report a false positive on a name the app genuinely

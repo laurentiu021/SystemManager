@@ -188,7 +188,7 @@ public sealed partial class ContextMenuService : IContextMenuService
                         var registryPath = $@"HKCR\{subKey}\{entryName}";
 
                         // Resolve a user-friendly display name
-                        var friendlyName = GetFriendlyName(displayName, command, isLabel);
+                        var friendlyName = GetFriendlyName(displayName, command, isLabel, entryName);
 
                         entries.Add(new ContextMenuEntry
                         {
@@ -1160,7 +1160,12 @@ public sealed partial class ContextMenuService : IContextMenuService
     /// "Intelli J IDEA", "PyCharm" read "Py Charm" and "Code - Insiders" lost its dash. Only a key name, which is an
     /// identifier, is split.
     /// </param>
-    internal static string GetFriendlyName(string rawName, string command, bool isLabel = false)
+    /// <param name="keyName">
+    /// The verb's key name, which names a program's own indirect string (<c>@module,-id</c> from outside Windows'
+    /// folders, or a packaged app's <c>@{…}</c>). Such a string is not resolved, because resolving it means loading
+    /// the program's module into this process, and it is not Windows', so it is not called "(System)" (#3658).
+    /// </param>
+    internal static string GetFriendlyName(string rawName, string command, bool isLabel = false, string? keyName = null)
     {
         // 1. Check exact match in known names
         if (KnownNames.TryGetValue(rawName, out var known))
@@ -1171,6 +1176,12 @@ public sealed partial class ContextMenuService : IContextMenuService
         {
             if (KnownResourceStrings.TryGetValue(rawName, out var resourceName))
                 return resourceName;
+
+            // A program's own string: named by its key, as an identifier is, or shown as written without a key.
+            if (!IsWindowsIndirectString(rawName))
+                return string.IsNullOrWhiteSpace(keyName) || keyName.StartsWith('@')
+                    ? rawName
+                    : GetFriendlyName(keyName, command);
 
             // Try to extract a meaningful name from DLL resource references
             // Format: @C:\Windows\System32\display.dll,-4
@@ -1215,10 +1226,13 @@ public sealed partial class ContextMenuService : IContextMenuService
     /// <summary>
     /// Determines if an entry is a system/internal entry based on its raw name.
     /// </summary>
-    private static bool IsSystemEntry(string rawName)
-    {
-        return rawName.StartsWith('@') || rawName.StartsWith('.');
-    }
+    /// <remarks>
+    /// An indirect string is judged by its module, as a MUIVerb is (#2822): every one counted as Windows', so a
+    /// program's verb labelled through its own module was hidden with Windows' entries and left on by both presets,
+    /// while the same string in MUIVerb counted as the program's (#3658).
+    /// </remarks>
+    private static bool IsSystemEntry(string rawName) =>
+        rawName.StartsWith('@') ? IsWindowsIndirectString(rawName) : rawName.StartsWith('.');
 
     /// <summary>
     /// Whether <paramref name="value"/> is an indirect string, <c>@module,-id</c>, from one of Windows' own

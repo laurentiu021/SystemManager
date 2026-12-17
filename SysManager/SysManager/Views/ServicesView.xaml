@@ -191,9 +191,20 @@
                                           Command="{Binding PlacementTarget.Tag.EnableServiceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                           CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                 <Separator/>
-                                <MenuItem Header="{Binding PlacementTarget.DataContext.DisplayName, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource MenuHeader}, ConverterParameter='Mark or unmark this service: {0}'}"
-                                          Command="{Binding PlacementTarget.Tag.ToggleHighlightCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Command="{Binding PlacementTarget.Tag.ToggleHighlightCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <!-- Named for what choosing it does now, as the row's mark button is (#3641). -->
+                                    <MenuItem.Style>
+                                        <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                            <Setter Property="Header" Value="{Binding PlacementTarget.DataContext.DisplayName, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource MenuHeader}, ConverterParameter='Mark this service: {0}'}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding PlacementTarget.DataContext.IsHighlighted, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True">
+                                                    <Setter Property="Header" Value="{Binding PlacementTarget.DataContext.DisplayName, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource MenuHeader}, ConverterParameter='Unmark this service: {0}'}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </MenuItem.Style>
+                                </MenuItem>
                             </ContextMenu>
                         </Setter.Value>
                     </Setter>
@@ -210,12 +221,24 @@
                 <DataGridTemplateColumn Header="" Width="46" MinWidth="46" CanUserSort="False" CanUserResize="False">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <Button Style="{StaticResource GhostButton}" Padding="6,2"
+                            <Button Padding="6,2"
                                     Command="{Binding DataContext.ToggleHighlightCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
-                                    AutomationProperties.Name="{Binding DisplayName, StringFormat='Mark or unmark this service: {0}'}"
-                                    ToolTip="Mark this service so it stays easy to find while you scroll"
                                     VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <!-- Named for what pressing it does now. One name for both states never said which rows
+                                     were marked (#3641). -->
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName, StringFormat='Mark this service: {0}'}"/>
+                                        <Setter Property="ToolTip" Value="Mark this service so it stays easy to find while you scroll"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
+                                                <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName, StringFormat='Unmark this service: {0}'}"/>
+                                                <Setter Property="ToolTip" Value="Unmark this service"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <TextBlock FontFamily="Segoe Fluent Icons,Segoe MDL2 Assets" FontSize="14">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">

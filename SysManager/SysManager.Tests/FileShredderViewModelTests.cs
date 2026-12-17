@@ -152,7 +152,7 @@ public class FileShredderViewModelTests
         {
             var dialog = Substitute.For<IDialogService>();
             dialog.PickFolder(Arg.Any<string>()).Returns(folder);
-            var vm = new FileShredderViewModel(new FileShredderService(), dialog, folderSize: _ =>
+            var vm = new FileShredderViewModel(new FileShredderService(), dialog, folderSize: (_, _) =>
             {
                 released.Task.Wait(TimeSpan.FromSeconds(10));
                 returned.TrySetResult();
@@ -173,6 +173,103 @@ public class FileShredderViewModelTests
             await returned.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await vm.AddFolderCommand.ExecutionTask!;
             Assert.Equal(42, Assert.Single(vm.Items).SizeBytes);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>
+    /// A folder the shred would refuse is refused when it is added, in the shred's own words, without sizing it
+    /// (#3702).
+    /// </summary>
+    /// <remarks>
+    /// A drive, a folder holding Windows' own or the profile was sized first, by walking all of it, which took minutes
+    /// with nothing to stop it, and was refused only at Shred All. Here the drive the temporary folder is on.
+    /// </remarks>
+    [Fact]
+    public async Task AddFolder_OfAFolderTheShredRefuses_RefusesItWithoutSizingIt()
+    {
+        var drive = Path.GetPathRoot(Path.GetTempPath())!;
+        var sized = 0;
+        var dialog = Substitute.For<IDialogService>();
+        dialog.PickFolder(Arg.Any<string>()).Returns(drive);
+        var vm = new FileShredderViewModel(new FileShredderService(), dialog, folderSize: (_, _) =>
+        {
+            Interlocked.Increment(ref sized);
+            return 1;
+        });
+
+        await vm.AddFolderCommand.ExecuteAsync(null);
+
+        // In the words the shred itself would have refused it with.
+        var refusal = Assert.Throws<System.Security.SecurityException>(
+            () => new FileShredderService().ValidatePath(drive, requireCanonical: true)).Message;
+        Assert.Equal(0, Volatile.Read(ref sized));
+        Assert.Empty(vm.Items);
+        Assert.Equal($"\"{drive}\" was not added: {refusal}", vm.StatusMessage);
+    }
+
+    /// <summary>
+    /// The sizing of a folder being added shows as busy, Escape stops it, and a stopped sizing queues nothing (#3702).
+    /// </summary>
+    [Fact]
+    public async Task AddFolder_ASizingStoppedWithEscape_QueuesNothing()
+    {
+        var folder = Directory.CreateTempSubdirectory("smtest_shredder_stop_").FullName;
+        try
+        {
+            using var entered = new ManualResetEventSlim();
+            var dialog = Substitute.For<IDialogService>();
+            dialog.PickFolder(Arg.Any<string>()).Returns(folder);
+            var vm = new FileShredderViewModel(new FileShredderService(), dialog, folderSize: (_, ct) =>
+            {
+                entered.Set();
+                // Bounded, so a sizing nothing stops fails the test instead of hanging the suite.
+                ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(10));
+                return 42;
+            });
+
+            vm.AddFolderCommand.Execute(null);
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "the folder was never sized");
+            Assert.True(vm.IsBusy);
+            Assert.True(vm.IsProgressIndeterminate);
+            Assert.Same(vm.CancelCommand, vm.EscapeCancel);
+
+            vm.EscapeCancel!.Execute(null);
+            await vm.AddFolderCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Empty(vm.Items);
+            Assert.False(vm.IsBusy);
+            Assert.Null(vm.EscapeCancel);
+            Assert.StartsWith("Stopped reading", vm.StatusMessage, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>Closing the tab stops the sizing of a folder being added (#3702).</summary>
+    [Fact]
+    public async Task Dispose_StopsTheSizingOfAFolderBeingAdded()
+    {
+        var folder = Directory.CreateTempSubdirectory("smtest_shredder_close_").FullName;
+        try
+        {
+            using var entered = new ManualResetEventSlim();
+            var stopped = false;
+            var dialog = Substitute.For<IDialogService>();
+            dialog.PickFolder(Arg.Any<string>()).Returns(folder);
+            var vm = new FileShredderViewModel(new FileShredderService(), dialog, folderSize: (_, ct) =>
+            {
+                entered.Set();
+                stopped = ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(10));
+                return 42;
+            });
+
+            vm.AddFolderCommand.Execute(null);
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "the folder was never sized");
+            vm.Dispose();
+            await vm.AddFolderCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.True(stopped, "closing the tab left the sizing running");
+            Assert.Empty(vm.Items);
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
@@ -211,7 +308,7 @@ public class FileShredderViewModelTests
         using var activity = new ActivityLogScope();
         try
         {
-            var vm = new FileShredderViewModel(new FileShredderService(), dialog, folderSize: _ =>
+            var vm = new FileShredderViewModel(new FileShredderService(), dialog, folderSize: (_, _) =>
             {
                 sizingReleased.Task.Wait(TimeSpan.FromSeconds(10));
                 return content.Length;
@@ -387,6 +484,9 @@ public class FileShredderViewModelTests
     /// A folder the shred refuses as a whole, your Documents say, destroys nothing inside it, so a file inside it
     /// stays queued on its own rather than being said to go with the folder.
     /// </summary>
+    /// <remarks>
+    /// Since #3702 the folder itself is refused when it is added, so only the file is queued.
+    /// </remarks>
     [Fact]
     public async Task AFileInsideAFolderTheShredRefuses_IsStillQueued()
     {
@@ -400,7 +500,7 @@ public class FileShredderViewModelTests
             await vm.AddFolderCommand.ExecuteAsync(null);
             vm.AddFilesCommand.Execute(null);
 
-            Assert.Equal(2, vm.Items.Count);
+            Assert.Equal(inside, Assert.Single(vm.Items).Path);
             Assert.DoesNotContain("shredded with", vm.StatusMessage, StringComparison.Ordinal);
         }
         finally { Directory.Delete(held, recursive: true); }
@@ -1115,7 +1215,7 @@ public class FileShredderViewModelTests
         {
             Symlinks.RequireJunction(link, real);
 
-            Assert.Equal(1234, FileShredderViewModel.FolderSize(Path.Combine(link, "inner")));
+            Assert.Equal(1234, FileShredderViewModel.FolderSize(Path.Combine(link, "inner"), CancellationToken.None));
         }
         finally { Symlinks.RemoveLinkThenTree(link, real); }
     }
@@ -1166,7 +1266,7 @@ public class FileShredderViewModelTests
     /// <paramref name="oneDrive"/>.</summary>
     private static FileShredderViewModel InOneDriveVm(
         string oneDrive, IDialogService dialog, FileShredderService? service = null) =>
-        new(service ?? new FileShredderService(), dialog, folderSize: _ => 1, oneDriveRoots: () => [oneDrive]);
+        new(service ?? new FileShredderService(), dialog, folderSize: (_, _) => 1, oneDriveRoots: () => [oneDrive]);
 
     private static IDialogService PickingFiles(params string[][] picks)
     {

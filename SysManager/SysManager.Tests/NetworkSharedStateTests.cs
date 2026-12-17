@@ -386,6 +386,59 @@ public class NetworkSharedStateTests
         Assert.Equal(2, state.TraceBuffers["google.com"].Count);
     }
 
+    /// <summary>A Ping target switched off takes its hops off the Hops table, and they do not come back (#3719).</summary>
+    [Fact]
+    public void ATargetSwitchedOff_TakesItsHopsOffTheTable_AndTheyDoNotComeBack()
+    {
+        using var state = NewState();
+        var google = Assert.Single(state.Targets, t => t.Host == "google.com");   // the Global preset's
+        state.ApplyRoute("google.com", Route("192.0.2.1"));
+        Assert.NotEmpty(state.TracerouteHops);
+
+        google.IsEnabled = false;
+        Assert.Empty(state.TracerouteHops);
+
+        // A later refresh, as another route brings, lists it no more.
+        var other = Route("198.51.100.7");
+        state.ApplyRoute("bbc.co.uk", other);
+        Assert.Equal(other, state.TracerouteHops);
+    }
+
+    /// <summary>
+    /// A route the monitor finished for a target switched off or removed before the route reached the window is
+    /// dropped, and the host traced by hand keeps its place (#3719).
+    /// </summary>
+    /// <remarks>
+    /// The monitor checks the target on its own thread, and the route was applied later on the window's without a
+    /// second look: a removed target's route took the hand-traced host's line and rows.
+    /// </remarks>
+    [Fact]
+    public void ARouteThatArrivesAfterItsTargetWentAway_IsDropped()
+    {
+        var queued = new Queue<Action>();
+        using var state = new NetworkSharedState(new Services.PingMonitorService(), new Services.TracerouteService(),
+            new Services.TracerouteMonitorService(), new Services.SpeedTestService(new Services.PowerShellRunner()),
+            new Services.NetworkRepairService(new Services.PowerShellRunner()), () => null, queued.Enqueue);
+        void RunQueued() { while (queued.TryDequeue(out var a)) a(); }
+        RunQueued();
+        var byHand = Route("203.0.113.9");
+        state.ApplyRoute("bbc.co.uk", byHand);   // traced by hand on Traceroute
+        state.AddTarget("Custom", "custom.example", isCustom: true);
+        var custom = Assert.Single(state.Targets, t => t.Host == "custom.example");
+        var google = Assert.Single(state.Targets, t => t.Host == "google.com");
+
+        state.OnRouteCompleted("custom.example", Route("192.0.2.1"));
+        state.OnRouteCompleted("google.com", Route("192.0.2.2"));
+        state.RemoveTarget(custom);
+        google.IsEnabled = false;
+        RunQueued();
+
+        Assert.Equal(byHand, state.TracerouteHops);
+        Assert.Equal(1, LinesFor(state, "bbc.co.uk"));
+        Assert.Equal(0, LinesFor(state, "custom.example"));
+        Assert.False(state.LatestRoutes.ContainsKey("google.com"));
+    }
+
     [Fact]
     public void AddingTheTracedHostAsATarget_LeavesItOneLine()
     {

@@ -10,6 +10,31 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.78] - 2026-12-17
+
+**Display Profiles no longer changes a display's mode when it cannot put the old one back, File Shredder refuses a folder it will not shred as soon as it is added instead of reading all of it first, Notification Blocker keeps a switch you flip while it reads the list again, and Traceroute's table drops the route of a Ping target you switch off or remove.**
+
+### Fixed
+- Display Profiles changes nothing when it cannot read the mode the display runs at. It applied the new mode anyway
+  and promised the old one would come back if Keep was not pressed, then at the end of the countdown put nothing
+  back and said it had reverted, while the display stayed on the new mode (#3708). It now says it could not read
+  the current mode and leaves the display as it was. A countdown that ends with nothing to put back says the revert
+  failed and how to recover. Present since 1.37.0.
+- File Shredder's Add Folder checks first whether the shred would accept the folder. A whole drive, a folder that
+  holds Windows' own folders, or your profile and its main folders were read file by file to show their size, which
+  on a large drive took minutes with nothing to stop it, and then refused only when Shred All ran (#3702). They are
+  now refused at once, in the same words. Reading the size of any other folder shows the progress bar, Escape stops
+  it and leaves the folder out, and closing the tab stops it too. Present since 1.136.169.
+- Notification Blocker keeps a switch you flip while it reads the senders again, which it does each time the tab is
+  shown and when game mode ends. The read replaced every row when it finished, so the switch went back with nothing
+  pending, and Apply pressed meanwhile was undone on screen by the older read, leaving the tab showing an app allowed
+  that Windows had muted (#3715). The read now updates the rows in place and leaves a changed switch as you set it,
+  the main switch included, and Apply, Discard and Refresh wait for it to finish. Present since 1.137.20.
+- Traceroute's Hops table drops the route of a Ping target you switch off. Its rows stayed, and came back each time
+  the table was refreshed, while its line on the chart was empty and it was no longer traced. A route that finished
+  just as its target was switched off or removed is dropped too: for a removed target it took the place of the host
+  you had traced by hand on Traceroute, line and rows (#3719). Present since 0.19.0.
+
 ## [1.137.77] - 2026-12-17
 
 **Large Files no longer lists files kept only in OneDrive, Services no longer calls the touch keyboard service safe to turn off, CPU Core Affinity lists each core once on PCs with more than 64 logical processors, Right-Click Menu stops treating some programs' entries as part of Windows, and the mark buttons in System Logs and Services tell a screen reader whether a row is marked.**

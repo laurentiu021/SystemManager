@@ -421,6 +421,32 @@ public class DisplayProfileViewModelTests
         return vm;
     }
 
+    /// <summary>
+    /// Apply changes nothing when it cannot read the mode the display runs at, since the countdown would have nothing
+    /// to put back (#3708).
+    /// </summary>
+    /// <remarks>
+    /// It applied the new mode anyway and promised the previous one would come back. At the end of the countdown it put
+    /// nothing back and said it had reverted, while the display stayed on the new mode.
+    /// </remarks>
+    [Fact]
+    public async Task Apply_WhenTheCurrentModeCannotBeRead_ChangesNothing_AndSaysSo()
+    {
+        var service = Applying(Laptop);
+        // The mode load reads 60 Hz; the read Apply makes of the mode to go back to fails.
+        service.GetCurrentMode(Laptop.DeviceName).Returns(At60, (DisplayMode?)null);
+        var vm = await Loaded(service);
+        vm.SelectedMode = At144;
+
+        await vm.ApplyCommand.ExecuteAsync(null);
+
+        service.DidNotReceive().TryApplyMode(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>(),
+            out Arg.Any<string>());
+        Assert.False(vm.IsAwaitingConfirm);
+        Assert.Equal(DisplayProfileViewModel.CannotReadTheCurrentMode, vm.StatusMessage);
+        Assert.True(vm.ApplyCommand.CanExecute(null), "Apply stayed off after a change that never started");
+    }
+
     [Fact]
     public async Task Apply_IsOff_WhileARevertPutsThePreviousModeBack()
     {

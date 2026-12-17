@@ -3,6 +3,7 @@
 // License: MIT
 
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -22,9 +23,7 @@ namespace SysManager.Services;
 /// </summary>
 public sealed partial class IconExtractorService
 {
-    private static readonly ConcurrentDictionary<string, ImageSource?> _cache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Queue<string> _insertionOrder = new();
-    private static readonly Lock _evictionLock = new();
+    private static readonly EvictingCache<ImageSource?> _cache = new(() => MaxCacheSize);
 
     /// <summary>Maximum number of cached icons before eviction kicks in.</summary>
     public static int MaxCacheSize { get; set; } = 500;
@@ -47,20 +46,11 @@ public sealed partial class IconExtractorService
         if (string.IsNullOrEmpty(normalized))
             return _appFallback.Value;
 
-        if (_cache.TryGetValue(normalized, out var cached))
+        if (_cache.TryGet(normalized, out var cached))
             return cached;
 
         var icon = ExtractIcon(normalized);
-
-        lock (_evictionLock)
-        {
-            if (_cache.TryAdd(normalized, icon))
-                _insertionOrder.Enqueue(normalized);
-
-            while (_cache.Count > MaxCacheSize && _insertionOrder.TryDequeue(out var oldest))
-                _cache.TryRemove(oldest, out _);
-        }
-
+        _cache.Add(normalized, icon);
         return icon;
     }
 
@@ -169,7 +159,54 @@ public sealed partial class IconExtractorService
     {
         if (string.IsNullOrWhiteSpace(filePath)) return false;
         var normalized = NormalizePath(filePath);
-        return !string.IsNullOrEmpty(normalized) && _cache.ContainsKey(normalized);
+        return !string.IsNullOrEmpty(normalized) && _cache.Contains(normalized);
+    }
+
+    /// <summary>Entries kept by key, the oldest given up first once there are more than the limit.</summary>
+    /// <remarks>
+    /// The entries and the order they were added in change together, under one lock. The icon cache emptied its entries
+    /// and left their order, so once it filled again it gave up an entry added after the emptying in place of an older
+    /// one, and the keys emptied stayed in the order for good (#3616). An instance, not the shared statics, so a test
+    /// can fill one to its limit without touching the icons every other test reads.
+    /// </remarks>
+    /// <typeparam name="T">What is kept for each key.</typeparam>
+    internal sealed class EvictingCache<T>(Func<int> limit)
+    {
+        private readonly ConcurrentDictionary<string, T> _entries = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Queue<string> _order = new();
+        private readonly Lock _lock = new();
+
+        /// <summary>How many entries are kept.</summary>
+        public int Count => _entries.Count;
+
+        /// <summary>The entry kept for <paramref name="key"/>, if there is one.</summary>
+        public bool TryGet(string key, [MaybeNullWhen(false)] out T value) => _entries.TryGetValue(key, out value);
+
+        /// <summary>Whether an entry is kept for <paramref name="key"/>.</summary>
+        public bool Contains(string key) => _entries.ContainsKey(key);
+
+        /// <summary>Keeps <paramref name="value"/> unless <paramref name="key"/> has an entry, then gives up the oldest past the limit.</summary>
+        public void Add(string key, T value)
+        {
+            lock (_lock)
+            {
+                if (_entries.TryAdd(key, value))
+                    _order.Enqueue(key);
+
+                while (_entries.Count > limit() && _order.TryDequeue(out var oldest))
+                    _entries.TryRemove(oldest, out _);
+            }
+        }
+
+        /// <summary>Gives up every entry, and the order they were added in.</summary>
+        public void Clear()
+        {
+            lock (_lock)
+            {
+                _entries.Clear();
+                _order.Clear();
+            }
+        }
     }
 
     // ── Core extraction ──

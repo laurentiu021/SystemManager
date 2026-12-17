@@ -199,10 +199,12 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
 
     /// <summary>Builds the Disk Analyzer tab over the chosen folder's preset history.</summary>
     /// <param name="dialog">Defaults to <see cref="DialogService.Instance"/> (#2860).</param>
+    /// <param name="presetPaths">Lists the drives and folders the box offers; the PC's own unless a test holds it.</param>
     public DiskAnalyzerViewModel(
         DiskAnalyzerService service, DiskScanHistoryService history, DiskAnalyzerPreferenceService? preferences = null,
-        IDialogService? dialog = null, Func<bool>? isElevated = null)
+        IDialogService? dialog = null, Func<bool>? isElevated = null, Func<List<string>>? presetPaths = null)
     {
+        _presetPaths = presetPaths ?? EnumeratePresetPaths;
         _elevated = (isElevated ?? AdminHelper.IsElevated)();
         _service = service;
         _history = history;
@@ -232,12 +234,20 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
         InitializeAsync(PopulatePresetsAsync);
     }
 
+    private readonly Func<List<string>> _presetPaths;
+
+    /// <summary>Lists the drives and folders the box offers, and puts the first in the box while it is empty.</summary>
+    /// <remarks>
+    /// Only while it is empty: the list can arrive after a folder was typed and analysed, and it replaced that folder
+    /// with the first drive, so the results said one folder and the box another, and Up and Analyze went from the
+    /// drive (#3688).
+    /// </remarks>
     private async Task PopulatePresetsAsync()
     {
-        var paths = await Task.Run(EnumeratePresetPaths).ConfigureAwait(true);
+        var paths = await Task.Run(_presetPaths).ConfigureAwait(true);
         foreach (var p in paths)
             PresetPaths.Add(p);
-        if (PresetPaths.Count > 0)
+        if (PresetPaths.Count > 0 && string.IsNullOrWhiteSpace(SelectedPath))
             SelectedPath = PresetPaths[0];
     }
 

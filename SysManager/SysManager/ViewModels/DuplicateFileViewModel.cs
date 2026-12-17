@@ -131,9 +131,11 @@ public sealed partial class DuplicateFileViewModel : ViewModelBase
 
     /// <summary>Builds the Duplicate Finder tab over its known-folder presets.</summary>
     /// <param name="dialog">Defaults to <see cref="DialogService.Instance"/> (#2860).</param>
+    /// <param name="presetFolders">Lists the folders the box offers; the PC's own unless a test holds it.</param>
     public DuplicateFileViewModel(DuplicateFileService service, IDialogService? dialog = null,
-                                  Func<bool>? isElevated = null)
+                                  Func<bool>? isElevated = null, Func<List<string>>? presetFolders = null)
     {
+        _presetFolders = presetFolders ?? EnumeratePresetFolders;
         _elevated = (isElevated ?? AdminHelper.IsElevated)();
         _service = service;
         _dialog = dialog ?? DialogService.Instance;
@@ -153,12 +155,19 @@ public sealed partial class DuplicateFileViewModel : ViewModelBase
         InitializeAsync(PopulatePresetsAsync);
     }
 
+    private readonly Func<List<string>> _presetFolders;
+
+    /// <summary>Lists the folders the box offers, and puts the first in the box while it is empty.</summary>
+    /// <remarks>
+    /// Only while it is empty: the list can arrive after a folder was typed, and it replaced that folder with the first
+    /// one offered (#3688).
+    /// </remarks>
     private async Task PopulatePresetsAsync()
     {
-        var folders = await Task.Run(EnumeratePresetFolders).ConfigureAwait(true);
+        var folders = await Task.Run(_presetFolders).ConfigureAwait(true);
         foreach (var f in folders)
             PresetFolders.Add(f);
-        if (PresetFolders.Count > 0)
+        if (PresetFolders.Count > 0 && string.IsNullOrWhiteSpace(SelectedFolder))
             SelectedFolder = PresetFolders[0];
     }
 

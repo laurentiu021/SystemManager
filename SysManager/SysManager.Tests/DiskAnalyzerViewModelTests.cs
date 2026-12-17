@@ -36,6 +36,37 @@ public class DiskAnalyzerViewModelTests
     private static DiskAnalyzerPreferenceService TempPreferences(string? dir = null) =>
         new(dir ?? Path.Combine(Path.GetTempPath(), "SysManagerDiskPrefVm_" + Guid.NewGuid().ToString("N")));
 
+    /// <summary>
+    /// A folder typed before the drive list arrives stays in the box, and an empty box gets the first drive (#3688).
+    /// The list put its first drive in the box whatever was there, so a folder typed and analysed was replaced by the
+    /// drive, and Up and Analyze went from there.
+    /// </summary>
+    [Fact]
+    public async Task AFolderTypedBeforeTheDrivesAreListed_StaysInTheBox()
+    {
+        using var release = new ManualResetEventSlim();
+        var vm = new DiskAnalyzerViewModel(new DiskAnalyzerService(),
+            new DiskScanHistoryService(Path.Combine(Path.GetTempPath(), "SysManagerDiskHistVm_" + Guid.NewGuid().ToString("N"))),
+            TempPreferences(), presetPaths: () =>
+            {
+                Assert.True(release.Wait(TimeSpan.FromSeconds(10)), "the test never released the drive list");
+                return [@"C:\", @"D:\"];
+            });
+        vm.SelectedPath = @"C:\Users";
+
+        release.Set();
+        await vm.InitializationComplete.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(@"C:\Users", vm.SelectedPath);
+        Assert.Equal([@"C:\", @"D:\"], vm.PresetPaths);
+
+        var empty = new DiskAnalyzerViewModel(new DiskAnalyzerService(),
+            new DiskScanHistoryService(Path.Combine(Path.GetTempPath(), "SysManagerDiskHistVm_" + Guid.NewGuid().ToString("N"))),
+            TempPreferences(), presetPaths: () => [@"C:\", @"D:\"]);
+        await empty.InitializationComplete.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(@"C:\", empty.SelectedPath);
+    }
+
     [Fact]
     public void Constructor_InitialState_IsCorrect()
     {

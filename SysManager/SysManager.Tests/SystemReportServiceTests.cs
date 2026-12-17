@@ -17,7 +17,8 @@ namespace SysManager.Tests;
 /// </summary>
 public class SystemReportServiceTests
 {
-    private static SystemReportData Sample(
+    /// <summary>A report as the gather makes one; the System Report tab's tests show and export it too.</summary>
+    internal static SystemReportData Sample(
         IReadOnlyList<GpuReportInfo>? gpus = null,
         string? motherboard = null,
         IReadOnlyList<DiskReportInfo>? disks = null,

@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.97] - 2026-12-17
+
+**System Report saves the report you see, Large Files shows a scan has started the moment you press Scan, and Disk Analyzer and Duplicate Finder keep the folder you typed.**
+
+### Fixed
+- **Program icons: emptying the icon cache left its order behind** (#3616). The cache of program icons that Process Manager, Startup Manager, Uninstaller and the other tabs share gives up its oldest icon once it holds 500. Emptying it removed the icons but not the order they were added in, so the next time it filled, it gave up an icon added after the emptying in place of an older one, and the names of every icon emptied stayed in the order for good. The icons and their order are now emptied together. Present since 1.18.2.
+- **System Report: an export gathered a new report instead of saving the one on screen** (#3619). Generate showed a report and Copy copied it, but each of the three exports gathered the whole report again, so the saved file could differ from the one you read and copied in uptime, free space, memory use, the health score and the recent problems, and every export took as long as Generate. Each export now saves the report on screen, at once. Present since 1.21.0.
+- **Large Files: Scan checked the location on the window's thread** (#3622). Before a scan started, Scan, and F5, checked that the location was still there and not reached through a link, on the window's thread and before anything showed. A Documents, Desktop or Downloads folder redirected to a share that could not be reached froze the window until the share timed out. The scan now shows as running from the click, and the checks run off the window's thread. Present since 1.136.81.
+- **Disk Analyzer, Duplicate Finder: the list of drives replaced a folder you had typed** (#3688). The tabs list their drives and folders off the window's thread, and when the list arrived it put its first entry in the folder box whatever was there. A folder typed and analysed before then was replaced by the first drive while its own results were shown, so Up did nothing and Analyze measured the whole drive. The first entry now fills the box only while it is empty. Present since 1.33.15.
+
 ## [1.137.96] - 2026-12-17
 
 **File Shredder's bar moves while a folder's files are overwritten, and adding many files at once no longer holds the window.**

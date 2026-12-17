@@ -224,10 +224,14 @@ public class LargeFilesViewModelTests
 
         public List<(string Root, long MinBytes)> Asked { get; } = [];
 
+        /// <summary>Completes when the tab asks for a scan: past its checks of the location, which run off the calling thread.</summary>
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public Task<IReadOnlyList<LargeFileEntry>> ScanAsync(string root, long minBytes, int top,
             IProgress<Services.LargeFileScanner.LargeFileProgress>? progress, CancellationToken ct)
         {
             lock (Asked) Asked.Add((root, minBytes));
+            Entered.TrySetResult();
             // Bounded, so a scan nothing lets finish fails the test instead of hanging the suite.
             return _result.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
         }
@@ -349,6 +353,7 @@ public class LargeFilesViewModelTests
         vm.MinSizeMB = 500;
 
         var scan = vm.ScanCommand.ExecuteAsync(null);
+        await held.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(LargeFilesViewModel.ScanningTitle, vm.EmptyTitle);
         held.Finish();
         await scan;
@@ -478,6 +483,47 @@ public class LargeFilesViewModelTests
             Directory.Delete(linkParent);            // the junction itself, not its target
             Directory.Delete(baseDir, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// Scan shows as running from the click, and checks the location off the calling thread (#3622). The checks ran on
+    /// the window's thread before anything showed, so a redirected folder whose share could not be reached froze the
+    /// window until the share timed out. Here the check is held.
+    /// </summary>
+    [Fact]
+    public async Task Scan_ShowsAsRunningAtOnce_AndChecksTheLocationOffTheCallingThread()
+    {
+        using var checking = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var held = new HeldScan();
+        held.Finish();
+        var location = new ScanLocation("Documents", Path.GetTempPath());
+        var vm = new LargeFilesViewModel(new Services.LargeFileScanner(), new Services.FixedDriveService(), _ => { },
+            held.ScanAsync,
+            enumerateDrives: () => Task.FromResult<IReadOnlyList<Services.FixedDriveService.FixedDrive>>([]),
+            folderExists: folder =>
+            {
+                if (folder == location.Path)
+                {
+                    checking.Set();
+                    release.Wait(TimeSpan.FromSeconds(10));
+                }
+                return Directory.Exists(folder);
+            });
+        await vm.InitializationComplete;
+        vm.SelectedLocation = location;
+
+        var scan = vm.ScanCommand.ExecuteAsync(null);
+        var returnedWhileChecking = !scan.IsCompleted;
+        Assert.True(checking.Wait(TimeSpan.FromSeconds(5)), "Scan never checked the location");
+        var (scanning, status) = (vm.IsScanning, vm.ScanStatus);
+        release.Set();
+        await scan.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(returnedWhileChecking, "Scan checked the location on the calling thread");
+        Assert.True(scanning);
+        Assert.Equal("Checking Documents...", status);
+        Assert.Equal((Path.GetTempPath(), 500L * 1024 * 1024), Assert.Single(held.Asked));
     }
 
     /// <summary>A folder that is gone is not scanned as one with nothing in it (#2764).</summary>

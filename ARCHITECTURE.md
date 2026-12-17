@@ -292,9 +292,11 @@ to scroll.
   space-analysis tabs. The two halves shared nothing — the locations list, the drive enumeration and
   the size threshold were read only by the large-file scan — so Deep Cleanup LOST two dependencies
   (`LargeFileScanner`, `FixedDriveService`) rather than gaining a shared seam, and no longer needs an
-  async init at all.
+  async init at all. Scan shows as running from the click and checks the location, through the injected
+  `folderExists` and `LargeFileScanner.RefusesRoot`, off the UI thread (#3622).
 - `StartupViewModel` — startup program management (enable/disable via registry). Also attributes Windows' own boot-delay measurements to entries, reading them from the same `BootAnalyzerService` the Boot Analyzer tab uses (one shared singleton) and only when elevated, since those events cannot be read otherwise. Attribution is whole-string on the entry name or its executable file name and fails closed, because a near-match would blame the wrong program on the one tab whose action is to disable it. `DescribeScan` says when other programs' scheduled tasks are missing from the list, and why.
-- `DuplicateFileViewModel` — duplicate file finder with partial-hash pre-filter.
+- `DuplicateFileViewModel` — duplicate file finder with partial-hash pre-filter. Its folder list, like Disk Analyzer's
+  drive list, is read off the UI thread and fills the box with its first entry only while the box is empty (#3688).
 - `DiskAnalyzerViewModel` — disk space breakdown by folder with drill-down. Remembers the last scan of each root via `DiskScanHistoryService` and shows a "since last scan" delta; the read-and-remember is best-effort, so a history failure degrades to no delta rather than breaking a completed scan. A folder that could not be measured sets `LastFailure`, says why, and is not remembered as a scan.
   `Map` draws the same entries as blocks; `ShowMap` is remembered through `DiskAnalyzerPreferenceService`.
 - `DiskTreemap` — the Disk Analyzer's map: the list's entries as `TreemapTile` blocks, laid out by
@@ -419,7 +421,7 @@ to scroll.
   goes back to All, and the status says how many switches moved and how many of those need
   administrator rights that this session does not have.
 - `ContextMenuViewModel` — scan and manage Explorer right-click context menu entries.
-- `SystemReportViewModel` — generate a read-only full-system snapshot, opening with a health verdict and recent problems, and export it as text, HTML, or JSON.
+- `SystemReportViewModel` — generate a read-only full-system snapshot, opening with a health verdict and recent problems, and export it as text, HTML, or JSON. Generate keeps the `SystemReportData` it gathered, and every export renders that one with `BuildText`, `BuildHtml` or `BuildJson`, so the file is the report on screen and Copy's (#3619).
 - `EnvironmentVariablesViewModel` — view/edit User and System environment variables with a dedicated PATH editor (reorder, dedupe, missing-folder detection); staged edits with a one-time backup. Apply reads every variable it is about to write or delete again through `EnvironmentVariableService.TryReadValue`, after the confirmation, and applies nothing when one changed since the tab read it, so an installer's PATH entry is never written over (#2798). A new variable's scope comes from `NewScopes`, User or System. Apply and Restore backup hold `IsBusy` from their first write to the broadcast after it (Restore to its re-read), Apply counts its changes as applied before that broadcast, and Apply, Discard, Refresh and Restore take `CanExecute = NotBusy`; the broadcast is a constructor seam (#3725).
   Each PATH folder is checked once per selection, by a task off the UI thread kept per folder, and a folder on a share
   (`IsOnTheNetwork`) is not checked at all (#2873).
@@ -1448,7 +1450,8 @@ Key services:
 - `DialogService` — centralized confirmation/message dialogs (replaces
   direct MessageBox calls for testability).
 - `IconExtractorService` — extracts application icons from executables
-  for display in process/app lists; caches results.
+  for display in process/app lists; caches results in an `EvictingCache`, whose entries and eviction order change
+  together under one lock, a clear included (#3616).
 - `OperationLockService` — prevents concurrent conflicting operations by
   category (Disk / Network / SystemModification / Shell / Install / Display) via a thread-safe
   `ConcurrentDictionary` try-acquire. Returns a disposable handle, or `null`

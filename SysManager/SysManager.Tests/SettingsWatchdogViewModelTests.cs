@@ -35,36 +35,84 @@ public class SettingsWatchdogViewModelTests
         return svc;
     }
 
+    // ── A look off the window's thread (#3696) ──────────────────────────────
+
+    /// <summary>
+    /// Each showing of the tab read the baseline, every watched setting and the sightings file on the window's thread,
+    /// and waited there while Recent Changes held the sightings lock (#3696). Here the read is held: Refresh must hand
+    /// the thread back while it runs, and Refresh, Save and Restore wait until it ends.
+    /// </summary>
+    [Fact]
+    public async Task ALook_ReadsOffTheCallingThread_AndTheCommandsWaitForIt()
+    {
+        var svc = NewService(Drift("ads"));
+        var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
+        using var reading = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        svc.ReadCurrent().Returns(_ =>
+        {
+            reading.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new Dictionary<string, int?>();
+        });
+
+        var look = vm.RefreshCommand.ExecuteAsync(null);
+        var returnedWhileReading = !look.IsCompleted;
+        Assert.True(reading.Wait(TimeSpan.FromSeconds(5)), "the look never read the settings");
+        var waited = (vm.IsBusy, vm.RefreshCommand.CanExecute(null), vm.SaveBaselineCommand.CanExecute(null),
+            vm.RestoreSelectedCommand.CanExecute(null));
+        release.Set();
+        await look.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(returnedWhileReading, "the look read the settings on the calling thread");
+        Assert.Equal((true, false, false, false), waited);
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.RefreshCommand.CanExecute(null));
+    }
+
+    /// <summary>The sighting is stamped by the clock the tab is given, as Recent Changes' is (#3696).</summary>
+    [Fact]
+    public async Task ALook_StampsItsSighting_WithTheClockItIsGiven()
+    {
+        var svc = NewService(Drift("ads"));
+        var at = new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero);
+
+        await new SettingsWatchdogViewModel(svc, time: new HeldTimers(at)).InitializationComplete;
+
+        svc.Received(1).RecordDrift(Arg.Any<IReadOnlyList<SettingDrift>>(), at.ToLocalTime().DateTime);
+    }
+
     // ── Each look is a sighting, for Recent Changes (#1507) ──────────────────
 
     [Fact]
-    public void ALookWithABaseline_RecordsWhatItFound()
+    public async Task ALookWithABaseline_RecordsWhatItFound()
     {
         var drift = Drift("ads");
         var svc = NewService(drift);
 
-        _ = new SettingsWatchdogViewModel(svc);
+        await new SettingsWatchdogViewModel(svc).InitializationComplete;
 
         svc.Received(1).RecordDrift(Arg.Is<IReadOnlyList<SettingDrift>>(d => d.Count == 1 && d[0] == drift), Arg.Any<DateTime>());
     }
 
     [Fact]
-    public void ALookWithABaseline_AndNoDrift_StillRecords_SoAnEarlierDriftIsMarkedGone()
+    public async Task ALookWithABaseline_AndNoDrift_StillRecords_SoAnEarlierDriftIsMarkedGone()
     {
         var svc = NewService();
 
-        _ = new SettingsWatchdogViewModel(svc);
+        await new SettingsWatchdogViewModel(svc).InitializationComplete;
 
         svc.Received(1).RecordDrift(Arg.Is<IReadOnlyList<SettingDrift>>(d => d.Count == 0), Arg.Any<DateTime>());
     }
 
     [Fact]
-    public void ALookWithNoBaseline_RecordsNothing()
+    public async Task ALookWithNoBaseline_RecordsNothing()
     {
         var svc = NewService();
         svc.LoadBaseline().Returns((BaselineSnapshot?)null);
 
-        _ = new SettingsWatchdogViewModel(svc);
+        await new SettingsWatchdogViewModel(svc).InitializationComplete;
 
         svc.DidNotReceive().RecordDrift(Arg.Any<IReadOnlyList<SettingDrift>>(), Arg.Any<DateTime>());
     }
@@ -72,10 +120,11 @@ public class SettingsWatchdogViewModelTests
     // ── SaveBaseline confirm gate ──────────────────────────────────────────
 
     [Fact]
-    public void SaveBaseline_WhenBaselineExists_AndUserDeclines_DoesNotSave()
+    public async Task SaveBaseline_WhenBaselineExists_AndUserDeclines_DoesNotSave()
     {
         var svc = NewService();
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
 
         var prev = DialogService.Instance;
         var dialog = Substitute.For<IDialogService>();
@@ -83,7 +132,7 @@ public class SettingsWatchdogViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.SaveBaselineCommand.Execute(null);
+            await vm.SaveBaselineCommand.ExecuteAsync(null);
             dialog.Received(1).Confirm(Arg.Any<string>(), Arg.Any<string>());
             svc.DidNotReceive().SaveBaseline(Arg.Any<DateTime>());
         }
@@ -91,10 +140,11 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void SaveBaseline_WhenConfirmed_Saves()
+    public async Task SaveBaseline_WhenConfirmed_Saves()
     {
         var svc = NewService();
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
 
         var prev = DialogService.Instance;
         var dialog = Substitute.For<IDialogService>();
@@ -102,27 +152,28 @@ public class SettingsWatchdogViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.SaveBaselineCommand.Execute(null);
+            await vm.SaveBaselineCommand.ExecuteAsync(null);
             svc.Received(1).SaveBaseline(Arg.Any<DateTime>());
         }
         finally { DialogService.Instance = prev; }
     }
 
     [Fact]
-    public void SaveBaseline_WhenNoBaseline_SkipsConfirm_AndSaves()
+    public async Task SaveBaseline_WhenNoBaseline_SkipsConfirm_AndSaves()
     {
         var svc = Substitute.For<ISettingsWatchdogService>();
         svc.Catalog.Returns([]);
         svc.LoadBaseline().Returns((BaselineSnapshot?)null);
         svc.DetectDrift().Returns([]);
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
 
         var prev = DialogService.Instance;
         var dialog = Substitute.For<IDialogService>();
         DialogService.Instance = dialog;
         try
         {
-            vm.SaveBaselineCommand.Execute(null);
+            await vm.SaveBaselineCommand.ExecuteAsync(null);
             // First-time save shouldn't prompt to overwrite.
             dialog.DidNotReceive().Confirm(Arg.Any<string>(), Arg.Any<string>());
             svc.Received(1).SaveBaseline(Arg.Any<DateTime>());
@@ -168,14 +219,14 @@ public class SettingsWatchdogViewModelTests
         Assert.StartsWith("Your saved baseline could not be read", vm.StatusMessage, StringComparison.Ordinal);
 
         using var dialog = new DialogAnswer(confirm: false);
-        vm.SaveBaselineCommand.Execute(null);
+        await vm.SaveBaselineCommand.ExecuteAsync(null);
 
         Assert.Equal(1, dialog.Calls);
         svc.DidNotReceive().SaveBaseline(Arg.Any<DateTime>());
     }
 
     [Fact]
-    public void SaveBaseline_WhenTheWriteFails_SaysItWasNotSaved()
+    public async Task SaveBaseline_WhenTheWriteFails_SaysItWasNotSaved()
     {
         // The service now lets a failed write through instead of swallowing it (#2452).
         var svc = Substitute.For<ISettingsWatchdogService>();
@@ -184,9 +235,10 @@ public class SettingsWatchdogViewModelTests
         svc.DetectDrift().Returns([]);
         svc.SaveBaseline(Arg.Any<DateTime>()).Returns(_ => throw new IOException("There is not enough space on the disk."));
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         using var dialog = new DialogAnswer(confirm: true);
 
-        vm.SaveBaselineCommand.Execute(null);
+        await vm.SaveBaselineCommand.ExecuteAsync(null);
 
         Assert.DoesNotContain("Baseline saved", vm.StatusMessage, StringComparison.Ordinal);
         Assert.StartsWith("The baseline could not be saved", vm.StatusMessage, StringComparison.Ordinal);
@@ -195,10 +247,11 @@ public class SettingsWatchdogViewModelTests
     // ── RestoreSelected confirm gate ───────────────────────────────────────
 
     [Fact]
-    public void RestoreSelected_WhenUserDeclines_DoesNotRestore()
+    public async Task RestoreSelected_WhenUserDeclines_DoesNotRestore()
     {
         var svc = NewService(Drift("a"));
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
 
         var prev = DialogService.Instance;
         var dialog = Substitute.For<IDialogService>();
@@ -206,7 +259,7 @@ public class SettingsWatchdogViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.RestoreSelectedCommand.Execute(null);
+            await vm.RestoreSelectedCommand.ExecuteAsync(null);
             dialog.Received(1).Confirm(Arg.Any<string>(), Arg.Any<string>());
             svc.DidNotReceive().Restore(Arg.Any<SettingDrift>());
         }
@@ -214,11 +267,12 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void RestoreSelected_WhenConfirmed_RestoresEachRestorableDrift()
+    public async Task RestoreSelected_WhenConfirmed_RestoresEachRestorableDrift()
     {
         var svc = NewService(Drift("a"), Drift("b"));
         svc.Restore(Arg.Any<SettingDrift>()).Returns(true);
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
 
         var prev = DialogService.Instance;
         var dialog = Substitute.For<IDialogService>();
@@ -226,18 +280,19 @@ public class SettingsWatchdogViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.RestoreSelectedCommand.Execute(null);
+            await vm.RestoreSelectedCommand.ExecuteAsync(null);
             svc.Received(2).Restore(Arg.Any<SettingDrift>());
         }
         finally { DialogService.Instance = prev; }
     }
 
     [Fact]
-    public void RestoreSelected_CanExecute_FalseWhenNoRestorableDrift()
+    public async Task RestoreSelected_CanExecute_FalseWhenNoRestorableDrift()
     {
         // A drift that can't be restored must not enable the command.
         var svc = NewService(Drift("a", canRestore: false));
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         Assert.False(vm.RestoreSelectedCommand.CanExecute(null));
     }
 
@@ -250,7 +305,7 @@ public class SettingsWatchdogViewModelTests
     private static SettingDrift NotSet(string key) => new(Setting(key), BaselineValue: null, CurrentValue: 1);
 
     [Fact]
-    public void RestoreSelected_LeavesADriftThatWasNotSet_AndSaysSoBeforeAndAfter()
+    public async Task RestoreSelected_LeavesADriftThatWasNotSet_AndSaysSoBeforeAndAfter()
     {
         var written = Drift("a");
         var notSet = NotSet("b");
@@ -258,9 +313,10 @@ public class SettingsWatchdogViewModelTests
         svc.Restore(written).Returns(true);
         svc.Restore(notSet).Returns(false);   // what the real service answers for it
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         using var dialog = new DialogAnswer(confirm: true);
 
-        vm.RestoreSelectedCommand.Execute(null);
+        await vm.RestoreSelectedCommand.ExecuteAsync(null);
 
         svc.Received(1).Restore(written);
         svc.DidNotReceive().Restore(notSet);
@@ -272,9 +328,10 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void RestoreSelected_CanExecute_FalseWhenEveryDriftWasNotSet()
+    public async Task RestoreSelected_CanExecute_FalseWhenEveryDriftWasNotSet()
     {
         var vm = new SettingsWatchdogViewModel(NewService(NotSet("a"), NotSet("b")));
+        await vm.InitializationComplete;
 
         Assert.False(vm.RestoreSelectedCommand.CanExecute(null));
         Assert.Contains("2 were not set when you saved it, which Restore cannot put back.", vm.StatusMessage,
@@ -282,9 +339,10 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void Refresh_SaysWhichDriftsRestoreCannotPutBack()
+    public async Task Refresh_SaysWhichDriftsRestoreCannotPutBack()
     {
         var vm = new SettingsWatchdogViewModel(NewService(Drift("a"), NotSet("b")));
+        await vm.InitializationComplete;
 
         Assert.Equal(
             "2 setting(s) changed since your baseline. One was not set when you saved it, which Restore cannot put back.",
@@ -296,13 +354,14 @@ public class SettingsWatchdogViewModelTests
     /// value that "was not set", and not a write that failed for want of administrator rights (#2747).
     /// </summary>
     [Fact]
-    public void RestoreSelected_LeavesABaselineValueSysManagerNeverSets_AndSaysSoBeforeAndAfter()
+    public async Task RestoreSelected_LeavesABaselineValueSysManagerNeverSets_AndSaysSoBeforeAndAfter()
     {
         var written = Drift("a");
         var unknown = new SettingDrift(Setting("b"), BaselineValue: 7, CurrentValue: 1);
         var svc = NewService(written, unknown);
         svc.Restore(written).Returns(true);
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
 
         Assert.Equal(
             "2 setting(s) changed since your baseline. One was saved with a value SysManager never sets, which Restore "
@@ -310,7 +369,7 @@ public class SettingsWatchdogViewModelTests
             vm.StatusMessage);
 
         using var dialog = new DialogAnswer(confirm: true);
-        vm.RestoreSelectedCommand.Execute(null);
+        await vm.RestoreSelectedCommand.ExecuteAsync(null);
 
         svc.Received(1).Restore(written);
         svc.DidNotReceive().Restore(unknown);
@@ -327,7 +386,7 @@ public class SettingsWatchdogViewModelTests
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    public void RestoreSelected_WhenAWriteFails_AsksForAdministratorOnlyWhenNotElevated(bool elevated, bool hinted)
+    public async Task RestoreSelected_WhenAWriteFails_AsksForAdministratorOnlyWhenNotElevated(bool elevated, bool hinted)
     {
         var failing = Drift("a");
         var svc = NewService(failing);
@@ -335,9 +394,10 @@ public class SettingsWatchdogViewModelTests
         SettingsWatchdogViewModel vm;
         using (AdminHelper.ForceElevation(elevated))
             vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         using var dialog = new DialogAnswer(confirm: true);
 
-        vm.RestoreSelectedCommand.Execute(null);
+        await vm.RestoreSelectedCommand.ExecuteAsync(null);
 
         Assert.Contains("1 could not be written", vm.StatusMessage, StringComparison.Ordinal);
         Assert.Equal(hinted, vm.StatusMessage.Contains("administrator", StringComparison.Ordinal));
@@ -349,24 +409,25 @@ public class SettingsWatchdogViewModelTests
     // writing. A Restore pressed in that wait wrote at once, and the Apply then wrote over it.
 
     [Fact]
-    public void RestoreSelected_WhileAnotherChangeRuns_SaysWhich_AndWritesNothing()
+    public async Task RestoreSelected_WhileAnotherChangeRuns_SaysWhich_AndWritesNothing()
     {
         var drift = Drift("a");
         var svc = NewService(drift);
         svc.Restore(drift).Returns(true);
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         using var held = OperationLockService.Instance.TryAcquire(OperationCategory.SystemModification, "Privacy & Telemetry");
         Assert.NotNull(held);
         using var dialog = new DialogAnswer(confirm: true);
 
-        vm.RestoreSelectedCommand.Execute(null);
+        await vm.RestoreSelectedCommand.ExecuteAsync(null);
 
         svc.DidNotReceive().Restore(Arg.Any<SettingDrift>());
         Assert.Equal("Cannot start — Privacy & Telemetry is already running.", vm.StatusMessage);
     }
 
     [Fact]
-    public void RestoreSelected_HoldsTheLockWhileItWrites_AndReleasesIt()
+    public async Task RestoreSelected_HoldsTheLockWhileItWrites_AndReleasesIt()
     {
         var drift = Drift("a");
         var svc = NewService(drift);
@@ -377,22 +438,24 @@ public class SettingsWatchdogViewModelTests
             return true;
         });
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         using var dialog = new DialogAnswer(confirm: true);
 
-        vm.RestoreSelectedCommand.Execute(null);
+        await vm.RestoreSelectedCommand.ExecuteAsync(null);
 
         Assert.Equal("Settings Watchdog", heldBy);
         Assert.Null(OperationLockService.Instance.GetActiveOperationName(OperationCategory.SystemModification));
     }
 
     [Fact]
-    public void Refresh_NoBaseline_SetsHasBaselineFalse()
+    public async Task Refresh_NoBaseline_SetsHasBaselineFalse()
     {
         var svc = Substitute.For<ISettingsWatchdogService>();
         svc.Catalog.Returns([]);
         svc.LoadBaseline().Returns((BaselineSnapshot?)null);
         svc.DetectDrift().Returns([]);
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         Assert.False(vm.HasBaseline);
         Assert.False(vm.HasDrift);
     }
@@ -420,12 +483,13 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void TheWatchedList_ShowsEveryCatalogEntry_EvenWithNoDrift()
+    public async Task TheWatchedList_ShowsEveryCatalogEntry_EvenWithNoDrift()
     {
         // The case that was invisible: nothing has drifted, so the drift list is empty — and that is
         // precisely when the user most needs to see what is covered.
         var vm = new SettingsWatchdogViewModel(
             WithCatalog(new Dictionary<string, int?> { ["telemetry"] = 0, ["widgets"] = 1, ["web-search"] = null }));
+        await vm.InitializationComplete;
 
         Assert.False(vm.HasDrift);
         Assert.Empty(vm.Drifts);
@@ -434,13 +498,14 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void TheWatchedList_RendersEachValueInPlainLanguage()
+    public async Task TheWatchedList_RendersEachValueInPlainLanguage()
     {
         // Same wording as the drift list, via WatchedSetting.Describe — a bare number would tell the
         // target user nothing, and "0" beside "telemetry" is actively misleading (it means Off, not
         // absent).
         var vm = new SettingsWatchdogViewModel(
             WithCatalog(new Dictionary<string, int?> { ["telemetry"] = 0, ["widgets"] = 1, ["web-search"] = null }));
+        await vm.InitializationComplete;
 
         Assert.Equal("Off", vm.Watched.Single(w => w.Setting.Key == "telemetry").CurrentLabel);
         Assert.Equal("On", vm.Watched.Single(w => w.Setting.Key == "widgets").CurrentLabel);
@@ -449,19 +514,20 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void ASettingMissingFromTheCurrentRead_ReadsAsNotSet()
+    public async Task ASettingMissingFromTheCurrentRead_ReadsAsNotSet()
     {
         // ReadCurrent returns one entry per catalog key, but a key it could not read must degrade to
         // "Not set" rather than throwing — the list has to render on a machine where a policy key is
         // simply absent, which is the common case for several of these.
         var vm = new SettingsWatchdogViewModel(WithCatalog(new Dictionary<string, int?>()));
+        await vm.InitializationComplete;
 
         Assert.Equal(3, vm.Watched.Count);
         Assert.All(vm.Watched, w => Assert.Equal("Not set", w.CurrentLabel));
     }
 
     [Fact]
-    public void ADriftedSetting_IsMarkedInTheWatchedList_SoTheTwoListsCannotDisagree()
+    public async Task ADriftedSetting_IsMarkedInTheWatchedList_SoTheTwoListsCannotDisagree()
     {
         // Both lists describe the same settings. If one said a setting was settled while the other
         // flagged it as changed, the page would contradict itself — the defect class already fixed in
@@ -469,6 +535,7 @@ public class SettingsWatchdogViewModelTests
         var vm = new SettingsWatchdogViewModel(
             WithCatalog(new Dictionary<string, int?> { ["telemetry"] = 1, ["widgets"] = 1, ["web-search"] = 1 },
                         Drift("widgets")));
+        await vm.InitializationComplete;
 
         Assert.True(vm.HasDrift);
         Assert.True(vm.Watched.Single(w => w.Setting.Key == "widgets").HasDrifted);
@@ -477,37 +544,40 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void TheWatchedList_IsRebuiltOnRefresh_SoItsValuesAreNeverStale()
+    public async Task TheWatchedList_IsRebuiltOnRefresh_SoItsValuesAreNeverStale()
     {
         // Rebuilt per refresh rather than once in the constructor. Showing a watched list carrying the
         // values from app start would be its own quiet lie — the user presses Refresh precisely to find
         // out what the machine looks like NOW.
         var svc = WithCatalog(new Dictionary<string, int?> { ["telemetry"] = 0, ["widgets"] = 0, ["web-search"] = 0 });
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         Assert.Equal("Off", vm.Watched.Single(w => w.Setting.Key == "telemetry").CurrentLabel);
 
         svc.ReadCurrent().Returns(new Dictionary<string, int?> { ["telemetry"] = 1, ["widgets"] = 0, ["web-search"] = 0 });
-        vm.RefreshCommand.Execute(null);
+        await vm.RefreshCommand.ExecuteAsync(null);
 
         Assert.Equal("On", vm.Watched.Single(w => w.Setting.Key == "telemetry").CurrentLabel);
     }
 
     [Fact]
-    public void TheWatchedList_ExposesTheRegistryLocation()
+    public async Task TheWatchedList_ExposesTheRegistryLocation()
     {
         // Shown as a tooltip, not a column: the target user does not read registry paths, but anyone who
         // wants to verify what the app claims to watch should not have to read the source to do it.
         var vm = new SettingsWatchdogViewModel(WithCatalog(new Dictionary<string, int?>()));
+        await vm.InitializationComplete;
 
         Assert.Equal(@"HKLM\SOFTWARE\Test\telemetry\Val",
             vm.Watched.Single(w => w.Setting.Key == "telemetry").Location);
     }
 
     [Fact]
-    public void TheReasonTooltip_IsTheWholeReason_ThenTheRegistryLocation()
+    public async Task TheReasonTooltip_IsTheWholeReason_ThenTheRegistryLocation()
     {
         // It was a MultiBinding with a StringFormat and no converter, which gives a ToolTip nothing at all (#2808).
         var vm = new SettingsWatchdogViewModel(WithCatalog(new Dictionary<string, int?>()));
+        await vm.InitializationComplete;
 
         Assert.Equal("desc\nHKLM\\SOFTWARE\\Test\\telemetry\\Val",
             vm.Watched.Single(w => w.Setting.Key == "telemetry").ToolTipText);
@@ -616,17 +686,20 @@ public class SettingsWatchdogViewModelTests
     // ── look again when shown (#2837) ──
 
     [Fact]
-    public void ShowingTheTabAgain_LooksAgain_SoASettingWindowsResetSinceIsListed()
+    public async Task ShowingTheTabAgain_LooksAgain_SoASettingWindowsResetSinceIsListed()
     {
         // Undo Changes and Recent Changes send the user here because a watched setting changed, and the page still
         // showed the look from before: "All watched settings match your baseline.", with Restore off.
         var svc = NewService();
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         Assert.False(vm.HasDrift);
 
         var drift = Drift("ads");
         svc.DetectDrift(Arg.Any<BaselineSnapshot>(), Arg.Any<IReadOnlyDictionary<string, int?>>()).Returns([drift]);
         vm.IsActive = true;
+        Assert.NotNull(vm.ShownLook);
+        await vm.ShownLook;
 
         Assert.True(vm.HasDrift);
         Assert.Equal(drift, Assert.Single(vm.Drifts).Drift);
@@ -635,11 +708,13 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void LeavingTheTab_LooksAtNothing()
+    public async Task LeavingTheTab_LooksAtNothing()
     {
         var svc = NewService();
         var vm = new SettingsWatchdogViewModel(svc);
+        await vm.InitializationComplete;
         vm.IsActive = true;
+        await vm.ShownLook!;
         svc.ClearReceivedCalls();
 
         vm.IsActive = false;
@@ -648,11 +723,12 @@ public class SettingsWatchdogViewModelTests
     }
 
     [Fact]
-    public void ADriftWithNoValueInTheBaseline_IsNotOfferedForRestore_OnItsRow()
+    public async Task ADriftWithNoValueInTheBaseline_IsNotOfferedForRestore_OnItsRow()
     {
         // Restore never puts it back, because the watchdog never deletes a value (#2594).
         var notSet = new SettingDrift(Setting("ads"), BaselineValue: null, CurrentValue: 1, CanRestore: true);
         var vm = new SettingsWatchdogViewModel(NewService(notSet));
+        await vm.InitializationComplete;
 
         Assert.False(Assert.Single(vm.Drifts).CanRestore);
     }
@@ -665,6 +741,7 @@ public class SettingsWatchdogViewModelTests
         var dialog = Substitute.For<IDialogService>();
         dialog.PickSaveFile(Arg.Any<string>(), Arg.Any<string>()).Returns((string?)null);
         var vm = new SettingsWatchdogViewModel(NewService(Drift("ads")), dialog);
+        await vm.InitializationComplete;
         var before = vm.StatusMessage;
 
         await vm.ExportCsvCommand.ExecuteAsync(null);
@@ -679,6 +756,7 @@ public class SettingsWatchdogViewModelTests
         var dialog = Substitute.For<IDialogService>();
         dialog.PickSaveFile(Arg.Any<string>(), Arg.Any<string>()).Returns(path);
         var vm = new SettingsWatchdogViewModel(NewService(Drift("ads")), dialog);
+        await vm.InitializationComplete;
 
         try
         {

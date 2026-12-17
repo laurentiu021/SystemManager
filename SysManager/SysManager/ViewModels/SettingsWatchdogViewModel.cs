@@ -26,6 +26,7 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
 
     private readonly ISettingsWatchdogService _service;
     private readonly IDialogService _dialog;
+    private readonly TimeProvider _time;
 
     public BulkObservableCollection<DriftRow> Drifts { get; } = new();
 
@@ -88,41 +89,92 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
 
     /// <summary>Builds the Settings Watchdog tab over the baseline the service already holds.</summary>
     /// <param name="dialog">Defaults to <see cref="DialogService.Instance"/> (#2860).</param>
-    public SettingsWatchdogViewModel(ISettingsWatchdogService service, IDialogService? dialog = null)
+    /// <param name="time">Stamps a baseline and each sighting of a drift; the real clock unless a test passes its own.</param>
+    public SettingsWatchdogViewModel(ISettingsWatchdogService service, IDialogService? dialog = null,
+        TimeProvider? time = null)
     {
         _service = service;
         _dialog = dialog ?? DialogService.Instance;
-        InitializeAsync(() => { Refresh(); return System.Threading.Tasks.Task.CompletedTask; });
+        _time = time ?? TimeProvider.System;
+        // Save, Restore and Refresh wait for a look: one that lands after them puts back what it read before (#3696).
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(IsBusy)) return;
+            RefreshCommand.NotifyCanExecuteChanged();
+            SaveBaselineCommand.NotifyCanExecuteChanged();
+            RestoreSelectedCommand.NotifyCanExecuteChanged();
+        };
+        InitializeAsync(RefreshAsync);
     }
+
+    /// <summary>The look the tab takes when it is shown, for a test to wait on.</summary>
+    internal Task? ShownLook { get; private set; }
 
     partial void OnIsActiveChanged(bool value)
     {
         // Not while the first look is still running: the tab is shown the moment it is built, and that look is the
         // fresh one.
-        if (value && InitializationComplete.IsCompleted) Refresh();
+        if (value && InitializationComplete.IsCompleted) ShownLook = RefreshAsync();
     }
 
+    private bool NotBusy => !IsBusy;
+
+    // Counts the looks, so only the newest one fills the lists and ends the busy state.
+    private int _look;
 
     /// <summary>Re-reads the baseline and live state and rebuilds both the watched list and the drifts.</summary>
-    [RelayCommand]
-    private void Refresh()
+    /// <remarks>
+    /// Off the window's thread: the baseline's file, a registry read per watched setting, and the sightings file, which
+    /// Recent Changes writes under the same lock. Every showing of the tab did all of it on the window's thread, and
+    /// waited there while Recent Changes held the lock (#3696).
+    /// </remarks>
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task RefreshAsync()
     {
-        var baseline = _service.LoadBaseline();
+        var look = ++_look;
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        try
+        {
+            var now = _time.GetLocalNow().DateTime;
+            var (baseline, unusable, current, drifts) = await Task.Run(() =>
+            {
+                var saved = _service.LoadBaseline();
+                // ONE read of the live values, feeding BOTH lists. It used to be two — DetectDrift() read
+                // them, then this method read them again for the watched list — and a setting that changed
+                // between the two reads came out with its NEW value but no drift verdict, so it displayed as
+                // settled while having moved. That is the exact state this tab exists to surface, and it is
+                // not hypothetical: the catalog watches settings whose whole point is that Windows Update
+                // flips them back underneath you.
+                // Still read per refresh, not per session: stale displayed values would be their own quiet lie.
+                var live = _service.ReadCurrent();
+                IReadOnlyList<SettingDrift> found = saved is null ? [] : _service.DetectDrift(saved, live);
+                // Each look is a sighting: Recent Changes says when a drift was first seen, and when it went back
+                // (#1507).
+                if (saved is not null) _service.RecordDrift(found, now);
+                return (saved, saved is null && _service.BaselineFileExists, live, found);
+            }).ConfigureAwait(true);
+            if (look != _look || IsDisposed) return;
+            ShowLook(baseline, unusable, current, drifts);
+        }
+        finally
+        {
+            if (look == _look)
+            {
+                IsBusy = false;
+                IsProgressIndeterminate = false;
+            }
+        }
+    }
+
+    /// <summary>Fills the tab from one look, on the window's thread.</summary>
+    private void ShowLook(BaselineSnapshot? baseline, bool unusable, IReadOnlyDictionary<string, int?> current,
+        IReadOnlyList<SettingDrift> drifts)
+    {
         HasBaseline = baseline is not null;
-        BaselineUnusable = baseline is null && _service.BaselineFileExists;
+        BaselineUnusable = unusable;
         BaselineTaken = baseline is not null ? $"Baseline saved {baseline.TakenAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}" : "";
 
-        // ONE read of the live values, feeding BOTH lists. It used to be two — DetectDrift() read
-        // them, then this method read them again for the watched list — and a setting that changed
-        // between the two reads came out with its NEW value but no drift verdict, so it displayed as
-        // settled while having moved. That is the exact state this tab exists to surface, and it is
-        // not hypothetical: the catalog watches settings whose whole point is that Windows Update
-        // flips them back underneath you.
-        // Still read per refresh, not per session: stale displayed values would be their own quiet lie.
-        var current = _service.ReadCurrent();
-        var drifts = baseline is null ? [] : _service.DetectDrift(baseline, current);
-        // Each look is a sighting: Recent Changes says when a drift was first seen, and when it went back (#1507).
-        if (baseline is not null) _service.RecordDrift(drifts, DateTime.Now);
         Drifts.ReplaceWith(drifts.Select(d => new DriftRow(d)));
         HasDrift = Drifts.Count > 0;
         RestoreSelectedCommand.NotifyCanExecuteChanged();
@@ -168,8 +220,8 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
         Drifts.Count(d => d.Drift.CanRestore && d.Drift.BaselineValue is not null && !d.Drift.BaselineIsAKnownValue);
 
     /// <summary>Captures the current settings as the new baseline (with confirmation).</summary>
-    [RelayCommand]
-    private void SaveBaseline()
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task SaveBaselineAsync()
     {
         if (HasBaseline && !DialogService.Instance.Confirm(
                 "Overwrite your saved baseline with the current settings?\n\n" +
@@ -183,29 +235,34 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
                 "Save Baseline — Confirm"))
             return;
 
+        string? failure = null;
         try
         {
-            _service.SaveBaseline(DateTime.Now);
+            _service.SaveBaseline(_time.GetLocalNow().DateTime);
         }
         // A failed write used to be swallowed inside the service, and this line said "Baseline saved" regardless (#2452).
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
-            Refresh();
-            StatusMessage = $"The baseline could not be saved: {ex.Message}";
+            failure = ex.Message;
+        }
+        if (failure is not null)
+        {
+            await RefreshAsync();
+            StatusMessage = $"The baseline could not be saved: {failure}";
             return;
         }
         ActivityLogService.Instance.Log("Settings Watchdog", "Saved settings baseline");
-        Refresh();
+        await RefreshAsync();
         StatusMessage = "Baseline saved. The watchdog will flag future changes.";
     }
 
     // Picked by CanWriteBack, not CanRestore: a drift the baseline holds no value for was counted, and then reported as
     // a write that failed for want of administrator rights (#2594).
-    private bool CanRestore() => Drifts.Any(d => d.Drift.CanWriteBack);
+    private bool CanRestore() => !IsBusy && Drifts.Any(d => d.Drift.CanWriteBack);
 
     /// <summary>Restores every restorable drifted setting to its baseline value (with confirmation).</summary>
     [RelayCommand(CanExecute = nameof(CanRestore))]
-    private void RestoreSelected()
+    private async Task RestoreSelectedAsync()
     {
         var restorable = Drifts.Where(d => d.Drift.CanWriteBack).ToList();
         if (restorable.Count == 0) return;
@@ -254,7 +311,8 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
             "Settings Watchdog restore: {Restored} ok, {Failed} failed, {NotSet} not set in the baseline, {Unknown} with an unknown value",
             restored, failed, notSet, unknown);
 
-        Refresh();
+        // The lock is kept until the look after the writes is in, as it was.
+        await RefreshAsync();
         StatusMessage = (failed == 0
                 ? $"Restored {restored} setting(s) to your baseline."
                 : $"Restored {restored} setting(s) · {failed} could not be written"

@@ -1164,10 +1164,16 @@ jobs:
     if: ${{ always() && needs.guard.outputs.should_release == 'true' }}
     # Pinned like every Linux job here; auto-release.yml says why.
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # The check runs up to its own 15 minutes, and this job waits for it.
+    timeout-minutes: 25
     permissions:
       actions: write
     steps:
+      # A minute early, so a clock a little ahead of GitHub's still finds the run started below.
+      - name: Note when the check is started
+        id: started
+        run: echo "at=$(date -u -d '-60 seconds' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: Start release-integrity.yml
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1175,3 +1181,26 @@ jobs:
           # Empty when this run published no release.
           TAG: ${{ needs.build-and-release.outputs.published == 'true' && needs.build-and-release.outputs.tag || '' }}
         run: gh workflow run release-integrity.yml --repo "${GITHUB_REPOSITORY}" --ref main -f after_run="${RUN}" -f tag="${TAG}"
+
+      # Waited for, so a check that fails turns this run red as well. This job only started it and was green whatever
+      # it found, so a failed check was seen by nobody (#3671).
+      - name: Wait for the integrity check, and fail with it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ steps.started.outputs.at }}
+        run: |
+          set -euo pipefail
+          run=""
+          for attempt in $(seq 1 30); do
+            run=$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow release-integrity.yml --event workflow_dispatch \
+              --limit 20 --json databaseId,createdAt \
+              --jq "[.[] | select(.createdAt >= \"${SINCE}\")] | sort_by(.createdAt) | first | .databaseId // empty")
+            if [ -n "${run}" ]; then break; fi
+            sleep 5
+          done
+          if [ -z "${run}" ]; then
+            echo "::error::The integrity check this run started was not found, so whether the release checks out is not known."
+            exit 1
+          fi
+          echo "Waiting for integrity check run ${run}"
+          gh run watch "${run}" --repo "${GITHUB_REPOSITORY}" --exit-status --interval 30

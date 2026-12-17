@@ -10,6 +10,16 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.91] - 2026-12-17
+
+**Settings Watchdog no longer pauses the window each time the tab is shown.**
+
+### Fixed
+- Settings Watchdog reads your baseline, the watched settings and its record of changes off the window's thread.
+  Each showing of the tab, Refresh and F5 did all of it on the window's thread, and waited there while Recent Changes
+  was writing the same record, so the window could pause on a plain tab switch (#3696). Refresh, Save baseline and
+  Restore wait while a look runs. Present since 1.48.0.
+
 ## [1.137.90] - 2026-12-17
 
 **A background shade moved just before closing SysManager is kept, a theme file naming a theme SysManager does not

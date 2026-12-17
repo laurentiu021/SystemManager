@@ -61,6 +61,11 @@ public sealed partial class ProfileViewModel : ViewModelBase
         _navigation = navigation;
         _dialog = dialog ?? DialogService.Instance;
         StatusMessage = "Export your SysManager settings to a file, or import a profile from another PC.";
+        // Refresh waits for a read or an import: F5 held down queued one full read after another (#3689).
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IsBusy)) RefreshCommand.NotifyCanExecuteChanged();
+        };
         // Read the config files off the UI thread so the eagerly-built VM doesn't block
         // startup; the collection update runs back on the UI thread.
         InitializeAsync(RefreshSectionsAsync);
@@ -74,13 +79,21 @@ public sealed partial class ProfileViewModel : ViewModelBase
             ShownRefresh = RefreshSectionsAsync();
     }
 
+    // Counts the reads of the section list, so only the newest one is shown.
+    private int _sectionsRead;
+
+    /// <summary>Reads the section list off the window's thread: every settings file, and the privacy switches.</summary>
+    /// <remarks>
+    /// The one read the tab makes. Refresh, F5 and the end of an import used to read it on the window's thread, which
+    /// froze the window for a full pass over the files and the registry each time (#3689).
+    /// </remarks>
     private async Task RefreshSectionsAsync()
     {
+        var read = ++_sectionsRead;
         var available = await Task.Run(_service.AvailableSections).ConfigureAwait(true);
+        if (read != _sectionsRead || IsDisposed) return;
         ApplySections(available);
     }
-
-    private void RefreshSections() => ApplySections(_service.AvailableSections());
 
     private void ApplySections(IReadOnlyList<ConfigSection> available)
     {
@@ -195,7 +208,7 @@ public sealed partial class ProfileViewModel : ViewModelBase
             try { profile = await _service.ImportFromFileAsync(files[0]).ConfigureAwait(true); }
             catch (NotSupportedException ex) { StatusMessage = ex.Message; return; }
 
-            Import(profile);
+            await ApplyImportAsync(profile);
         }
         catch (IOException ex) { StatusMessage = $"Import failed: {ex.Message}"; }
         catch (UnauthorizedAccessException ex) { StatusMessage = $"Import failed (access denied): {ex.Message}"; }
@@ -213,7 +226,7 @@ public sealed partial class ProfileViewModel : ViewModelBase
     /// <para>Two privacy sections in one file is a hand-edited profile. The last one is used, as the last of two
     /// copies of a file section is the one <see cref="ProfileService.ApplySections"/> leaves on disk.</para>
     /// </remarks>
-    internal void Import(ConfigProfile? profile)
+    internal async Task ApplyImportAsync(ConfigProfile? profile)
     {
         if (profile is null)
         {
@@ -241,13 +254,17 @@ public sealed partial class ProfileViewModel : ViewModelBase
             return;
         }
 
-        var applied = _service.ApplySections(profile.Sections.Where(s => !ProfileService.IsPrivacySection(s)));
-        var privacySection = profile.Sections.LastOrDefault(ProfileService.IsPrivacySection);
-        var privacy = privacySection is null ? null : _service.ReadPrivacyChoices(privacySection);
+        // The files written and the privacy choices read off the window's thread, as the list read after them (#3689).
+        var (applied, privacy) = await Task.Run(() =>
+        {
+            var written = _service.ApplySections(profile.Sections.Where(s => !ProfileService.IsPrivacySection(s)));
+            var privacySection = profile.Sections.LastOrDefault(ProfileService.IsPrivacySection);
+            return (written, privacySection is null ? null : _service.ReadPrivacyChoices(privacySection));
+        }).ConfigureAwait(true);
         if (privacy is not null)
             _privacyChoices.Offer(privacy);
 
-        RefreshSections();
+        await RefreshSectionsAsync();
         StatusMessage = DescribeImport(applied + (privacy is null ? 0 : 1), known,
             privacyHandedOver: privacy is not null);
         // Only an import that changed something is announced (#2454), and privacy choices change nothing yet.
@@ -340,11 +357,23 @@ public sealed partial class ProfileViewModel : ViewModelBase
             + privacy;
     }
 
-    [RelayCommand]
-    private void Refresh()
+    private bool NotBusy => !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task RefreshAsync()
     {
-        RefreshSections();
-        StatusMessage = "Section list refreshed.";
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        try
+        {
+            await RefreshSectionsAsync();
+            StatusMessage = "Section list refreshed.";
+        }
+        finally
+        {
+            IsBusy = false;
+            IsProgressIndeterminate = false;
+        }
     }
 }
 

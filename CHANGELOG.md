@@ -10,6 +10,14 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.94] - 2026-12-17
+
+**Profile Export / Import no longer freezes the window when you refresh the list or import a profile, and the copy an import keeps of your settings is always your own.**
+
+### Fixed
+- **Profile Export / Import: Refresh, F5 and an import read and wrote on the window's thread** (#3689). Refresh, the tab's F5, and the end of an import read every settings file and the whole privacy registry on the window's thread, and an import also wrote each section there, so the window stopped responding for a full pass over the disk and the registry each time. Holding F5 queued those passes back to back, because Refresh could run while another read, an import or an export was in progress. The reads and writes now run off the window's thread, Refresh is unavailable while any of them runs, and when two reads overlap only the newer one is shown. Present since 1.28.0.
+- **Profile Export / Import: a section repeated in a profile replaced the copy kept of your own file** (#3690). An import keeps a copy of each settings file it replaces, beside it, so your own setting can be put back. A hand-edited profile holding the same section twice made that copy before each write, so the second copy held the first section's content and your own setting was gone. The copy is now made once per file in an import, from the file as it was before the import, and the last copy of a repeated section is still the one written. Present since 1.136.204.
+
 ## [1.137.93] - 2026-12-17
 
 **Environment Variables shows that it is busy while Apply or Restore backup runs, and Refresh waits for them.**

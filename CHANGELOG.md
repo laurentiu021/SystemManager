@@ -10,6 +10,26 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.80] - 2026-12-17
+
+**Deep Cleanup no longer deletes a file named NVIDIA, AMD or Intel at the root of the drive as driver leftovers, a memory reading Windows did not give no longer scores as perfect or prints as 0.0 GB, and Services keeps listing every other service when one cannot be read.**
+
+### Fixed
+- Deep Cleanup takes only folders for the driver-leftover buckets. The scan and the clean both accepted a file of
+  the same name, so a file called `NVIDIA`, `AMD` or `Intel` at the root of the system drive was counted as driver
+  leftovers, ticked by default, and permanently deleted when the category was cleaned (#3745). Each bucket now says
+  which of its entries is a folder and which a single file, and both the scan and the clean take an entry only as
+  what it names; the blue-screen dump `MEMORY.DMP` is still the one file. Present since 1.93.0.
+- When Windows does not give the memory figures, the health score lists memory as not read instead of scoring it
+  100, System Report says the figures could not be read instead of printing "0.0 GB total" above the installed
+  modules, and the Dashboard keeps its memory tiles as last read instead of showing zeros (#3792). Present since
+  1.76.24.
+- A memory-error check that is stopped part-way says it was stopped instead of reporting no memory errors. Nothing
+  stops it today, but the first part of the app to do so would have been told the 30 days it had not read were
+  clean (#3783). Present since 0.3.0.
+- Services lists every service it can read when Windows refuses the settings of one. That one failure ended the
+  whole read, and the tab showed an error and an empty list (#3749). Present since 0.13.0.
+
 ## [1.137.79] - 2026-12-17
 
 **Performance Mode's buttons wait for its settings to be read before they change anything, Preinstalled Apps promises a Microsoft Store reinstall only for apps that came from the Store, and the Dashboard fills in a processor or Windows detail it could not read at first instead of showing "Unknown" all session.**

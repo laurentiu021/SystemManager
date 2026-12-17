@@ -67,6 +67,36 @@ public class ServiceManagerServiceTests
         Assert.Contains("Start's search box", reason, StringComparison.Ordinal);
     }
 
+    private sealed class FakeService(string name, bool unreadable) : IDisposable
+    {
+        public string Name => name;
+        public bool Unreadable => unreadable;
+        public bool Disposed { get; private set; }
+        public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>
+    /// A service whose settings Windows refuses to give is left out, and the rest are listed (#3749).
+    /// </summary>
+    /// <remarks>
+    /// Its <c>StartType</c> threw <see cref="System.ComponentModel.Win32Exception"/>, which the read did not catch, so
+    /// the whole list failed and the tab showed none.
+    /// </remarks>
+    [Fact]
+    public void Collect_LeavesOutAServiceThatCannotBeRead_AndListsTheRest()
+    {
+        FakeService[] services = [new("A", false), new("B", true), new("C", false), new("D", false)];
+
+        var entries = ServiceManagerService.Collect(services, s => s.Unreadable
+                ? throw new System.ComponentModel.Win32Exception(5)
+                : s.Name == "D" ? throw new InvalidOperationException("gone")
+                : new ServiceEntry { Name = s.Name, DisplayName = s.Name },
+            s => s.Name);
+
+        Assert.Equal(["A", "C"], entries.Select(e => e.Name));
+        Assert.All(services, s => Assert.True(s.Disposed));
+    }
+
     [Fact]
     public void GamingGuide_XboxServicesAreAdvanced()
     {

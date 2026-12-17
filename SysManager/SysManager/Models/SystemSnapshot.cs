@@ -9,7 +9,16 @@ public sealed record MemoryInfo(
     double AvailableGB,
     double UsedGB,
     double UsedPercent,
-    IReadOnlyList<MemoryModule> Modules);
+    IReadOnlyList<MemoryModule> Modules)
+{
+    /// <summary>
+    /// False when Windows did not give the totals, which are then zero: not a PC with no memory, nor one using none.
+    /// </summary>
+    /// <remarks>
+    /// A failed reading scored memory 100 and printed "0.0 GB total" in the report above the modules it listed (#3792).
+    /// </remarks>
+    public bool WasMeasured { get; init; } = true;
+}
 
 /// <summary>
 /// One installed memory module.

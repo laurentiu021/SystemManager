@@ -19,6 +19,12 @@ public sealed partial class CleanupCategory : ObservableObject, Helpers.ISelecta
     public required string Name { get; init; }
     public required string Description { get; init; }
     public required IReadOnlyList<string> Paths { get; init; }
+
+    /// <summary>
+    /// The entries of <see cref="Paths"/> that name a single file. Every other entry is a folder, and is cleaned only
+    /// while it is one: a file of the same name is not the category's (#3745).
+    /// </summary>
+    public IReadOnlyList<string> FileEntries { get; init; } = [];
     public long TotalSizeBytes { get; init; }
 
     /// <summary>The files in the category. For the Recycle Bin, the items in it, as Explorer counts them.</summary>

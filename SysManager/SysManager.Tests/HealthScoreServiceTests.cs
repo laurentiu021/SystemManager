@@ -104,6 +104,25 @@ public class HealthScoreServiceTests
         Assert.Equal(HealthScoreService.UnknownComponentScore, HealthScoreService.ComputeRamScore(null));
     }
 
+    /// <summary>
+    /// A memory reading Windows did not give scores as unknown and is listed as unavailable, not as 100 (#3792).
+    /// </summary>
+    /// <remarks>Its zeros fell in the "60% or less used" band and scored memory perfect.</remarks>
+    [Fact]
+    public void AMemoryReadingThatFailed_ScoresUnknown_AndIsListedAsUnavailable()
+    {
+        var snapshot = MakeSnapshot(ramUsedPct: 0) with
+        {
+            Memory = new MemoryInfo(0, 0, 0, 0, []) { WasMeasured = false },
+        };
+
+        Assert.Equal(HealthScoreService.UnknownComponentScore, HealthScoreService.ComputeRamScore(snapshot));
+        Assert.Contains(HealthScoreService.MemoryComponent,
+            HealthScoreService.UnavailableComponents([], snapshot, ReadableSystemDrive(), SystemDrive));
+        Assert.DoesNotContain(HealthScoreService.UptimeComponent,
+            HealthScoreService.UnavailableComponents([], snapshot, ReadableSystemDrive(), SystemDrive));
+    }
+
     [Fact]
     public void ComputeRamScore_LowUsage_Returns100()
     {

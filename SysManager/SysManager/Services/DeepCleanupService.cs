@@ -93,8 +93,12 @@ public sealed class DeepCleanupService
 
     /// <summary>One scannable bucket: what to call it, what to tell the user about it, and where it lives.</summary>
     /// <param name="Paths">
-    /// Directories to walk. An entry may also name a single FILE — <c>MEMORY.DMP</c> is one file sitting
-    /// directly in the Windows folder, and naming its parent instead would walk all of <c>%WinDir%</c>.
+    /// Folders to walk, and only folders: a FILE of the same name is not the bucket's. A file called <c>Intel</c>,
+    /// <c>AMD</c> or <c>NVIDIA</c> at the drive's root was counted as driver leftovers, ticked, and deleted (#3745).
+    /// </param>
+    /// <param name="Files">
+    /// Single files the bucket owns, and only files: <c>MEMORY.DMP</c> sits directly in the Windows folder, and
+    /// naming its parent instead would walk all of <c>%WinDir%</c>.
     /// </param>
     /// <param name="FilePatterns">
     /// When set, only files matching one of these wildcards are counted and deleted, and the bucket's
@@ -124,7 +128,19 @@ public sealed class DeepCleanupService
         bool IsRecycleBin = false,
         bool IsWindowsUpdateCache = false,
         bool IsDeliveryOptimizationCache = false,
-        bool IsPreviousWindowsInstallation = false);
+        bool IsPreviousWindowsInstallation = false,
+        string[]? Files = null);
+
+    /// <summary>
+    /// Whether <paramref name="path"/> is there as what the bucket names it: a file when it is one of the bucket's
+    /// <paramref name="files"/>, a folder otherwise.
+    /// </summary>
+    private static bool IsThereAsNamed(string path, IReadOnlyList<string> files) =>
+        !string.IsNullOrWhiteSpace(path)
+        && (NamesAFile(path, files) ? File.Exists(path) && !Directory.Exists(path) : Directory.Exists(path));
+
+    private static bool NamesAFile(string path, IReadOnlyList<string> files) =>
+        files.Contains(path, StringComparer.OrdinalIgnoreCase);
 
     private static List<Def> BuildDefinitions(ICleanupRoots roots)
     {
@@ -210,12 +226,12 @@ public sealed class DeepCleanupService
                 + "also the only record of why it crashed — delete them and any investigation into that ends, "
                 + "which is why this one is never ticked for you. Deleting them needs administrator.",
                 [
-                    Path.Combine(windowsDir, "MEMORY.DMP"),
                     Path.Combine(windowsDir, "Minidump"),
                     Path.Combine(windowsDir, "LiveKernelReports"),
                 ],
                 FilePatterns: ["*.dmp"],
-                IsDestructiveHint: true),
+                IsDestructiveHint: true,
+                Files: [Path.Combine(windowsDir, "MEMORY.DMP")]),
 
             new("Explorer thumbnail & icon cache",
                 "The picture previews and icons Windows keeps so folders open quickly. It rebuilds them as you "
@@ -331,8 +347,10 @@ public sealed class DeepCleanupService
             var d = defs[i];
             progress?.Report(new ScanProgress(i + 1, total, d.Name));
 
-            var existing = d.Paths.Where(p => !string.IsNullOrEmpty(p) && (Directory.Exists(p) || File.Exists(p)))
+            string[] named = d.Files ?? [];
+            var existing = d.Paths.Concat(named).Where(p => IsThereAsNamed(p, named))
                                   .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var existingFiles = existing.Where(p => NamesAFile(p, named)).ToArray();
 
             long size = 0; var files = 0; var skipped = 0;
             var cutoff = d.OlderThan.HasValue ? DateTime.UtcNow - d.OlderThan.Value : (DateTime?)null;
@@ -365,7 +383,7 @@ public sealed class DeepCleanupService
             foreach (var p in walked)
             {
                 if (ct.IsCancellationRequested) break;
-                foreach (var file in EnumerateTargets(p, d.FilePatterns, ct))
+                foreach (var file in EnumerateTargets(p, NamesAFile(p, existingFiles), d.FilePatterns, ct))
                 {
                     if (ct.IsCancellationRequested) break;
                     try
@@ -393,6 +411,7 @@ public sealed class DeepCleanupService
                 Name = d.Name,
                 Description = d.Description,
                 Paths = existing,
+                FileEntries = existingFiles,
                 TotalSizeBytes = size,
                 FileCount = files,
                 SkippedCount = skipped,
@@ -563,11 +582,13 @@ public sealed class DeepCleanupService
             foreach (var path in cat.Paths)
             {
                 if (ct.IsCancellationRequested) break;
-                if (string.IsNullOrWhiteSpace(path) || (!Directory.Exists(path) && !File.Exists(path))) continue;
+                // As the scan took it: a folder entry that is now a file, or one the category does not name, is not
+                // the bucket's (#3745).
+                if (!IsThereAsNamed(path, cat.FileEntries)) continue;
 
                 try
                 {
-                    foreach (var file in EnumerateTargets(path, patterns, ct))
+                    foreach (var file in EnumerateTargets(path, NamesAFile(path, cat.FileEntries), patterns, ct))
                     {
                         if (ct.IsCancellationRequested) break;
                         try
@@ -745,10 +766,10 @@ public sealed class DeepCleanupService
         var patterns = cat.FilePatterns?.ToArray();
         foreach (var path in cat.Paths)
         {
-            if (string.IsNullOrWhiteSpace(path) || (!Directory.Exists(path) && !File.Exists(path))) continue;
+            if (!IsThereAsNamed(path, cat.FileEntries)) continue;
             try
             {
-                foreach (var file in EnumerateTargets(path, patterns, ct))
+                foreach (var file in EnumerateTargets(path, NamesAFile(path, cat.FileEntries), patterns, ct))
                 {
                     bytes += SafeLength(file);
                     files++;
@@ -782,10 +803,16 @@ public sealed class DeepCleanupService
     /// reports is by construction the set it deletes. That is the whole point of the helper: those were
     /// two separate walks, and a filter added to one of them is a bucket that lies.</para>
     /// </remarks>
-    private static IEnumerable<string> EnumerateTargets(string path, string[]? patterns, CancellationToken ct)
+    /// <param name="path">The entry.</param>
+    /// <param name="isFile">Whether the bucket names the entry as a file; a folder entry that is a file yields nothing.</param>
+    /// <param name="patterns">The wildcards that narrow it, or null for everything.</param>
+    /// <param name="ct">Stops the walk.</param>
+    private static IEnumerable<string> EnumerateTargets(string path, bool isFile, string[]? patterns, CancellationToken ct)
     {
-        if (File.Exists(path) && !Directory.Exists(path))
+        if (isFile || File.Exists(path))
         {
+            if (!isFile || !File.Exists(path) || Directory.Exists(path)) yield break;
+
             // Guarded like a traversal root: a symlink here, or one anywhere above it, would make the
             // caller delete its target, outside the bucket's tree. IsReachedThroughLink fails safe on an
             // access error. The walk below applies the same rule to every file it finds — they used to

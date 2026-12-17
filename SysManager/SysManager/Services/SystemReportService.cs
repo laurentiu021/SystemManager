@@ -24,6 +24,9 @@ namespace SysManager.Services;
 /// </summary>
 public sealed class SystemReportService
 {
+    /// <summary>What the report says in place of the memory totals when Windows did not give them (#3792).</summary>
+    internal const string MemoryNotRead = "Windows did not give the memory figures when this report was made.";
+
     /// <summary>How far back the report looks for problems in the System log.</summary>
     internal static readonly TimeSpan RecentProblemsWindow = TimeSpan.FromDays(7);
 
@@ -397,8 +400,16 @@ public sealed class SystemReportService
         sb.AppendLine();
 
         AppendSection(sb, "Memory");
-        sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  {d.Memory.TotalGB:F1} GB total"));
-        sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  Used: {d.Memory.UsedGB:F1} / {d.Memory.TotalGB:F1} GB ({d.Memory.UsedPercent:F0}%)"));
+        // Not zeros, when Windows did not give the totals (#3792).
+        if (d.Memory.WasMeasured)
+        {
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  {d.Memory.TotalGB:F1} GB total"));
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  Used: {d.Memory.UsedGB:F1} / {d.Memory.TotalGB:F1} GB ({d.Memory.UsedPercent:F0}%)"));
+        }
+        else
+        {
+            sb.AppendLine($"  {MemoryNotRead}");
+        }
         if (d.Memory.Modules.Count > 0)
         {
             sb.AppendLine("  Slots:");
@@ -638,8 +649,15 @@ public sealed class SystemReportService
 
         // Memory
         OpenSection(sb, "Memory");
-        Row(sb, "Total", string.Create(CultureInfo.InvariantCulture, $"{d.Memory.TotalGB:F1} GB"));
-        Row(sb, "In use", string.Create(CultureInfo.InvariantCulture, $"{d.Memory.UsedGB:F1} / {d.Memory.TotalGB:F1} GB ({d.Memory.UsedPercent:F0}%)"));
+        if (d.Memory.WasMeasured)
+        {
+            Row(sb, "Total", string.Create(CultureInfo.InvariantCulture, $"{d.Memory.TotalGB:F1} GB"));
+            Row(sb, "In use", string.Create(CultureInfo.InvariantCulture, $"{d.Memory.UsedGB:F1} / {d.Memory.TotalGB:F1} GB ({d.Memory.UsedPercent:F0}%)"));
+        }
+        else
+        {
+            Row(sb, "Total", MemoryNotRead);
+        }
         foreach (var mod in d.Memory.Modules)
         {
             var v = $"{mod.CapacityGB:F0} GB";

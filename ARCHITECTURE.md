@@ -593,6 +593,10 @@ Key services:
   `PingSample.Timestamp` reads from the same provider (`GetUtcNow()`), rather than a bare
   `DateTime.UtcNow` sitting next to it unused — otherwise a test faking the clock for the delay still
   saw the real wall clock in the sample it actually asserts on (#2855).
+  The monitor looks each target's host up once per run through `ResolveDestinationAsync` and sends to that
+  address until a sample to it fails, which drops it so the next sample looks the name up again; Speed Test's
+  ping phase looks its server up once for its four pings. Each send takes the run's token itself, so Stop
+  cancels a ping still waiting for an answer. The lookup and the send are internal constructor seams (#3651).
 - `SpeedTestService` — HTTP speed test against Cloudflare plus the Ookla CLI,
   auto-downloaded on first use. The CLI is one pinned release, `OoklaRelease.Pinned`: nothing is extracted
   from a zip whose SHA-256 differs, and the exe's SHA-256 is read through the handle that stays open, denying

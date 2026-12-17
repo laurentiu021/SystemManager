@@ -132,11 +132,16 @@ public sealed class SpeedTestService : ISpeedTestService, IDisposable
     private static async Task<double?> MeasurePingAsync(string host, CancellationToken ct)
     {
         using var p = new Ping();
+        // Looked up on the first ping and kept for the other three: the host name passed to each ping was looked up
+        // each time, and a name with several addresses could average pings to different servers (#3651). A name that
+        // does not look up throws InvalidOperationException, which reads as no answer, as before.
+        System.Net.IPAddress? address = null;
         return await MeasurePingAsync(async token =>
         {
+            address ??= await TracerouteService.ResolveDestinationAsync(host, token).ConfigureAwait(false);
             // Pass the token so cancelling the speed test interrupts the ping phase
             // immediately, instead of running all four 2 s probes (up to 8 s) first.
-            var r = await p.SendPingAsync(host, TimeSpan.FromMilliseconds(2000), cancellationToken: token).ConfigureAwait(false);
+            var r = await p.SendPingAsync(address, TimeSpan.FromMilliseconds(2000), cancellationToken: token).ConfigureAwait(false);
             return (r.Status, r.RoundtripTime);
         }, ct).ConfigureAwait(false);
     }

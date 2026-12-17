@@ -280,6 +280,15 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
             _previousDevice = display;
             _previousMode = await Task.Run(() => _service.GetCurrentMode(display.DeviceName)).ConfigureAwait(true);
 
+            // Without the mode to go back to, the countdown promised a way back, took none, and then said it had
+            // reverted, while the display stayed on the new mode (#3708). Nothing is changed instead.
+            if (_previousMode is null)
+            {
+                _previousDevice = null;
+                StatusMessage = CannotReadTheCurrentMode;
+                return;
+            }
+
             var (ok, error) = await Task.Run(() =>
             {
                 bool applied = _service.TryApplyMode(display.DeviceName, mode.Width, mode.Height, mode.RefreshHz, out string err);
@@ -338,6 +347,10 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
         _modeChangeLock?.Dispose();
         _modeChangeLock = null;
     }
+
+    /// <summary>What the status line says when Apply cannot read the mode the display runs at, and so changes nothing.</summary>
+    internal const string CannotReadTheCurrentMode =
+        "SysManager could not read the current mode, so it could not put it back. Nothing was changed.";
 
     [RelayCommand]
     private Task RevertNowAsync() => RevertToPreviousAsync("Reverted to the previous display mode.");
@@ -417,7 +430,14 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
             }
             finally { IsBusy = false; IsProgressIndeterminate = false; ChangingMode = false; }
         }
-        else ChangingMode = false;
+        else
+        {
+            // Nothing recorded to go back to: the change stays, so this is a revert that failed, not one that worked
+            // (#3708). Apply refuses before that can happen; this is the second guard.
+            ChangingMode = false;
+            revertFailed = true;
+            Log.Warning("Display auto-revert had no previous mode to put back");
+        }
         _previousMode = null;
         _previousDevice = null;
 

@@ -1681,7 +1681,8 @@ Answers "what is actually using my space?" by listing the biggest files in one p
   the rest, wherever you moved them), every other account's profile folder, and any folder that holds
   one of them; the files and folders inside them can be shredded. Run as administrator with another
   account's password, it holds the signed-in person's folders, read from their own settings, as well
-  as the administrator's
+  as the administrator's. Add Folder refuses such a folder at once, in the same words, rather than
+  reading all of it first; reading the size of any other folder shows the progress bar, and Esc stops it
 - **A folder shred stays inside the folder you confirmed.** Each file is overwritten, and each emptied
   folder removed, only through a handle checked to be inside it, so a folder that leads somewhere else
   by the time the shred reaches it is left alone
@@ -2325,7 +2326,8 @@ offers, "rate us" prompts:
   "Keep", so a bad mode can never strand you on a blank screen; **Revert now** or **Esc** goes back at once,
   and closing SysManager before you keep a mode puts the previous one back (it asks first). Focus moves to **Keep**
   when it is asked, and a screen reader is told once how long there is; the seconds count down on the bar, which is
-  not read out each time
+  not read out each time. If the display's current mode cannot be read, nothing is changed, since there would be
+  nothing to go back to
 - **Per-display** — choose which monitor to configure; shows the current mode
 - **Sees a screen you connect later** — the list is read again when Windows reports a display
   connected, removed or changed, and on **Refresh** or **F5**. The display you picked stays picked

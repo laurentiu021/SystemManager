@@ -57,6 +57,14 @@ public sealed partial class NotificationBlockerViewModel : ViewModelBase
         _service = service;
         _gaming = gaming;
         if (_gaming is not null) _gaming.SessionAutoReverted += OnGameModeEnded;
+        // Apply, Discard and Refresh wait for a read: one that lands after them puts back what they did (#3715).
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(IsBusy)) return;
+            ApplyChangesCommand.NotifyCanExecuteChanged();
+            DiscardChangesCommand.NotifyCanExecuteChanged();
+            RefreshCommand.NotifyCanExecuteChanged();
+        };
         // Walk the notification-senders registry tree off the UI thread so first open
         // doesn't block; the UI update runs back on the UI thread (ConfigureAwait true).
         InitializeAsync(LoadAppsAsync);
@@ -76,7 +84,47 @@ public sealed partial class NotificationBlockerViewModel : ViewModelBase
 
     private void ReadAgainIfNothingPending()
     {
-        if (InitializationComplete.IsCompleted && !IsBusy && PendingChangeCount == 0) ShownReread = LoadAppsAsync();
+        if (InitializationComplete.IsCompleted && !IsBusy && PendingChangeCount == 0) ShownReread = ReadAgainAsync();
+    }
+
+    /// <summary>
+    /// Reads the switches again into the rows already listed. A switch the user changes while the read runs keeps the
+    /// change, the main switch too; a different set of senders is loaded afresh.
+    /// </summary>
+    /// <remarks>
+    /// The read replaced every row and the baseline, so a switch flipped while it ran was put back with nothing pending
+    /// (#3715). Privacy &amp; Telemetry reads again the same way.
+    /// </remarks>
+    private async Task ReadAgainAsync()
+    {
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        try
+        {
+            var (fresh, allow) = await Task.Run(() => (_service.GetApps(), _service.IsGlobalToastEnabled()))
+                .ConfigureAwait(true);
+            if (!fresh.Select(a => a.Aumid).SequenceEqual(Apps.Select(a => a.Aumid), StringComparer.Ordinal))
+            {
+                LoadApps(fresh, allow);
+                return;
+            }
+
+            foreach (var (shown, read) in Apps.Zip(fresh))
+            {
+                var changed = _baselineStates.TryGetValue(shown, out var baseline) && baseline != shown.IsEnabled;
+                _baselineStates[shown] = read.IsEnabled;
+                if (!changed) shown.IsEnabled = read.IsEnabled;
+            }
+
+            var mainSwitchChanged = AllowNotifications != _allowNotificationsBaseline;
+            _allowNotificationsBaseline = allow;
+            if (!mainSwitchChanged) AllowNotifications = allow;
+
+            ApplyFilter();
+            RecomputePendingChanges();
+            UpdateStatus();
+        }
+        finally { IsBusy = false; IsProgressIndeterminate = false; }
     }
 
     private async Task LoadAppsAsync()
@@ -155,7 +203,9 @@ public sealed partial class NotificationBlockerViewModel : ViewModelBase
         PendingChangeCount = pending;
     }
 
-    [RelayCommand]
+    private bool NotBusy => !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private void ApplyChanges()
     {
         if (PendingChangeCount == 0)
@@ -206,7 +256,7 @@ public sealed partial class NotificationBlockerViewModel : ViewModelBase
         Log.Information("Notification Blocker: applied {Applied} changes, {Failed} failed", applied, failed);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private void DiscardChanges()
     {
         foreach (var a in Apps)
@@ -217,7 +267,7 @@ public sealed partial class NotificationBlockerViewModel : ViewModelBase
         StatusMessage = "Pending changes discarded.";
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task RefreshAsync()
     {
         // A read replaces every sender, the main switch and their baseline, so mutes not applied yet went with no

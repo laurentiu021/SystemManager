@@ -365,6 +365,10 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
                 {
                     if (Buffers.TryGetValue(target.Host, out var b)) b.Clear();
                     if (TraceBuffers.TryGetValue(target.Host, out var tb)) tb.Clear();
+                    // Its hops too: they stayed in the Hops table, and came back on every later refresh, while its
+                    // line was empty and the monitor no longer traced it (#3719).
+                    LatestRoutes.Remove(target.Host);
+                    RefreshHopTable();
                     target.LastLatencyMs = null;
                     target.AverageMs = null;
                     target.JitterMs = null;
@@ -743,8 +747,17 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
         Health.AveragePingMs = diag.AveragePingMs;
     }
 
-    private void OnRouteCompleted(string host, IReadOnlyList<TracerouteHop> hops)
-        => InvokeOnUi(() => ApplyRoute(host, hops));
+    // The monitor checks on its own thread that the host is still traced, and the user can switch it off or remove it
+    // before this runs. Applied then, a switched-off target's route came back, and a removed one's took the place of
+    // the host traced by hand on Traceroute (#3719). So it is checked again here, where those changes are made.
+    // Internal so a test can hand it a route.
+    internal void OnRouteCompleted(string host, IReadOnlyList<TracerouteHop> hops)
+        => InvokeOnUi(() => { if (IsStillTraced(host)) ApplyRoute(host, hops); });
+
+    /// <summary>Whether the trace monitor still traces <paramref name="host"/>: a Ping target that is on, or the auto-trace host.</summary>
+    private bool IsStillTraced(string host) =>
+        Targets.Any(t => t.IsEnabled && t.Host.Equals(host, StringComparison.OrdinalIgnoreCase))
+        || (!IsTarget(host) && string.Equals(_autoTraceHost, host, StringComparison.OrdinalIgnoreCase));
 
     internal void ApplyRoute(string host, IReadOnlyList<TracerouteHop> hops)
     {
@@ -760,8 +773,8 @@ public sealed partial class NetworkSharedState : ObservableObject, IDisposable
 
     internal void RefreshHopTable()
     {
-        // The Ping targets' routes, then the traced host's when it is not one of them.
-        var hosts = Targets.Select(t => t.Host).Append(_tracedHost).OfType<string>();
+        // The routes of the Ping targets that are on, then the traced host's when it is not one of them.
+        var hosts = Targets.Where(t => t.IsEnabled).Select(t => t.Host).Append(_tracedHost).OfType<string>();
         TracerouteHops.ReplaceWith(hosts.Where(LatestRoutes.ContainsKey).SelectMany(h => LatestRoutes[h]));
     }
 

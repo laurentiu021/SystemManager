@@ -21,27 +21,32 @@ public sealed partial class FileShredderViewModel : ViewModelBase
 {
     /// <inheritdoc/>
     protected internal override IRelayCommand? EscapeCancel =>
-        IsShredding ? CancelCommand : null;
+        IsShredding || IsSizing ? CancelCommand : null;
 
     private readonly FileShredderService _service;
     private readonly IDialogService _dialog;
     // How a folder added to the queue is sized: the folder's files, or a stand-in in a test.
-    private readonly Func<string, long> _folderSize;
+    private readonly Func<string, CancellationToken, long> _folderSize;
     // OneDrive's sync roots on this PC, or a test's own folders.
     private readonly Func<string?[]> _oneDriveRoots;
     private CancellationTokenSource? _cts;
+    // The sizing of a folder being added, which Escape and closing the tab stop.
+    private CancellationTokenSource? _sizeCts;
 
     public BulkObservableCollection<ShredItem> Items { get; } = new();
 
     [ObservableProperty] private ShredMethod _selectedMethod = ShredMethod.Standard;
     [ObservableProperty] private bool _isShredding;
 
+    /// <summary>True while a folder being added is sized, which can take minutes on a large tree.</summary>
+    [ObservableProperty] private bool _isSizing;
+
     /// <summary>Builds the File Shredder tab over an empty queue.</summary>
     /// <param name="dialog">Defaults to <see cref="DialogService.Instance"/> (#2860).</param>
     /// <param name="folderSize">How a folder added to the queue is sized; <see cref="FolderSize"/> unless a test says.</param>
     /// <param name="oneDriveRoots">OneDrive's sync roots; <see cref="OneDriveRoots"/> unless a test says.</param>
     public FileShredderViewModel(
-        FileShredderService service, IDialogService? dialog = null, Func<string, long>? folderSize = null,
+        FileShredderService service, IDialogService? dialog = null, Func<string, CancellationToken, long>? folderSize = null,
         Func<string?[]>? oneDriveRoots = null)
     {
         _service = service;
@@ -299,10 +304,42 @@ public sealed partial class FileShredderViewModel : ViewModelBase
         try
         {
             var dirInfo = new DirectoryInfo(folderPath);
+
+            // The shred's own check first. A drive, a folder holding Windows' own or the profile was sized by walking
+            // all of it, which took minutes, and then refused at Shred All (#3702).
+            if (await Task.Run(() => ShredRefusal(folderPath)).ConfigureAwait(true) is { } refusal)
+            {
+                StatusMessage = $"\"{dirInfo.Name}\" was not added: {refusal}";
+                return;
+            }
+
             // Off the window's thread: the walk reads every file in the tree, and a photo archive or a USB drive froze
-            // the window for all of it (#2757).
+            // the window for all of it (#2757). It shows as busy, and Escape or closing the tab stops it (#3702).
             StatusMessage = $"Reading \"{dirInfo.Name}\"…";
-            var size = await Task.Run(() => _folderSize(folderPath)).ConfigureAwait(true);
+            _sizeCts?.Dispose();
+            _sizeCts = new CancellationTokenSource();
+            var ct = _sizeCts.Token;
+            long size;
+            IsSizing = true;
+            IsBusy = true;
+            IsProgressIndeterminate = true;
+            try
+            {
+                size = await Task.Run(() => _folderSize(folderPath, ct), ct).ConfigureAwait(true);
+                ct.ThrowIfCancellationRequested();
+            }
+            catch (OperationCanceledException)
+            {
+                StatusMessage = $"Stopped reading \"{dirInfo.Name}\", so it was not added.";
+                return;
+            }
+            finally
+            {
+                // A shred can start while a folder is sized, and its bar is its own once this ends.
+                IsSizing = false;
+                IsBusy = IsShredding;
+                IsProgressIndeterminate = false;
+            }
 
             // Read against the queue as it is now, after the sizing: the queue can change while it runs.
             if (QueuedFolderHolding(folderPath) is { } holder)
@@ -357,12 +394,13 @@ public sealed partial class FileShredderViewModel : ViewModelBase
     /// threw out of the whole walk for one such folder anywhere, and the folder was refused as unreadable (#2757).
     /// </remarks>
     /// <exception cref="UnauthorizedAccessException">The folder itself cannot be read.</exception>
-    internal static long FolderSize(string folderPath)
+    internal static long FolderSize(string folderPath, CancellationToken ct)
     {
         // The folder itself has to be readable: the walk below passes over any folder it cannot read, this one too.
         _ = Directory.EnumerateFileSystemEntries(folderPath).Any();
-        // The shred's own walk: a folder reached through a link above it was sized at 0 bytes by the default one.
-        return SafeFileWalk.Files(folderPath, CancellationToken.None, FileShredderService.FolderWalk).Sum(LengthOf);
+        // The shred's own walk: a folder reached through a link above it was sized at 0 bytes by the default one. It
+        // stops when the sizing is stopped, and the caller throws away the part it summed.
+        return SafeFileWalk.Files(folderPath, ct, FileShredderService.FolderWalk).Sum(LengthOf);
     }
 
     private static long LengthOf(string path)
@@ -581,7 +619,9 @@ public sealed partial class FileShredderViewModel : ViewModelBase
         finally
         {
             IsShredding = false;
-            IsBusy = false;
+            // A folder being sized meanwhile keeps its own indeterminate bar.
+            IsBusy = IsSizing;
+            IsProgressIndeterminate = IsSizing;
 
             // Remove what was actually destroyed, by identity. Keying this on Status == "Done" made the
             // queue a function of a display string that the async progress callback also writes, so a
@@ -603,10 +643,32 @@ public sealed partial class FileShredderViewModel : ViewModelBase
     internal static int QueuePercent(int place, int count, int itemPercent)
         => count <= 0 ? 0 : (int)((place * 100.0 + Math.Clamp(itemPercent, 0, 100)) / count);
 
+    /// <summary>Stops the shred, or, when none runs, the sizing of a folder being added, which then is not added.</summary>
     [RelayCommand]
     private void Cancel()
     {
-        _cts?.Cancel();
+        if (IsShredding) _cts?.Cancel();
+        else _sizeCts?.Cancel();
+    }
+
+    /// <summary>
+    /// Why a shred of <paramref name="folder"/> would be refused, in the shred's own words, or null when it would start.
+    /// </summary>
+    /// <remarks>
+    /// The check <see cref="FileShredderService.ValidatePath"/> makes first. A folder that cannot be read is left to the
+    /// sizing, which says so in its own words.
+    /// </remarks>
+    private string? ShredRefusal(string folder)
+    {
+        try
+        {
+            _service.ValidatePath(folder, requireCanonical: true);
+            return null;
+        }
+        catch (System.Security.SecurityException ex) { return ex.Message; }
+        catch (ArgumentException ex) { return ex.Message; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     partial void OnIsShreddingChanged(bool value)
@@ -628,6 +690,8 @@ public sealed partial class FileShredderViewModel : ViewModelBase
         {
             _cts?.Cancel();
             _cts?.Dispose();
+            _sizeCts?.Cancel();
+            _sizeCts?.Dispose();
         }
         base.Dispose(disposing);
     }

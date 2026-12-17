@@ -401,6 +401,49 @@ public class NotificationBlockerViewModelTests
         Assert.Equal(1, vm.PendingChangeCount);
     }
 
+    /// <summary>
+    /// A switch flipped while the tab reads again keeps the change, the main switch too, and Apply, Discard and Refresh
+    /// wait for the read (#3715).
+    /// </summary>
+    /// <remarks>
+    /// The read replaced every row and the baseline when it landed, so a switch flipped meanwhile was put back with
+    /// nothing pending. Apply pressed meanwhile wrote, and the older read then showed the values from before the write.
+    /// </remarks>
+    [Fact]
+    public async Task ASwitchFlippedWhileTheTabReadsAgain_KeepsItsChange_AndApplyWaitsForTheRead()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var reads = 0;
+        var svc = NewService();
+        svc.GetApps().Returns(_ =>
+        {
+            if (Interlocked.Increment(ref reads) == 1) return [App("a.app"), App("b.app")];
+            entered.Set();
+            // Bounded, so a read nothing releases fails the test instead of hanging the suite.
+            release.Wait(TimeSpan.FromSeconds(10));
+            return [App("a.app"), App("b.app")];
+        });
+        var vm = NewVm(svc);
+
+        vm.IsActive = true;
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "showing the tab did not read again");
+        vm.Apps.Single(a => a.Aumid == "a.app").IsEnabled = false;
+        vm.AllowNotifications = false;
+        Assert.False(vm.ApplyChangesCommand.CanExecute(null));
+        Assert.False(vm.DiscardChangesCommand.CanExecute(null));
+        Assert.False(vm.RefreshCommand.CanExecute(null));
+
+        release.Set();
+        await vm.ShownReread.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(vm.Apps.Single(a => a.Aumid == "a.app").IsEnabled);
+        Assert.True(vm.Apps.Single(a => a.Aumid == "b.app").IsEnabled);
+        Assert.False(vm.AllowNotifications);
+        Assert.Equal(2, vm.PendingChangeCount);
+        Assert.True(vm.ApplyChangesCommand.CanExecute(null));
+    }
+
     [Fact]
     public async Task ShownAgainWithAChangePending_KeepsIt()
     {

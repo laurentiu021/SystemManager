@@ -1015,6 +1015,42 @@ public class AudioMixerViewModelTests
     }
 
     /// <summary>
+    /// "Choose output device…" on an app, where Windows Settings cannot be opened: it only wrote a log line, so the
+    /// button did nothing anyone could see (#3789).
+    /// </summary>
+    [Fact]
+    public void AnAppsSettingsButton_WhenSettingsCannotBeOpened_SaysSo_AndWhereToGo()
+    {
+        List<string> reports = [];
+        string? asked = null;
+        var row = new AudioSessionRowViewModel(ServiceWith(), Session("s1", name: "Spotify"), reportFailure: reports.Add,
+            resolveIcon: _ => null, openSettings: info =>
+            {
+                asked = info.FileName;
+                throw new System.ComponentModel.Win32Exception("The system cannot find the file specified.");
+            });
+
+        row.OpenSoundSettingsCommand.Execute(null);
+
+        Assert.Equal("ms-settings:apps-volume", asked);
+        Assert.Equal(
+            ["Could not open Windows sound settings. Open Settings > System > Sound > Volume mixer to choose where Spotify plays."],
+            reports);
+    }
+
+    [Fact]
+    public void AnAppsSettingsButton_ThatOpensSettings_SaysNothing()
+    {
+        List<string> reports = [];
+        var row = new AudioSessionRowViewModel(ServiceWith(), Session("s1", name: "Spotify"), reportFailure: reports.Add,
+            resolveIcon: _ => null, openSettings: _ => null);
+
+        row.OpenSoundSettingsCommand.Execute(null);
+
+        Assert.Empty(reports);
+    }
+
+    /// <summary>
     /// The tab closed while the sessions were being read. The read still returned a new app, and the pass merged it,
     /// so a row was made on the disposed tab and asked the service where that app plays (#3770). The read here waits
     /// until the view model is disposed, so the pass always resumes on a closed tab.

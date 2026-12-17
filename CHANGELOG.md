@@ -10,6 +10,23 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.85] - 2026-12-17
+
+**App Blocker no longer freezes the window while it reads or changes the blocked list, File Lock Detector no longer
+lists a process it has just ended, and Volume Control says so when Windows sound settings cannot be opened.**
+
+### Fixed
+- App Blocker reads the blocked list off the window's thread for Refresh, F5 and the end of Block and Unblock, and
+  Unblock Selected changes the entries there too. Only the first load was, so on a PC with many program entries the
+  window stopped responding for the length of the read (#3734). Block, Unblock and Refresh wait while the list is
+  read or changed. Present since 0.34.0.
+- File Lock Detector checks the file again only once a process it ended is gone. Windows only starts ending a
+  process when asked, and the check straight after could still find it holding the file, listed under "Ended …" as
+  if ending it had failed (#3766). The wait is at most five seconds. Present since 1.36.0.
+- Volume Control says so on the status line when Windows sound settings cannot be opened, and where to find the
+  setting. "Choose output device…" on an app and the PC's device settings link did nothing visible when Settings
+  would not open, for example where a policy blocks it (#3789). Present since 1.55.0.
+
 ## [1.137.84] - 2026-12-17
 
 **System Health keeps each disk's health, media and bus when Windows' storage details fail to load for a moment, the

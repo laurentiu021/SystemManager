@@ -26,7 +26,7 @@ public sealed class FileLockViewUiTests
     {
         public FileLockScan? FindLockers(string path) => throw new NotSupportedException("nothing here is scanned");
 
-        public ProcessManagerService.KillOutcome KillProcess(int processId, DateTime? startTime) =>
+        public Task<ProcessManagerService.KillOutcome> KillProcessAsync(int processId, DateTime? startTime) =>
             throw new NotSupportedException("nothing here is ended");
     }
 

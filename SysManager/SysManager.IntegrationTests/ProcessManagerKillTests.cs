@@ -74,7 +74,7 @@ public class ProcessManagerKillTests
 
         try
         {
-            var outcome = ProcessManagerService.KillProcess(child.Id, child.StartTime.AddSeconds(-1));
+            var outcome = ProcessManagerService.KillProcess(child.Id, child.StartTime.AddSeconds(-1), name: null);
 
             Assert.Equal(ProcessManagerService.KillOutcome.NotRunning, outcome);
             Assert.True(await ChildAnswersAsync(parent, bounded.Token),

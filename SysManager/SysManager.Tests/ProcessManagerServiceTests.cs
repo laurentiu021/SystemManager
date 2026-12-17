@@ -340,7 +340,7 @@ public class ProcessManagerServiceTests
     [Fact]
     public void KillProcess_InvalidPid_ReportsNotRunning()
     {
-        var result = ProcessManagerService.KillProcess(-1, default);
+        var result = ProcessManagerService.KillProcess(-1, default, name: null);
         Assert.Equal(ProcessManagerService.KillOutcome.NotRunning, result);
     }
 
@@ -354,7 +354,15 @@ public class ProcessManagerServiceTests
     [Fact]
     public void KillProcess_NonExistentPid_ReportsNotRunning_NotRefused()
     {
-        var result = ProcessManagerService.KillProcess(int.MaxValue, default);
+        var result = ProcessManagerService.KillProcess(int.MaxValue, default, name: null);
+        Assert.Equal(ProcessManagerService.KillOutcome.NotRunning, result);
+    }
+
+    /// <summary>The async end, for an ID no process has: nothing to end and nothing to wait for (#3766).</summary>
+    [Fact]
+    public async Task KillProcessAsync_NonExistentPid_ReportsNotRunning_AtOnce()
+    {
+        var result = await ProcessManagerService.KillProcessAsync(int.MaxValue, default).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(ProcessManagerService.KillOutcome.NotRunning, result);
     }
 

@@ -352,7 +352,7 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Content="Open" ToolTip="Open file location"
+                                    <Button Content="Open" ToolTipService.ShowOnDisabled="True" ToolTip="Open file location"
                                             AutomationProperties.Name="{Binding Name, StringFormat='Open file location for {0}'}"
                                             Command="{Binding DataContext.OpenFileLocationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}"

@@ -62,11 +62,13 @@
                                     Command="{Binding ExportToFileCommand}"
                                     Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"
                                     IsEnabled="{Binding IsGeneratingReport, Converter={StaticResource BoolInvert}}"
+                                    ToolTipService.ShowOnDisabled="True"
                                     ToolTip="Generate a comprehensive system report and choose where to save it."/>
                             <Button Content="Copy full report"
                                     Command="{Binding CopyReportCommand}"
                                     Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"
                                     IsEnabled="{Binding IsGeneratingReport, Converter={StaticResource BoolInvert}}"
+                                    ToolTipService.ShowOnDisabled="True"
                                     ToolTip="Generate a comprehensive system report and copy it to the clipboard."/>
                             <Button Content="Copy environment info"
                                     Command="{Binding CopyEnvironmentInfoCommand}"
@@ -83,6 +85,7 @@
                                     Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"
                                     IsEnabled="{Binding IsGeneratingReport, Converter={StaticResource BoolInvert}}"
                                     AutomationProperties.Name="Save diagnostics bundle — one zip file to attach to a bug report"
+                                    ToolTipService.ShowOnDisabled="True"
                                     ToolTip="Save one zip holding the system report, your environment info and the newest log files — everything a bug report needs. Nothing is sent anywhere; you choose where the file goes and whether to attach it."/>
                             <!-- Only appears when a previous build was actually retained, so this is never
                                  a button that cannot do anything. The updater used to be the one mutation

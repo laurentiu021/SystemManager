@@ -40,11 +40,13 @@
                             IsEnabled="{Binding HasPendingChanges}"
                             AutomationProperties.Name="Apply pending environment changes"
                             Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"
+                            ToolTipService.ShowOnDisabled="True"
                             ToolTip="Write pending changes to the registry (a backup is saved first)."/>
                     <Button Content="Discard" Command="{Binding DiscardChangesCommand}"
                             IsEnabled="{Binding HasPendingChanges}"
                             AutomationProperties.Name="Discard pending environment changes"
                             Style="{StaticResource GhostButton}" Margin="0,0,8,0"
+                            ToolTipService.ShowOnDisabled="True"
                             ToolTip="Revert all pending changes."/>
                     <Button Content="Refresh" Command="{Binding RefreshCommand}"
                             AutomationProperties.Name="Refresh variable list"
@@ -54,6 +56,7 @@
                             IsEnabled="{Binding HasBackup}"
                             AutomationProperties.Name="Restore backup — the original environment"
                             Style="{StaticResource GhostButton}" Margin="0,0,16,0"
+                            ToolTipService.ShowOnDisabled="True"
                             ToolTip="Revert every variable to its value from before your first change (created on first Apply)."/>
 
                     <TextBlock Text="Scope:" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Subtle}"/>

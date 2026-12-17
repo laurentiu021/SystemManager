@@ -10,6 +10,23 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.89] - 2026-12-17
+
+**Standby List Cleaner runs one purge at a time and no longer stutters while the threshold slider is dragged, and
+Ping's verdict drops a target as soon as it is removed.**
+
+### Fixed
+- Standby List Cleaner runs one purge at a time. Purge pressed while an automatic purge ran, or an automatic purge
+  due while Purge ran, asked Windows for a second purge beside the first, and the status line said whichever ended
+  last (#3685). Purge is greyed out while a purge runs, and the automatic purge waits its 30 seconds after a pressed
+  one too. Present since 1.42.0.
+- Standby List Cleaner saves the auto-purge threshold once the slider stops. It replaced its settings file at every
+  256 MB step of a drag, on the window's thread, so the drag could stutter on a slow or busy disk (#3686). A
+  threshold still waiting to be saved is saved when the tab closes. Present since 1.56.12.
+- Ping's verdict leaves out a target as soon as it is removed, or as soon as another preset is picked, also while
+  stopped. It kept describing the removed target until the next sample, which never comes while stopped (#3720).
+  Present since 0.19.0.
+
 ## [1.137.88] - 2026-12-17
 
 **Environment Variables' Remove duplicates no longer removes a bare drive as a copy of the drive's root, Find BIOS

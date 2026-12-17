@@ -158,6 +158,12 @@ public class StandbyMemoryTests
     private static StandbyMemoryViewModel NewVm(string configDir) =>
         new(new Services.StandbyMemoryService(), new Services.StandbyPreferenceService(configDir));
 
+    /// <summary>The tab over a purge and a memory read the test gives, on a clock whose timers fire when told.</summary>
+    private static StandbyMemoryViewModel NewVm(string configDir, Func<(bool Ok, string Error)> purge, HeldTimers time) =>
+        new(new Services.StandbyMemoryService(), new Services.StandbyPreferenceService(configDir), purge,
+            // 300 MB free and 6 GB on standby: an automatic purge is due at a 1 GB threshold.
+            () => new MemoryStatus(16UL << 30, 6UL << 30, 60, 300UL << 20, 6UL << 30), time);
+
     /// <summary>
     /// Elevated, the manual purge raises the busy flag and clears it, so the bar can appear.
     /// </summary>
@@ -238,9 +244,87 @@ public class StandbyMemoryTests
             "Tick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
         Assert.NotNull(tick);
-        // The guard flag the tick uses instead of IsBusy — a separate, non-UI-bound field.
+        // The guard flag the tick uses instead of IsBusy — a separate, non-UI-bound field, shared with the manual
+        // purge so the two never run together (#3685).
         Assert.NotNull(typeof(StandbyMemoryViewModel).GetField(
-            "_autoPurgeInFlight", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance));
+            "_purging", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance));
+    }
+
+    // ── One purge at a time (#3685) ──
+    // The guard covered only the automatic purge, so Purge pressed while it ran, or a tick while Purge ran, asked Windows
+    // for a second purge beside the first, and the two wrote the status line in whichever order they ended.
+
+    [Fact]
+    public async Task ATickDuringAManualPurge_StartsNoSecondPurge()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var temp = new TempConfigDir();
+        using var release = new ManualResetEventSlim();
+        var purges = 0;
+        var vm = NewVm(temp.Path, () =>
+        {
+            Interlocked.Increment(ref purges);
+            release.Wait(TimeSpan.FromSeconds(10));
+            return (true, "");
+        }, new HeldTimers());
+        vm.ThresholdMb = 1024;
+        vm.AutoPurgeEnabled = true;
+
+        var manual = vm.PurgeCommand.ExecuteAsync(null);
+        var canPurgeWhileItRuns = vm.PurgeCommand.CanExecute(null);
+        await vm.TickAsync();
+        release.Set();
+        await manual.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, Volatile.Read(ref purges));
+        Assert.False(canPurgeWhileItRuns);
+        Assert.True(vm.PurgeCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AManualPurge_StartsTheAutomaticPurgesCooldown()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        using var temp = new TempConfigDir();
+        var purges = 0;
+        var vm = NewVm(temp.Path, () => { Interlocked.Increment(ref purges); return (true, ""); }, new HeldTimers());
+        vm.ThresholdMb = 1024;
+        vm.AutoPurgeEnabled = true;
+
+        await vm.PurgeCommand.ExecuteAsync(null);
+        await vm.TickAsync();
+
+        Assert.Equal(1, Volatile.Read(ref purges));
+    }
+
+    // ── The threshold is saved once a drag settles (#3686) ──
+
+    [Fact]
+    public void DraggingTheThreshold_SavesOnce_WhenItSettles()
+    {
+        using var temp = new TempConfigDir();
+        var file = System.IO.Path.Combine(temp.Path, Services.StandbyPreferenceService.FileName);
+        var time = new HeldTimers();
+        var vm = NewVm(temp.Path, () => (true, ""), time);
+
+        foreach (var step in new[] { 512.0, 768, 1024, 1280, 1536 }) vm.ThresholdMb = step;
+
+        Assert.False(System.IO.File.Exists(file), "the threshold was saved at a step of the drag");
+        Assert.Equal(1, time.Asked);
+        time.FireAll();
+        Assert.Equal(1536, new Services.StandbyPreferenceService(temp.Path).Load().ThresholdMb);
+    }
+
+    [Fact]
+    public void AThresholdStillWaitingToBeSaved_IsSavedWhenTheTabCloses()
+    {
+        using var temp = new TempConfigDir();
+        var vm = NewVm(temp.Path, () => (true, ""), new HeldTimers());
+        vm.ThresholdMb = 2048;
+
+        vm.Dispose();
+
+        Assert.Equal(2048, new Services.StandbyPreferenceService(temp.Path).Load().ThresholdMb);
     }
 
     // ── A setting that cannot be saved (#2521) ──
@@ -259,7 +343,28 @@ public class StandbyMemoryTests
                    file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Delete))
             vm = NewVm(temp.Path);
 
+        vm.AutoPurgeEnabled = !vm.AutoPurgeEnabled;
+
+        Assert.Equal(ViewModelBase.ChangeNotSavedStatus, vm.StatusMessage);
+        Assert.Equal(before, System.IO.File.ReadAllBytes(file));
+    }
+
+    [Fact]
+    public void AThresholdThatCannotBeSaved_SaysSo_WhenItsSaveComes()
+    {
+        using var temp = new TempConfigDir();
+        var file = System.IO.Path.Combine(temp.Path, "standby-preference.json");
+        new Services.StandbyPreferenceService(temp.Path).Save(new Services.StandbyPreference(true, 2048));
+        var before = System.IO.File.ReadAllBytes(file);
+        var time = new HeldTimers();
+
+        StandbyMemoryViewModel vm;
+        using (new System.IO.FileStream(
+                   file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Delete))
+            vm = NewVm(temp.Path, () => (true, ""), time);
+
         vm.ThresholdMb = 4096;
+        time.FireAll();
 
         Assert.Equal(ViewModelBase.ChangeNotSavedStatus, vm.StatusMessage);
         Assert.Equal(before, System.IO.File.ReadAllBytes(file));

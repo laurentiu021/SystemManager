@@ -20701,8 +20701,10 @@ public partial class ArchitectureTests
                 "only when the schedule switches the theme, twice a day at most"),
             ("DisplayProfileViewModel", "RevertToPreviousAsync", "StatusMessage",
                 "once, when the countdown runs out: the revert says what it did"),
-            ("StandbyMemoryViewModel", "Tick", "StatusMessage",
+            ("StandbyMemoryViewModel", "TickAsync", "StatusMessage",
                 "only when an auto-purge runs, and a purge waits out a cooldown before the next"),
+            ("StandbyMemoryViewModel", "SaveNow", "StatusMessage",
+                "only when the threshold cannot be saved, once per settled drag at most (#3686)"),
         ];
 
         var announced = AnnouncedProperties();
@@ -20911,7 +20913,11 @@ public partial class ArchitectureTests
     private static partial Regex ProgressConstruction();
 
     /// <summary>An assignment to a bare property name at the start of a statement.</summary>
-    [GeneratedRegex(@"(?:^|[;{}]|=>)\s*(?<name>[A-Z]\w*)\s*=(?!=)", RegexOptions.Compiled)]
+    /// <remarks>
+    /// The statement may follow an <c>if (…)</c> without braces. That form was missed, so a line written only when a save
+    /// failed, <c>if (!saved) StatusMessage = …</c>, was not seen by the guards that read this (#3686).
+    /// </remarks>
+    [GeneratedRegex(@"(?:^|[;{})]|=>)\s*(?<name>[A-Z]\w*)\s*=(?!=)", RegexOptions.Compiled)]
     private static partial Regex PropertyAssignment();
 
     /// <summary>

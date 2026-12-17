@@ -646,6 +646,27 @@ public class NetworkSharedStateTests
         Assert.Equal(HealthVerdict.Unknown, state.Health.Verdict);
     }
 
+    /// <summary>
+    /// While stopped, removing the custom target the verdict blamed left the verdict naming it, since only a sample, a
+    /// switched-off target or Clear worked it out again (#3720).
+    /// </summary>
+    [Fact]
+    public void RemovingTheTargetTheVerdictNames_TakesItOutOfTheVerdict()
+    {
+        using var state = NewState(() => null);
+        state.NewTargetHost = "203.0.113.9";
+        state.AddCustomTarget();
+        var lossy = Assert.Single(state.Targets, t => t.Host == "203.0.113.9");
+        for (var i = 0; i < 5; i++) state.Pending.Enqueue(new PingSample(DateTime.UtcNow, "203.0.113.9", null, "TimedOut"));
+        state.FlushPending();
+        Assert.NotEqual(HealthVerdict.Unknown, state.Health.Verdict);   // the premise: the verdict is about that target
+
+        state.RemoveTarget(lossy);
+
+        Assert.Equal(HealthVerdict.Unknown, state.Health.Verdict);
+        Assert.DoesNotContain("203.0.113.9", state.Health.Headline + state.Health.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheSameRouter_KeepsItsCardAndItsHistory()
     {

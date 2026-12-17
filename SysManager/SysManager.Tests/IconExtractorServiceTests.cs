@@ -183,6 +183,28 @@ public class IconExtractorServiceTests
         Assert.False(IconExtractorService.IsCached(bogus));
     }
 
+    /// <summary>
+    /// Emptying the cache empties the order it gives entries up in (#3616). Only the entries were emptied, so the next
+    /// time it filled, the stale order gave up an entry added after the emptying in place of the oldest.
+    /// </summary>
+    [Fact]
+    public void AfterTheCacheIsEmptied_TheOldestEntryAddedSinceIsTheOneGivenUp()
+    {
+        var cache = new IconExtractorService.EvictingCache<int>(() => 2);
+        cache.Add("A", 1);
+        cache.Add("B", 2);
+        cache.Clear();
+
+        cache.Add("B", 3);
+        cache.Add("A", 4);
+        cache.Add("C", 5);
+
+        Assert.False(cache.Contains("B"));
+        Assert.True(cache.TryGet("A", out var a) && a == 4);
+        Assert.True(cache.Contains("C"));
+        Assert.Equal(2, cache.Count);
+    }
+
     [Fact]
     public void GetIcon_SamePath_CachesByKey()
     {

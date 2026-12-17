@@ -9,6 +9,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Serilog;
+using SysManager.Models;
 using SysManager.Services;
 
 namespace SysManager.ViewModels;
@@ -25,9 +26,16 @@ public sealed partial class SystemReportViewModel : ViewModelBase
     protected internal override IRelayCommand? EscapeCancel =>
         IsBusy ? CancelCommand : null;
 
-    private readonly SystemReportService _service;
     private readonly IDialogService _dialog;
+    private readonly Func<CancellationToken, Task<SystemReportData>> _gather;
     private CancellationTokenSource? _cts;
+
+    /// <summary>The report on screen: the one Copy copies and every export writes.</summary>
+    /// <remarks>
+    /// Each export gathered the report again, so the file could differ from the report the user read and copied, in
+    /// uptime, free space, memory or the health score, and every export took as long as Generate (#3619).
+    /// </remarks>
+    private SystemReportData? _shown;
 
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private bool _hasReport;
@@ -35,12 +43,18 @@ public sealed partial class SystemReportViewModel : ViewModelBase
     /// <summary>Builds the System Report tab, with nothing generated yet.</summary>
     /// <param name="dialog">Defaults to <see cref="DialogService.Instance"/> (#2860).</param>
     public SystemReportViewModel(SystemReportService service, IDialogService? dialog = null)
+        : this(service, dialog, gather: null) { }
+
+    /// <summary>The tab, with how the report is gathered given by a test.</summary>
+    /// <param name="gather">Gathers the report; <see cref="SystemReportService.GenerateDataAsync"/> when null.</param>
+    internal SystemReportViewModel(SystemReportService service, IDialogService? dialog,
+        Func<CancellationToken, Task<SystemReportData>>? gather)
     {
-        _service = service;
         _dialog = dialog ?? DialogService.Instance;
+        _gather = gather ?? service.GenerateDataAsync;
         StatusMessage = "Click Generate to build a full system report.";
-        // Generate / the three exports / Copy all run a fresh gather; disable them while one
-        // runs so a second click can't dispose the cancellation source the first is awaiting.
+        // Generate and the three exports share one cancellation source; disable them while one runs so a second click
+        // can't dispose the source the first is awaiting.
         PropertyChanged += OnVmPropertyChanged;
     }
 
@@ -69,7 +83,9 @@ public sealed partial class SystemReportViewModel : ViewModelBase
         _cts = new CancellationTokenSource();
         try
         {
-            ReportText = await _service.GenerateReportAsync(_cts.Token);
+            var report = await _gather(_cts.Token);
+            _shown = report;
+            ReportText = SystemReportService.BuildText(report);
             HasReport = true;
             StatusMessage = "Report ready. Export it as text, HTML, or JSON.";
             ToastService.Instance.Show("System report ready", "Export it as text, HTML, or JSON.");
@@ -84,30 +100,36 @@ public sealed partial class SystemReportViewModel : ViewModelBase
     }
 
     [RelayCommand(CanExecute = nameof(CanExport))]
-    private Task ExportTextAsync() => ExportAsync("txt", "Text file (*.txt)|*.txt", _service.GenerateReportAsync);
+    private Task ExportTextAsync() => ExportAsync("txt", "Text file (*.txt)|*.txt", SystemReportService.BuildText);
 
     [RelayCommand(CanExecute = nameof(CanExport))]
-    private Task ExportHtmlAsync() => ExportAsync("html", "HTML file (*.html)|*.html", _service.GenerateHtmlAsync);
+    private Task ExportHtmlAsync() => ExportAsync("html", "HTML file (*.html)|*.html", SystemReportService.BuildHtml);
 
     [RelayCommand(CanExecute = nameof(CanExport))]
-    private Task ExportJsonAsync() => ExportAsync("json", "JSON file (*.json)|*.json", _service.GenerateJsonAsync);
+    private Task ExportJsonAsync() => ExportAsync("json", "JSON file (*.json)|*.json", SystemReportService.BuildJson);
 
-    private async Task ExportAsync(string extension, string filter, Func<CancellationToken, Task<string>> generate)
+    /// <summary>Writes the report on screen to a file the user picks, in the format <paramref name="render"/> gives.</summary>
+    private async Task ExportAsync(string extension, string filter, Func<SystemReportData, string> render)
     {
+        if (_shown is not { } shown)
+        {
+            StatusMessage = "Generate a report first, then export it.";
+            return;
+        }
+
         var fileName = $"SysManager-Report-{DateTime.Now.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture)}.{extension}";
         var path = _dialog.PickSaveFile(fileName, filter + "|All files (*.*)|*.*");
         if (path is null) return;
 
         IsBusy = true;
-        // Busy alone left the footer's bar empty and still while the report was generated again for the file (#2812).
-        // Generate sets both.
+        // Busy alone left the footer's bar empty and still while the file was written (#2812). Generate sets both.
         IsProgressIndeterminate = true;
         StatusMessage = "Exporting…";
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
         try
         {
-            var content = await generate(_cts.Token);
+            var content = render(shown);
             await File.WriteAllTextAsync(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), _cts.Token);
             StatusMessage = $"Saved {Path.GetFileName(path)}.";
             ToastService.Instance.Show("Report exported", Path.GetFileName(path));

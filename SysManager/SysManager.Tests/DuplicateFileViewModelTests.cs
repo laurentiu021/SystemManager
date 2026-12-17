@@ -29,6 +29,32 @@ public class DuplicateFileViewModelTests
         return vm;
     }
 
+    /// <summary>
+    /// A folder typed before the folder list arrives stays in the box, and an empty box gets the first one (#3688).
+    /// </summary>
+    [Fact]
+    public async Task AFolderTypedBeforeTheFoldersAreListed_StaysInTheBox()
+    {
+        using var release = new ManualResetEventSlim();
+        var vm = new DuplicateFileViewModel(new Services.DuplicateFileService(), Substitute.For<IDialogService>(),
+            presetFolders: () =>
+            {
+                Assert.True(release.Wait(TimeSpan.FromSeconds(10)), "the test never released the folder list");
+                return [@"C:\Users\Example\Pictures", @"D:\"];
+            });
+        vm.SelectedFolder = @"E:\Photos";
+
+        release.Set();
+        await vm.InitializationComplete.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(@"E:\Photos", vm.SelectedFolder);
+
+        var empty = new DuplicateFileViewModel(new Services.DuplicateFileService(), Substitute.For<IDialogService>(),
+            presetFolders: () => [@"C:\Users\Example\Pictures", @"D:\"]);
+        await empty.InitializationComplete.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(@"C:\Users\Example\Pictures", empty.SelectedFolder);
+    }
+
     [Fact]
     public void Constructor_InitialState_IsCorrect()
     {

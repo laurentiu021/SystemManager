@@ -254,9 +254,36 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
             return;
         }
 
-        // A drive unplugged since the list was read, or a folder since removed: the scanner returns nothing for either,
-        // and that read as a scan that found nothing (#2764).
-        if (!Directory.Exists(location.Path))
+        // The scan shows as running from the click: the checks below can wait on a redirected folder's share, and they
+        // run off the window's thread, which they froze until the share timed out (#3622).
+        IsScanning = true;
+        ScanStatus = $"Checking {location.Label.Trim()}...";
+        // Before the checks, so a Cancel pressed while they run is this scan's.
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        // Gone until the check says otherwise, so a check that throws does not leave the scan showing as running.
+        var gone = true;
+        var linked = false;
+        try
+        {
+            // A drive unplugged since the list was read, or a folder since removed: the scanner returns nothing for
+            // either, and that read as a scan that found nothing (#2764). A location reached through a link: the
+            // scanner refuses it and lists nothing, which read as a scan that found nothing too (#3240).
+            (gone, linked) = await Task.Run(() => _folderExists(location.Path)
+                ? (false, LargeFileScanner.RefusesRoot(location.Path))
+                : (true, false)).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (gone || linked || ct.IsCancellationRequested) IsScanning = false;
+        }
+        if (ct.IsCancellationRequested)
+        {
+            ScanStatus = "Scan cancelled.";
+            return;
+        }
+        if (gone)
         {
             ScanStatus = string.Equals(Path.GetPathRoot(location.Path), location.Path, StringComparison.OrdinalIgnoreCase)
                 ? $"Drive {location.Path.TrimEnd('\\')} is no longer connected, so nothing was scanned."
@@ -264,11 +291,7 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
             await InitAsync();
             return;
         }
-
-        // A location reached through a link: the scanner refuses it and lists nothing, which read as a scan that found
-        // nothing (#3240). Asked here, as the existence check above is, so the scan's own state still shows at once on
-        // the click: the folder was just found, so opening it to read its name does not wait on anything.
-        if (LargeFileScanner.RefusesRoot(location.Path))
+        if (linked)
         {
             ScanStatus = $"{location.Label.Trim()} is reached through a link to another location, so nothing was "
                          + "scanned. Pick the folder it points to instead.";
@@ -277,15 +300,12 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
 
         // The list stays until new results arrive: cleared here, it put "press Scan" under the running bar, and a
         // cancelled or failed scan had already thrown the previous results away (#3272).
-        IsScanning = true;
         EmptyTitle = ScanningTitle;
         EmptyMessage = $"Looking for files of at least {minSizeMb} MB in {location.Label.Trim()}.";
         FilesScanned = 0;
         BytesScanned = 0;
         CurrentFolder = string.Empty;
         ScanStatus = $"Scanning {location.Label.Trim()}...";
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
         try
         {
             long onlineOnly = 0, onlineOnlyBytes = 0;
@@ -302,7 +322,7 @@ public sealed partial class LargeFilesViewModel : ViewModelBase
                 (long)minSizeMb * 1024L * 1024L,
                 top,
                 reporter,
-                _cts.Token));
+                ct));
             Files.ReplaceWith(list);
             EmptyTitle = $"No files of at least {minSizeMb} MB here";
             var onlineNote = DescribeOnlineOnly(onlineOnly, onlineOnlyBytes);

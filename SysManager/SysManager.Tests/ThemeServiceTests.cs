@@ -146,6 +146,55 @@ public class ThemeServiceTests : IDisposable
             $"{channel}: the saved file should hold the colour the user typed ({text}), not a value derived "
             + $"from it. It holds:\n{generation1}");
     }
+    // ---------- a preset no preset has, and a custom theme written back at each start (#3683) ----------
+
+    [Fact]
+    public void AFileNamingAPresetThatDoesNotExist_IsNotTaken()
+    {
+        const string unknown = """{"PresetId":"ocean-dusk","Mode":"light","ShadePosition":0.5}""";
+        File.WriteAllText(ThemeFile, unknown);
+
+        var svc = new ThemeService(_dir);
+        svc.Initialize();
+
+        Assert.Equal("midnight-indigo", svc.CurrentPresetId);
+        Assert.False(ThemeService.Reads(unknown), "a profile import would take a theme the service cannot use");
+        Assert.True(ThemeService.Reads("""{"PresetId":"dark-forest","Mode":"dark","ShadePosition":0.5}"""));
+    }
+
+    [Fact]
+    public void ACustomTheme_IsNotWrittenBack_WhenItIsLoaded()
+    {
+        new ThemeService(_dir).SetCustom(
+            (Color)ColorConverter.ConvertFromString("#FF6366F1")!, (Color)ColorConverter.ConvertFromString("#FF101418")!,
+            (Color)ColorConverter.ConvertFromString("#FF181C22")!, (Color)ColorConverter.ConvertFromString("#FFF1F3F7")!);
+        var written = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(ThemeFile, written);
+
+        var svc = new ThemeService(_dir);
+        svc.Initialize();
+
+        Assert.Equal("custom", svc.CurrentPresetId);
+        Assert.Equal("custom", svc.CurrentMode);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(ThemeFile));
+    }
+
+    // ---------- a shade moved just before closing (#3682) ----------
+
+    [Fact]
+    public void AShadeStillWaitingToBeSaved_IsSavedAtShutdown()
+    {
+        var svc = new ThemeService(_dir);
+        svc.SetPreset("dark-forest");
+        svc.SetShade(0.8);
+
+        svc.Shutdown();
+
+        var reloaded = new ThemeService(_dir);
+        reloaded.Initialize();
+        Assert.Equal(0.8, reloaded.ShadePosition, precision: 6);
+    }
+
     // ---------- the way back from an unreadable theme (#1561) ----------
 
     [Fact]

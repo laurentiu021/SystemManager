@@ -13300,6 +13300,41 @@ public partial class ArchitectureTests
     }
 
     /// <summary>
+    /// No comment in the app's source writes a character as a <c>\uXXXX</c> escape (#3772).
+    /// </summary>
+    /// <remarks>
+    /// C# reads such an escape in identifiers and literals only. In a comment the six characters stay, and a doc comment
+    /// shows them in the editor's tooltip where an em dash was meant. Only the text after <c>//</c> on each line is read,
+    /// so an escape in a string literal, where it is read, is left alone.
+    /// </remarks>
+    [Fact]
+    public void NoCommentInTheApp_WritesACharacterAsAnEscape()
+    {
+        var files = Directory.EnumerateFiles(TestPaths.AppProject(), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .ToList();
+        Assert.True(files.Count >= 300, $"only {files.Count} source files were read, so the folder lookup is wrong.");
+
+        var offenders = new List<string>();
+        foreach (var file in files)
+        {
+            var lines = File.ReadAllLines(file);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var comment = lines[i].TrimStart();
+                if (!comment.StartsWith("//", StringComparison.Ordinal)) continue;
+                if (Regex.IsMatch(comment, @"\\u[0-9A-Fa-f]{4}"))
+                    offenders.Add($"{Path.GetFileName(file)}:{i + 1}  {comment}");
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "these comments write a character as an escape, which C# does not read in a comment, so the escape is what "
+            + "the editor shows. Write the character itself:\n  " + string.Join("\n  ", offenders));
+    }
+
+    /// <summary>
     /// The SBOM lists the .NET and Windows Desktop runtimes the self-contained exe carries, with their versions (#3705).
     /// </summary>
     /// <remarks>

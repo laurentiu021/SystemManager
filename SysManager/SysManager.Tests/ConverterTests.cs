@@ -52,6 +52,25 @@ public class ConverterTests
 
     // ---------- FlexibleBoolToVisibilityConverter ----------
 
+    /// <summary>
+    /// A number is true when it is not zero, NaN and the infinities included. Converted first, they threw, as did a double
+    /// past decimal's range and a ulong past long's (#3652).
+    /// </summary>
+    [Fact]
+    public void FlexibleBool_ANumberNoConversionCanHold_IsTrueWithoutThrowing()
+    {
+        var conv = new FlexibleBoolToVisibilityConverter();
+        object[] values = [double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1e30, float.NaN, ulong.MaxValue,
+            decimal.MaxValue];
+        foreach (var value in values)
+        {
+            Assert.Equal(Visibility.Visible, conv.Convert(value, typeof(Visibility), null!, CultureInfo.InvariantCulture));
+            Assert.Equal(Visibility.Collapsed, conv.Convert(value, typeof(Visibility), "Inverse", CultureInfo.InvariantCulture));
+        }
+        foreach (var zero in new object[] { 0d, 0f, 0m, 0UL, -0d })
+            Assert.Equal(Visibility.Collapsed, conv.Convert(zero, typeof(Visibility), null!, CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public void FlexibleBool_True_ReturnsVisible()
     {

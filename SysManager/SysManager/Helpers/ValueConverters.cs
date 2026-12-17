@@ -47,8 +47,13 @@ public sealed class FlexibleBoolToVisibilityConverter : IValueConverter
             bool b => b,
             null => false,
             string s => !string.IsNullOrWhiteSpace(s),
-            sbyte or byte or short or ushort or int or uint or long or ulong => System.Convert.ToInt64(value) != 0,
-            float or double or decimal => System.Convert.ToDecimal(value) != 0m,
+            // Each compared with zero as it is. Converted first, NaN, an infinity, a double past decimal's range and a ulong
+            // past long's threw, and WPF does not catch a converter's exception (#3652). NaN and infinity are not zero.
+            double d => d != 0,
+            float f => f != 0,
+            decimal m => m != 0m,
+            ulong u => u != 0,
+            sbyte or byte or short or ushort or int or uint or long => System.Convert.ToInt64(value) != 0,
             _ => true
         };
         var invert = parameter as string == "Inverse";

@@ -339,7 +339,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
 
         // "Storage & Files" rather than "Storage": File Lock Detector is per-FILE work, not capacity,
         // and the group is where someone looks when the errand is about a file (#1521). File Shredder
-        // stays in Privacy on purpose \u2014 shredding is a destroy-the-traces intent, and it is the most
+        // stays in Privacy on purpose — shredding is a destroy-the-traces intent, and it is the most
         // destructive operation in the app, so it keeps the Privacy group's warning context.
         Group("grp-storage", "Storage & Files", "\uEDA2", "What fills the disk, what locks a file",  // HardDrive
             Tab<DiskAnalyzerViewModel>("nav-disk-analyzer", "Disk Analyzer",      typeof(Views.DiskAnalyzerView), keywords: "what is using my disk, disk full, biggest folders, space"),

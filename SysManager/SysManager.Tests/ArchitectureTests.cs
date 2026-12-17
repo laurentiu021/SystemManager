@@ -13238,7 +13238,8 @@ public partial class ArchitectureTests
             lines, ReleaseStepLine(lines, "The newest version is Latest, and its download checks out"));
         foreach (var required in new[]
                  {
-                     "if: steps.busy.outputs.skip != 'true' || inputs.tag != ''", "STARTED: ${{ inputs.tag }}",
+                     "if: ${{ !cancelled() && (steps.busy.outputs.skip != 'true' || inputs.tag != '') }}",
+                     "STARTED: ${{ inputs.tag }}",
                      "SKIP: ${{ steps.busy.outputs.skip }}", "if [ \"${SKIP}\" != \"true\" ]; then",
                      "releases?per_page=100\" --jq \".[] | select(.tag_name == \\\"${STARTED}\\\") | .id\")",
                      "verify \"${TAG}\" /tmp/latest.json", "verify \"${STARTED}\" /tmp/started.json",
@@ -13246,6 +13247,56 @@ public partial class ArchitectureTests
         {
             Assert.Contains(required, step, StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>
+    /// Each integrity check after the first runs whatever the ones before it found, and the release that starts the
+    /// check waits for it and fails with it (#3671).
+    /// </summary>
+    /// <remarks>
+    /// The checks after the tag comparison had a bare <c>if:</c>, which GitHub reads as <c>success() &amp;&amp; …</c>, so a
+    /// failed comparison skipped the download's hash and attestation check with the rest. A tag that was never
+    /// released, v1.137.0, made that the case for every run until it was listed as a known gap, and release.yml's job only started the
+    /// check, so it stayed green and nobody saw it. Comments are removed first, so prose cannot stand in for a
+    /// condition.
+    /// </remarks>
+    [Fact]
+    public void EveryIntegrityCheck_RunsWhateverTheOnesBeforeItFound_AndTheReleaseFailsWithTheCheck()
+    {
+        var dir = Path.Combine(TestPaths.RepoRoot(), ".github", "workflows");
+        var lines = File.ReadAllLines(Path.Combine(dir, "release-integrity.yml"));
+        var first = ReleaseStepLine(lines, "Compare version tags against published releases");
+        var after = Enumerable.Range(first + 1, lines.Length - first - 1)
+            .Where(i => lines[i].TrimStart().StartsWith("- name:", StringComparison.Ordinal))
+            .ToList();
+        // Three when measured: the download, the CHANGELOG's newest version, and the newest release's checks.
+        Assert.True(after.Count >= 3, $"only {after.Count} step(s) were found after the tag comparison, out of 3 measured.");
+        foreach (var at in after)
+        {
+            var condition = ReleaseStepCode(lines, at).Split('\n').Select(l => l.Trim())
+                .FirstOrDefault(l => l.StartsWith("if:", StringComparison.Ordinal));
+            Assert.True(condition is not null && condition.StartsWith("if: ${{ !cancelled() && ", StringComparison.Ordinal),
+                $"\"{lines[at].Trim()}\" runs only when every check before it passed ({condition ?? "no if:"}), so one "
+                + "failed check switches it off.");
+        }
+
+        var release = File.ReadAllLines(Path.Combine(dir, "release.yml"));
+        var start = Array.FindIndex(release,
+            l => l.TrimStart().StartsWith("run: gh workflow run release-integrity.yml", StringComparison.Ordinal));
+        Assert.True(start >= 0, "release.yml does not start release-integrity.yml, so no release is checked after it.");
+        var job = WorkflowJobs.Containing(release, start);
+        foreach (var required in new[]
+                 {
+                     "timeout-minutes: 25", "id: started", "SINCE: ${{ steps.started.outputs.at }}",
+                     "--workflow release-integrity.yml --event workflow_dispatch",
+                     "gh run watch \"${run}\" --repo \"${GITHUB_REPOSITORY}\" --exit-status",
+                 })
+        {
+            Assert.Contains(required, job, StringComparison.Ordinal);
+        }
+        Assert.True(job.IndexOf("gh workflow run release-integrity.yml", StringComparison.Ordinal)
+                    < job.IndexOf("gh run watch", StringComparison.Ordinal),
+            "the release must wait for the check after starting it.");
     }
 
     /// <summary>

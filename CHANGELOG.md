@@ -10,6 +10,13 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.98] - 2026-12-17
+
+**A greyed-out button or box now shows its tooltip, which is often where it says why it is greyed out.**
+
+### Fixed
+- **Environment Variables, Bandwidth Monitor and four other tabs: a disabled control hid the tooltip that said why** (#3726, #3764). Windows shows no tooltip on a disabled control unless the control asks for it, and twelve controls that grey out until something happens did not. Restore backup on Environment Variables, which stays greyed out until your first Apply saves the backup, said so only in its tooltip, and Bandwidth Monitor's "Precise per-app rates" box said only there that it needs administrator rights. Those two, Apply and Discard on Environment Variables, Notification Blocker and Privacy & Telemetry, About's three report buttons and Process Manager's Open now show their tooltip while disabled. Present since 1.33.3.
+
 ## [1.137.97] - 2026-12-17
 
 **System Report saves the report you see, Large Files shows a scan has started the moment you press Scan, and Disk Analyzer and Duplicate Finder keep the folder you typed.**

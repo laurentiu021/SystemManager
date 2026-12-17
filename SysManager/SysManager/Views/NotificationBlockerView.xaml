@@ -55,11 +55,13 @@
                         IsEnabled="{Binding HasPendingChanges}"
                         AutomationProperties.Name="Apply pending notification changes"
                         Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"
+                        ToolTipService.ShowOnDisabled="True"
                         ToolTip="Write pending switch changes to Windows."/>
                 <Button Content="Discard" Command="{Binding DiscardChangesCommand}"
                         IsEnabled="{Binding HasPendingChanges}"
                         AutomationProperties.Name="Discard pending notification changes"
                         Style="{StaticResource GhostButton}" Margin="0,0,8,0"
+                        ToolTipService.ShowOnDisabled="True"
                         ToolTip="Revert pending switch changes back to the last applied state."/>
                 <Button Content="Refresh" Command="{Binding RefreshCommand}"
                         AutomationProperties.Name="Refresh notification sender list"

@@ -26522,4 +26522,42 @@ public partial class ArchitectureTests
 
         return 0;
     }
+
+    /// <summary>
+    /// A control whose enabled state is bound, and that has a tooltip, shows the tooltip while it is disabled (#3726,
+    /// #3764).
+    /// </summary>
+    /// <remarks>
+    /// WPF shows no tooltip on a disabled control unless <c>ToolTipService.ShowOnDisabled</c> is set, and for a control
+    /// that greys out until something happens, the tooltip is where it says what that is: Environment Variables'
+    /// Restore backup ("created on first Apply") and Bandwidth Monitor's precise rates ("Requires administrator") said it
+    /// to nobody. A control disabled only by its command's CanExecute is not read here.
+    /// </remarks>
+    [Fact]
+    public void EveryControlWithABoundIsEnabledAndATooltip_ShowsTheTooltipWhileDisabled()
+    {
+        var offenders = new List<string>();
+        var read = 0;
+        foreach (var file in Directory.GetFiles(Path.Combine(TestPaths.AppProject(), "Views"), "*.xaml")
+                     .Order(StringComparer.Ordinal))
+        {
+            foreach (var element in XDocument.Load(file).Descendants())
+            {
+                var enabled = element.Attribute("IsEnabled")?.Value;
+                if (enabled is null || !enabled.StartsWith("{Binding", StringComparison.Ordinal)) continue;
+                var tooltip = element.Attribute("ToolTip") is not null
+                              || element.Elements().Any(e => e.Name.LocalName.EndsWith(".ToolTip", StringComparison.Ordinal));
+                if (!tooltip) continue;
+                read++;
+                if (element.Attribute("ToolTipService.ShowOnDisabled")?.Value != "True")
+                    offenders.Add($"{Path.GetFileName(file)}: <{element.Name.LocalName}> bound to {enabled}");
+            }
+        }
+
+        // Twelve when this was written; fewer than that and the reading has stopped finding them.
+        Assert.True(read >= 12, $"only {read} controls with a bound IsEnabled and a tooltip were read");
+        Assert.True(offenders.Count == 0,
+            "these controls hide their tooltip while disabled, which is when it says why. Set "
+            + "ToolTipService.ShowOnDisabled=\"True\":\n  " + string.Join("\n  ", offenders));
+    }
 }

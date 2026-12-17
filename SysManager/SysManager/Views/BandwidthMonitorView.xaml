@@ -64,6 +64,7 @@
                               IsChecked="{Binding PreciseRequested, Mode=TwoWay}"
                               IsEnabled="{Binding IsElevated}"
                               AutomationProperties.Name="Precise per-app rates (admin) — enable precise per-app rates (requires administrator)"
+                              ToolTipService.ShowOnDisabled="True"
                               ToolTip="Use a kernel trace for exact per-app upload/download speeds. Requires administrator."/>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0" HorizontalAlignment="Right">
                         <TextBlock Text="Show" Style="{StaticResource Subtle}" VerticalAlignment="Center"/>

@@ -595,6 +595,38 @@ public sealed class DashboardViewModelTests : IDisposable
         Assert.Equal("Uptime 1d 2h 4m", vm.UptimeLine);
     }
 
+    /// <summary>
+    /// A part of the processor and Windows card that Windows did not answer for at the start is filled from the first
+    /// sample of the live poll that has it (#3723).
+    /// </summary>
+    /// <remarks>
+    /// The card was filled once, from a capture that can come back with placeholders, and nothing wrote it again, so
+    /// it said "Unknown" and "Windows · Build " for the whole session while later samples carried the real values.
+    /// </remarks>
+    [Fact]
+    public async Task APartTheStartCouldNotRead_IsFilledFromALaterSample()
+    {
+        var vm = NewVm(QuietWinget());
+        await vm.InitializationComplete;
+        vm.ShowStatic(new SystemSnapshot(new OsInfo("Windows", "", "", TimeSpan.Zero, ""), new CpuInfo("Unknown", 0, 0, 0, 0),
+            new MemoryInfo(16, 8, 8, 50, []), [], new DateTime(2026, 10, 22, 12, 0, 0, DateTimeKind.Local))
+        {
+            Unanswered = [SystemInfoService.OsPart, SystemInfoService.CpuPart],
+        });
+        Assert.Equal("Unknown", vm.CpuName);
+
+        vm.ShowVitals(Sample(TimeSpan.Zero));
+
+        Assert.Equal("CPU", vm.CpuName);
+        Assert.Equal("8 cores · 16 threads", vm.CpuCores);
+        Assert.Equal("Windows 11 Pro · Build 26200", vm.OsLine);
+
+        // Filled, it is not written again by every sample.
+        var changed = vm.RecordPropertyChanges();
+        vm.ShowVitals(Sample(TimeSpan.Zero) with { Cpu = new CpuInfo("Other", 1, 1, 1, 12) });
+        Assert.DoesNotContain(nameof(DashboardViewModel.CpuName), changed);
+    }
+
     private static SystemSnapshot Sample(TimeSpan uptime, double cpuLoad = 12, double ramUsedPercent = 50) => new(
         new OsInfo("Windows 11 Pro", "10.0.26200", "26200", uptime, "64-bit"),
         new CpuInfo("CPU", 8, 16, 3600, cpuLoad),

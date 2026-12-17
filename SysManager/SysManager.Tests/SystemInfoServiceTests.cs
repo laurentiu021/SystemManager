@@ -586,26 +586,95 @@ public class SystemInfoServiceTests
         Assert.Equal("Unhealthy", Assert.Single(snapshot.Disks).HealthStatus);
     }
 
-    /// <summary>A query that faults once is retried on the next call, rather than caching "Unknown" forever.</summary>
+    private static SystemInfoService ServiceOverCpu(Func<CpuInfo?> cpu, TimeProvider time) => new(
+        Times(At(0, 0, 0), At(50, 100, 100), At(50, 100, 100)),
+        () => new SystemInfoService.PhysicalMemory(8UL * 1024 * 1024 * 1024, 2UL * 1024 * 1024 * 1024),
+        () => 1234,
+        queryOsStatic: () => new OsInfo("Windows 11", "10.0", "22631", TimeSpan.Zero, "64-bit"),
+        queryCpuStatic: cpu,
+        queryDisks: () => [],
+        queryMemoryModules: () => [],
+        time: time);
+
+    /// <summary>
+    /// A query that faults once is retried once the wait after a fault has passed, rather than caching "Unknown"
+    /// forever.
+    /// </summary>
     [Fact]
-    public async Task Capture_WhenAQueryFaultsOnce_RetriesOnTheNextCall()
+    public async Task Capture_WhenAQueryFaultsOnce_RetriesOnceTheWaitHasPassed()
     {
         var attempt = 0;
-        var service = new SystemInfoService(
-            Times(At(0, 0, 0), At(50, 100, 100), At(50, 100, 100)),
-            () => new SystemInfoService.PhysicalMemory(8UL * 1024 * 1024 * 1024, 2UL * 1024 * 1024 * 1024),
-            () => 1234,
-            queryOsStatic: () => new OsInfo("Windows 11", "10.0", "22631", TimeSpan.Zero, "64-bit"),
-            queryCpuStatic: () => ++attempt == 1 ? null : new CpuInfo("Test CPU", 8, 16, 3600, 0),
-            queryDisks: () => [],
-            queryMemoryModules: () => []);
+        var clock = new ManualClock();
+        var service = ServiceOverCpu(() => ++attempt == 1 ? null : new CpuInfo("Test CPU", 8, 16, 3600, 0), clock);
 
         var first = await service.CaptureAsync();
         Assert.Equal("Unknown", first.Cpu.Name); // the fault's transient default, not cached
 
+        clock.Advance(SystemInfoService.FillRetryWait(1));
         var second = await service.CaptureAsync();
         Assert.Equal("Test CPU", second.Cpu.Name); // retried rather than stuck on the first fault
     }
+
+    /// <summary>
+    /// A query that keeps faulting runs once per wait, which grows after each fault, not on every capture (#3776).
+    /// </summary>
+    /// <remarks>
+    /// The next capture claimed the read again, so the Dashboard's poll ran the failing query about three times a
+    /// second, and one that stalled froze the poll for up to the read timeout each time.
+    /// </remarks>
+    [Fact]
+    public async Task AQueryThatKeepsFaulting_RunsOncePerWait_NotOnEveryCapture()
+    {
+        var queries = 0;
+        var clock = new ManualClock();
+        var service = ServiceOverCpu(() => { Interlocked.Increment(ref queries); return null; }, clock);
+
+        await service.CaptureAsync();
+        await service.CaptureAsync();
+        await service.CaptureAsync();
+        Assert.Equal(1, queries);
+
+        clock.Advance(SystemInfoService.FillRetryWait(1) - TimeSpan.FromMilliseconds(1));
+        await service.CaptureAsync();
+        Assert.Equal(1, queries);
+
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await service.CaptureAsync();
+        await service.CaptureAsync();
+        Assert.Equal(2, queries);
+
+        // The wait doubles: the first one is no longer enough.
+        clock.Advance(SystemInfoService.FillRetryWait(1));
+        await service.CaptureAsync();
+        Assert.Equal(2, queries);
+        clock.Advance(SystemInfoService.FillRetryWait(2) - SystemInfoService.FillRetryWait(1));
+        await service.CaptureAsync();
+        Assert.Equal(3, queries);
+    }
+
+    /// <summary>A scan the user started reads a faulted part again at once, without the wait a poll keeps (#3776).</summary>
+    [Fact]
+    public async Task CaptureFilledAsync_ReadsAFaultedPartAgainAtOnce()
+    {
+        var queries = 0;
+        var service = ServiceOverCpu(() => { Interlocked.Increment(ref queries); return null; }, new ManualClock());
+
+        await service.CaptureAsync();
+        await service.CaptureFilledAsync();
+
+        Assert.Equal(2, queries);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 2)]
+    [InlineData(2, 4)]
+    [InlineData(3, 8)]
+    [InlineData(5, 32)]
+    [InlineData(6, 60)]
+    [InlineData(40, 60)]
+    public void FillRetryWait_StartsAtTwoSeconds_DoublesAndStopsAtAMinute(int faults, int seconds)
+        => Assert.Equal(TimeSpan.FromSeconds(seconds), SystemInfoService.FillRetryWait(faults));
 
     private static async Task<SystemSnapshot> WithBoundedWait(Task<SystemSnapshot> task, string what)
     {

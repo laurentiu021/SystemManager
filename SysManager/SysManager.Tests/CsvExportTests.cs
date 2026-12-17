@@ -573,27 +573,36 @@ public class CsvExportTests
     {
         var dir = Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
+        Task<int>? export = null;
         try
         {
             var path = Path.Combine(dir, "export.csv");
             List<string> rows = ["a", "b"];
+            using var built = new ManualResetEventSlim();
+            var builtOn = 0;
             var caller = Environment.CurrentManagedThreadId;
-            var builtOn = caller;
 
-            var export = Csv.ExportAsync(path, rows, (copy, _) =>
+            export = Csv.ExportAsync(path, rows, (copy, _) =>
             {
-                builtOn = Environment.CurrentManagedThreadId;
+                Volatile.Write(ref builtOn, Environment.CurrentManagedThreadId);
+                built.Set();
                 return string.Join("\r\n", copy) + "\r\n";
             });
             rows.Add("added after the export started");
+            // This thread is held until the text is built, so the build cannot borrow it once the export has returned:
+            // compared after an await, the pool could hand the build this very thread, and the test failed once in CI.
+            Assert.True(built.Wait(TimeSpan.FromSeconds(10)), "the export never built its text");
+            Assert.NotEqual(caller, Volatile.Read(ref builtOn));
             var written = await export;
 
-            Assert.NotEqual(caller, builtOn);
             Assert.Equal(2, written);   // the rows written, which the tab reports, not the list as it is now
             Assert.Equal("a\r\nb\r\n", Encoding.UTF8.GetString(File.ReadAllBytes(path)[3..]));
         }
         finally
         {
+            // A failed assertion above leaves the export writing; it ends first, so the clean-up does not fail in its
+            // place with the file still open. Bounded, so an export that never ends fails the test instead of hanging.
+            if (export is not null) await Task.WhenAny(export, Task.Delay(TimeSpan.FromSeconds(10)));
             Directory.Delete(dir, recursive: true);
         }
     }

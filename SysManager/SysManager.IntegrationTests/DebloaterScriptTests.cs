@@ -68,6 +68,21 @@ public class DebloaterScriptTests
         Assert.Contains("__SM_NR_True__", output, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The list carries each package's signature kind as text, which is how an app from the Microsoft Store is told
+    /// from one installed some other way (#3735).
+    /// </summary>
+    [Fact]
+    public async Task TheList_CarriesThePackagesSignatureKind()
+    {
+        var (_, output, _) = await WindowsPowerShellScript.RunAsync(
+            "function Get-AppxPackage { [CmdletBinding()] param() " + OnePackage.Replace(
+                "IsFramework", "SignatureKind = 'Store'; IsFramework", StringComparison.Ordinal) + " } ; " +
+            Guard + DebloaterService.ListScript + " | ForEach-Object { '__SM_SK_' + $_.SignatureKind + '__' }");
+
+        Assert.Contains("__SM_SK_Store__", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task WhenWindowsHasNone_CarriesOn()
     {

@@ -219,6 +219,17 @@ public sealed partial class DebloaterViewModel : ViewModelBase
         StatusMessage = "Selection cleared.";
     }
 
+    /// <summary>The names of the apps among <paramref name="apps"/> that are not retired and did not come from the Store.</summary>
+    private static List<string> NotFromTheStore(IEnumerable<StoreApp> apps) =>
+        [.. apps.Where(a => !a.IsRetired && !a.IsFromStore).Select(a => a.DisplayName)];
+
+    /// <summary>Where the apps that did not come from the Store can be had back from, or nothing when there are none.</summary>
+    private static string ElsewhereSentence(IReadOnlyList<string> names) => names.Count == 0
+        ? ""
+        : $"{FormatHelper.JoinForSentence(names)} did not come from the Microsoft Store: reinstall "
+          + $"{(names.Count == 1 ? "it from where it" : "them from where they")} came from, such as the PC maker or "
+          + "the app's publisher.";
+
     [RelayCommand(CanExecute = nameof(CanActOnApps))]
     private async Task RemoveSelectedAsync()
     {
@@ -240,13 +251,21 @@ public sealed partial class DebloaterViewModel : ViewModelBase
         var preview = string.Join("\n", targets.Take(15).Select(a => $"  • {a.DisplayName}"));
         if (targets.Count > 15) preview += $"\n  …and {targets.Count - 15} more";
 
-        // An app Microsoft has retired is not in the Store any more, so the prompt cannot promise it back (#2505).
+        // An app Microsoft has retired is not in the Store any more, so the prompt cannot promise it back (#2505). Nor
+        // can it for one that never came from the Store: a PC maker's, a company's or a developer's package (#3735).
         var retired = targets.Where(a => a.IsRetired).Select(a => a.DisplayName).ToList();
-        var reinstall = retired.Count == 0
+        var elsewhere = NotFromTheStore(targets);
+        var reinstall = retired.Count == 0 && elsewhere.Count == 0
             ? "You can reinstall any of them later from the Microsoft Store."
-            : $"{FormatHelper.JoinForSentence(retired)} cannot be reinstalled afterwards: Microsoft has retired "
-              + (retired.Count == 1 ? "it." : "them.")
-              + (retired.Count < targets.Count ? " The others can be reinstalled later from the Microsoft Store." : "");
+            : string.Join(" ", new[]
+            {
+                retired.Count == 0 ? "" : $"{FormatHelper.JoinForSentence(retired)} cannot be reinstalled afterwards: "
+                                          + $"Microsoft has retired {(retired.Count == 1 ? "it" : "them")}.",
+                ElsewhereSentence(elsewhere),
+                retired.Count + elsewhere.Count < targets.Count
+                    ? "The others can be reinstalled later from the Microsoft Store."
+                    : "",
+            }.Where(s => s.Length > 0));
 
         if (!DialogService.Instance.Confirm(
                 $"Remove {targets.Count} app{(targets.Count == 1 ? "" : "s")} for the current user?\n\n{preview}\n\n" +
@@ -337,14 +356,17 @@ public sealed partial class DebloaterViewModel : ViewModelBase
             // System Restore does NOT restore removed Appx packages. The point is mentioned second
             // and scoped to what it really covers, so it cannot be read as "your apps are safe".
             var rp = snapshotTaken ? " A restore point covers the rest of the system, not the apps themselves." : "";
-            var gone = targets.Where(a => a.IsRetired && a.Status == "Removed").Select(a => a.DisplayName).ToList();
-            var store = gone.Count == 0
-                ? " Reinstall any from the Microsoft Store if needed."
-                : gone.Count == removed
-                    ? $" {FormatHelper.JoinForSentence(gone)} cannot be reinstalled: Microsoft has retired "
-                      + (gone.Count == 1 ? "it." : "them.")
-                    : $" Reinstall the others from the Microsoft Store if needed. {FormatHelper.JoinForSentence(gone)} "
-                      + $"cannot be reinstalled: Microsoft has retired {(gone.Count == 1 ? "it" : "them")}.";
+            var removedApps = targets.Where(a => a.Status == "Removed").ToList();
+            var gone = removedApps.Where(a => a.IsRetired).Select(a => a.DisplayName).ToList();
+            var goneElsewhere = NotFromTheStore(removedApps);
+            var fromStore = removed - gone.Count - goneElsewhere.Count;
+            var store = string.Concat(
+                fromStore <= 0 ? ""
+                : gone.Count + goneElsewhere.Count == 0 ? " Reinstall any from the Microsoft Store if needed."
+                : " Reinstall the others from the Microsoft Store if needed.",
+                gone.Count == 0 ? "" : $" {FormatHelper.JoinForSentence(gone)} cannot be reinstalled: Microsoft has "
+                                       + $"retired {(gone.Count == 1 ? "it" : "them")}.",
+                goneElsewhere.Count == 0 ? "" : " " + ElsewhereSentence(goneElsewhere));
             StatusMessage = failed == 0
                 ? $"Removed {removed} app{(removed == 1 ? "" : "s")}.{store}{rp}"
                 : $"Removed {removed}; {failed} could not be removed.{rp}";

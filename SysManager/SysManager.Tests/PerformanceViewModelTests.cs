@@ -884,6 +884,71 @@ public class PerformanceViewModelTests
         Assert.True(raised >= 2, $"CanExecuteChanged was raised {raised} time(s), so the button would not follow IsBusy");
     }
 
+    /// <summary>
+    /// The commands that change the PC wait for the settings to be read: none starts before the first read or during
+    /// one (#3780).
+    /// </summary>
+    /// <remarks>
+    /// They were plain commands, so an Apply pressed while the tab opened compared what was asked with the defaults of
+    /// an unread profile, and whichever ended first turned Refresh back on while the other ran. The read here never
+    /// finishes, as a stalled powercfg would.
+    /// </remarks>
+    [Fact]
+    public async Task TheCommandsThatChangeThePc_WaitForTheRead()
+    {
+        var vm = NewVm();
+        CommunityToolkit.Mvvm.Input.IRelayCommand[] changing =
+        [
+            vm.ApplyPowerPlanCommand, vm.ApplyVisualEffectsCommand, vm.ApplyGameModeCommand, vm.ApplyXboxGameBarCommand,
+            vm.ApplyGpuCommand, vm.ApplyProcessorStateCommand, vm.ToggleHibernationCommand,
+            vm.CreateRestorePointCommand, vm.TrimRamCommand, vm.RestoreAllCommand,
+        ];
+        CommunityToolkit.Mvvm.Input.IRelayCommand[] applying = changing[..7];
+
+        // Before the read, and while it runs.
+        Assert.All(applying, c => Assert.False(c.CanExecute(null)));
+        var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.IsBusy) && vm.IsBusy) reading.TrySetResult(); };
+        if (!vm.IsBusy) await reading.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.All(changing, c => Assert.False(c.CanExecute(null)));
+    }
+
+    /// <summary>
+    /// When the settings could not be read, an Apply stays off and, invoked anyway, writes nothing and says why, while
+    /// Restore All stays on (#3780).
+    /// </summary>
+    [Fact]
+    public async Task AnApply_WhenTheSettingsCouldNotBeRead_ChangesNothing_AndRestoreAllStaysOn()
+    {
+        var effects = 0;
+        var vm = NewVm(completeInitialization: true, setUiEffects: _ => Interlocked.Increment(ref effects),
+            configure: ps => ps.RunProcessAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>(),
+                    Arg.Any<System.Text.Encoding?>())
+                .Returns<Task<int>>(_ => throw new InvalidOperationException("powercfg did not answer")));
+        await vm.InitializationComplete;
+
+        Assert.False(vm.ApplyVisualEffectsCommand.CanExecute(null));
+        Assert.True(vm.RestoreAllCommand.CanExecute(null));
+
+        vm.WantVisualEffectsReduced = !vm.WantVisualEffectsReduced;
+        await vm.ApplyVisualEffectsCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, Volatile.Read(ref effects));
+        Assert.Equal(PerformanceViewModel.NotReadYetMessage, vm.StatusMessage);
+    }
+
+    /// <summary>Once the settings are read, the Apply commands are on, and told so (#3780).</summary>
+    [Fact]
+    public async Task TheApplyCommands_TurnOnOnceTheSettingsAreRead()
+    {
+        var vm = NewVm(completeInitialization: true);
+        await vm.InitializationComplete;
+
+        Assert.True(vm.ApplyPowerPlanCommand.CanExecute(null));
+        Assert.True(vm.ApplyVisualEffectsCommand.CanExecute(null));
+        Assert.True(vm.RestoreAllCommand.CanExecute(null));
+    }
+
     // ── Each Apply touches only its own section (#2836) ──
     //
     // Every Apply ended in a read that set every switch from the PC, so a switch changed in another section and not

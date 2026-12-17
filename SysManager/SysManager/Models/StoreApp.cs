@@ -50,4 +50,10 @@ public sealed partial class StoreApp : ObservableObject, Helpers.ISelectableRow
     /// True for an app Microsoft has retired. The Store no longer offers it, so removing it cannot be undone.
     /// </summary>
     public bool IsRetired { get; init; }
+
+    /// <summary>
+    /// True for a package signed by the Microsoft Store, which can be had back from there. A PC maker's package, one a
+    /// company deployed or a developer's is not in the Store, so removing it is not promised back from there (#3735).
+    /// </summary>
+    public bool IsFromStore { get; init; }
 }

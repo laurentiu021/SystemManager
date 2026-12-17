@@ -1996,8 +1996,9 @@ them:
 - **A scan that fails says so**, rather than reporting that there are no Store apps, and a refresh
   that fails keeps the list you already had. One app Windows cannot read does not hide the others
 - **Reversible for most apps** — removal is per-user, so an app can be reinstalled from the
-  Store, unless Microsoft has retired it, as it has Skype and Mail & Calendar. The confirmation
-  names any such app in your selection. Windows lists and removes the apps of the account
+  Store, unless Microsoft has retired it, as it has Skype and Mail & Calendar. An app that did not
+  come from the Store, such as one from the PC maker or one your company installed, is reinstalled
+  from where it came from. The confirmation names any such app in your selection. Windows lists and removes the apps of the account
   SysManager runs as, so when it runs as administrator under an account it cannot confirm is
   the one signed in, the tab lists and removes nothing and says why
 - **A Windows restore point is attempted before the first removal**, shared with the other tabs
@@ -2396,7 +2397,9 @@ offers, "rate us" prompts:
   the settings are read again. The card is the one in the PC now: after a graphics card upgrade, the
   settings Windows keeps for the card that was taken out are left alone
 - **Refresh is off while a change or Restore All is running**, so it cannot start a second read in the
-  middle of one
+  middle of one, and every button that changes the PC is off while the settings are being read. The
+  Apply buttons wait for the first read, so none compares what you ask for with settings not read yet;
+  Restore All stays available even when the settings cannot be read
 - **Processor State**: force CPU min state to 100%. Under the High Performance and Ultimate
   Performance plans it is already 100%, so the switch is locked and says so
 - **Overlays info**: manual instructions for Discord, Steam, NVIDIA GFE, EA App
@@ -2521,7 +2524,9 @@ offers, "rate us" prompts:
 
 ### Dashboard
 - **The Windows edition, build and uptime** under the title. The edition and build are read when
-  SysManager starts and again on "Scan system"; the uptime counts on while the Dashboard is shown
+  SysManager starts and again on "Scan system"; the uptime counts on while the Dashboard is shown. A
+  detail Windows does not answer for at first is filled in as soon as it does, and "Scan system" says so
+  rather than that everything was scanned
 - **Storage** — each fixed drive and how full it is, read without holding up the window. A drive that
   cannot be read is left out and the others are still listed. It is read again after Quick Cleanup and
   Quick Tune-Up, and when you come back to the Dashboard after something was cleaned up or removed elsewhere

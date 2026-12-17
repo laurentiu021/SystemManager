@@ -132,7 +132,8 @@ public sealed partial class DebloaterService
         $packages = @(Get-AppxPackage -ErrorVariable listErrors -ErrorAction SilentlyContinue)
         if ($packages.Count -eq 0 -and $listErrors.Count -gt 0) { throw $listErrors[0] }
         $packages | Where-Object { -not $_.IsFramework -and -not $_.IsResourcePackage } |
-            Select-Object Name, PackageFullName, PackageFamilyName, Publisher, Version, NonRemovable
+            Select-Object Name, PackageFullName, PackageFamilyName, Publisher, Version, NonRemovable,
+                @{ Name = 'SignatureKind'; Expression = { [string]$_.SignatureKind } }
         """;
 
     /// <summary>
@@ -200,7 +201,10 @@ public sealed partial class DebloaterService
                 Description = description,
                 IsProtected = isProtected,
                 IsCommonBloat = inCatalog && !isProtected,
-                IsRetired = IsRetired(name)
+                IsRetired = IsRetired(name),
+                // As a string, so it reads the same however the session hands the enum over.
+                IsFromStore = string.Equals(obj.Properties["SignatureKind"]?.Value?.ToString(), "Store",
+                    StringComparison.OrdinalIgnoreCase),
             });
         }
         // Curated bloat first, then the rest; alphabetical within each band.

@@ -94,10 +94,26 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
         if (InitializationComplete.IsCompleted && _reading == 0) ShownReread = ReadQuietlyAsync(keepChanges: true);
     }
 
-    // Refresh follows IsBusy, so the button greys out and F5, which asks CanExecute first, does nothing mid-command.
+    // Refresh and every command that changes the PC follow IsBusy, so the buttons grey out and F5, which asks CanExecute
+    // first, does nothing mid-command (#2607, #3780).
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(IsBusy)) RefreshCommand.NotifyCanExecuteChanged();
+        if (e.PropertyName is nameof(IsBusy)) NotifyCommandsOfTheRead();
+    }
+
+    private void NotifyCommandsOfTheRead()
+    {
+        RefreshCommand.NotifyCanExecuteChanged();
+        ApplyPowerPlanCommand.NotifyCanExecuteChanged();
+        ApplyVisualEffectsCommand.NotifyCanExecuteChanged();
+        ApplyGameModeCommand.NotifyCanExecuteChanged();
+        ApplyXboxGameBarCommand.NotifyCanExecuteChanged();
+        ApplyGpuCommand.NotifyCanExecuteChanged();
+        ApplyProcessorStateCommand.NotifyCanExecuteChanged();
+        CreateRestorePointCommand.NotifyCanExecuteChanged();
+        TrimRamCommand.NotifyCanExecuteChanged();
+        ToggleHibernationCommand.NotifyCanExecuteChanged();
+        RestoreAllCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>What the tab re-read after Undo Changes put Performance Mode back. Internal so a test can await it.</summary>
@@ -411,10 +427,34 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     /// Apply started a read beside it: the read's own end cleared <c>IsBusy</c> while the Apply still ran, and its
     /// status line replaced the Apply's. The Apply commands' own reads call the method, not the command.
     /// </remarks>
-    [RelayCommand(CanExecute = nameof(CanRefresh))]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private Task RefreshAsync() => ReadSettingsAsync(loaded: "Settings loaded.");
 
-    private bool CanRefresh() => !IsBusy;
+    /// <summary>Whether a command may start: none runs, and no read either.</summary>
+    /// <remarks>
+    /// The commands that change the PC were plain commands, so one pressed during a read compared what was asked with
+    /// settings not read yet, and whichever of the two ended first turned Refresh back on while the other ran (#3780).
+    /// Restore All and the commands that read nothing take only this, so a read that cannot finish never keeps a way
+    /// back off.
+    /// </remarks>
+    private bool NotBusy() => !IsBusy;
+
+    /// <summary>Whether an Apply may start: <see cref="NotBusy"/>, once the settings have been read.</summary>
+    /// <remarks>Until the first read the switches and the profile hold defaults, not what is on the PC (#3780).</remarks>
+    private bool CanApply() => !IsBusy && _readToggles is not null;
+
+    /// <summary>
+    /// True when no read has finished, so an Apply would compare what is asked with defaults; it then says so instead.
+    /// </summary>
+    private bool NotReadYet()
+    {
+        if (_readToggles is not null) return false;
+        StatusMessage = NotReadYetMessage;
+        return true;
+    }
+
+    /// <summary>What an Apply says when the settings have not been read yet.</summary>
+    internal const string NotReadYetMessage = "The settings have not been read yet, so nothing was changed. Press Refresh.";
 
     // The read behind Refresh. It says loaded only once the settings are read, so a read that failed keeps saying so.
     // It leaves NeedsReboot alone: a change that needs a restart still needs it after a read, and a read cannot tell
@@ -495,9 +535,10 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     //  POWER PLAN — separate Apply
     // ═══════════════════════════════════════════════════════════════
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyPowerPlanAsync()
     {
+        if (NotReadYet()) return;
         // Taken once, before the question: while it is open, Undo Changes can put Performance Mode back and this tab
         // reads its settings again, which sets the toggles to what is on the PC (#1525). What was asked for stands.
         var plan = SelectedPlan;
@@ -580,9 +621,10 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     //  VISUAL EFFECTS — separate Apply
     // ═══════════════════════════════════════════════════════════════
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyVisualEffectsAsync()
     {
+        if (NotReadYet()) return;
         // Taken before the question, for the reason ApplyPowerPlanAsync gives.
         var reduce = WantVisualEffectsReduced;
         if (reduce == Profile.VisualEffectsReduced)
@@ -629,9 +671,10 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     //  GAME MODE — separate Apply
     // ═══════════════════════════════════════════════════════════════
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyGameModeAsync()
     {
+        if (NotReadYet()) return;
         var enabling = !WantGameModeOff;
         if (enabling == Profile.GameModeEnabled)
         {
@@ -673,9 +716,10 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     //  XBOX GAME BAR — separate Apply
     // ═══════════════════════════════════════════════════════════════
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyXboxGameBarAsync()
     {
+        if (NotReadYet()) return;
         var disabling = WantXboxGameBarOff;
         // Done only when both values already are what is asked: half on is neither, so either Apply writes (#2836).
         if (disabling ? Profile.XboxGameBarDisabled : Profile.XboxGameBarOn && Profile.XboxGameDvrOn)
@@ -719,9 +763,10 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     //  GPU — separate Apply
     // ═══════════════════════════════════════════════════════════════
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyGpuAsync()
     {
+        if (NotReadYet()) return;
         if (!HasNvidiaGpu)
         {
             StatusMessage = "No NVIDIA GPU detected.";
@@ -788,9 +833,10 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     //  PROCESSOR STATE — separate Apply
     // ═══════════════════════════════════════════════════════════════
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyProcessorStateAsync()
     {
+        if (NotReadYet()) return;
         if (IsProcessorStateLocked)
         {
             StatusMessage = "Processor state is locked to 100 % by the current power plan. Switch to Balanced to adjust it.";
@@ -847,7 +893,7 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     //  RESTORE POINT — create a system restore point
     // ═══════════════════════════════════════════════════════════════
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task CreateRestorePointAsync()
     {
         if (!Helpers.AdminHelper.IsElevated())
@@ -900,7 +946,7 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     //  RAM WORKING SET TRIM
     // ═══════════════════════════════════════════════════════════════
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task TrimRamAsync()
     {
         if (!DialogService.Instance.Confirm(
@@ -938,9 +984,10 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
 
     [ObservableProperty] private bool _isHibernationEnabled;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ToggleHibernationAsync()
     {
+        if (NotReadYet()) return;
         if (!Helpers.AdminHelper.IsElevated())
         {
             StatusMessage = "⚠ Toggling hibernation requires administrator privileges.";
@@ -994,7 +1041,7 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
     //  RESTORE ALL — revert everything to snapshot
     // ═══════════════════════════════════════════════════════════════
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task RestoreAllAsync()
     {
         // The record on disk decides, not the one this tab read earlier: Undo Changes may have put the settings back and
@@ -1182,7 +1229,9 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
             WantGpuMaxPerformance = read.GpuMaxPerformance;
         if (last is null || WantProcessorMaxState == last.Value.ProcessorMaxState)
             WantProcessorMaxState = read.ProcessorMaxState;
+        var first = _readToggles is null;
         _readToggles = read;
+        if (first) NotifyCommandsOfTheRead();
         HasNvidiaGpu = Profile.HasNvidiaGpu;
         NvidiaGpuName = Profile.NvidiaGpuName;
 

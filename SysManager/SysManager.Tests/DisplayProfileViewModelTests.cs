@@ -647,6 +647,46 @@ public class DisplayProfileViewModelTests
         service.Received(1).TryApplyMode(Laptop.DeviceName, 1920, 1080, 60, out Arg.Any<string>());
     }
 
+    /// <summary>
+    /// Closed while the panel re-trained, the change went on and stayed: only a change waiting to be kept was put back
+    /// (#3709). Here the change is held until Dispose waits for it.
+    /// </summary>
+    [Fact]
+    public async Task Closing_WhileAChangeIsStillBeingMade_PutsThePreviousModeBack_AndStartsNoCountdown()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var changes = new List<int>();
+        var service = Applying(Laptop);
+        service.TryApplyMode(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>(), out Arg.Any<string>())
+               .Returns(call =>
+               {
+                   lock (changes) changes.Add((int)call[3]);
+                   if ((int)call[3] == 144)
+                   {
+                       entered.Set();
+                       release.Wait(Bound);
+                   }
+                   call[4] = "";
+                   return true;
+               });
+        var vm = new DisplayProfileViewModel(service, new HeldTimers(), applying =>
+        {
+            release.Set();
+            return applying.Wait(Bound);
+        });
+        await Settled(vm);
+        vm.SelectedMode = At144;
+
+        var apply = vm.ApplyCommand.ExecuteAsync(null);
+        Assert.True(entered.Wait(Bound), "the change never started");
+        vm.Dispose();
+        await apply.WaitAsync(Bound);
+
+        lock (changes) Assert.Equal([144, 60], changes);
+        Assert.False(vm.IsAwaitingConfirm);
+    }
+
     [Fact]
     public async Task Closing_AfterTheChangeWasKept_ChangesNoMode()
     {

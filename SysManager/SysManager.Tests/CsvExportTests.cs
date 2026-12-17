@@ -398,24 +398,56 @@ public class CsvExportTests
     }
 
     [Fact]
-    public void BandwidthToCsv_CarriesRatesAndTotalsWithRawNumbers()
+    public void BandwidthToCsv_InPreciseMode_CarriesRatesAndTotalsWithRawNumbers()
     {
+        // As the kernel trace fills a row: bytes, and no connection count.
         var csv = BandwidthHistoryService.ToCsv([
             new ProcessNetworkUsage
             {
-                ProcessId = 4242, ProcessName = "browser.exe", ConnectionCount = 12,
+                ProcessId = 4242, ProcessName = "browser.exe",
                 DownBytesPerSec = 1_048_576, UpBytesPerSec = 131_072,
                 TotalDownBytes = 52_428_800, TotalUpBytes = 1_048_576,
-                RemoteSummary = "contoso.example, 3 more",
-            }], Invariant);
+            }], Invariant, precise: true);
 
         var lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("PID,Process,Connections,Down,Down (bytes/s),Up,Up (bytes/s),Total,Total (bytes),Remote",
-            lines[0]);
+        Assert.Equal("PID,Process,Down,Down (bytes/s),Up,Up (bytes/s),Total,Total (bytes)", lines[0]);
         Assert.Contains(",1048576,", lines[1], StringComparison.Ordinal);
-        // Total bytes is the sum of both directions, and the remote summary's comma stays quoted.
-        Assert.Contains(",53477376,", lines[1], StringComparison.Ordinal);
-        Assert.EndsWith("\"contoso.example, 3 more\"", lines[1], StringComparison.Ordinal);
+        // Total bytes is the sum of both directions.
+        Assert.EndsWith(",53477376", lines[1], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Each mode's export leaves out what that mode does not measure, rather than writing a 0 a reader takes for
+    /// a measurement (#3631).
+    /// </summary>
+    /// <remarks>
+    /// The connection table never fills in bytes, and the kernel trace never fills in connections. Both rows below
+    /// are filled as their source fills them, so every 0 a column could carry is one the source left behind.
+    /// </remarks>
+    [Fact]
+    public void BandwidthToCsv_LeavesOutWhatTheModeDoesNotMeasure()
+    {
+        var byConnections = BandwidthHistoryService.ToCsv([
+            new ProcessNetworkUsage
+            {
+                ProcessId = 4242, ProcessName = "browser.exe", ConnectionCount = 12,
+                RemoteSummary = "contoso.example, 3 more",
+            }], Invariant, precise: false);
+        var byTrace = BandwidthHistoryService.ToCsv([
+            new ProcessNetworkUsage
+            {
+                ProcessId = 4242, ProcessName = "browser.exe",
+                DownBytesPerSec = 1_048_576, TotalDownBytes = 52_428_800,
+            }], Invariant, precise: true);
+
+        var connectionLines = byConnections.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("PID,Process,Connections,Remote", connectionLines[0]);
+        // The remote summary's comma stays quoted, and no rate or total follows it.
+        Assert.Equal("4242,browser.exe,12,\"contoso.example, 3 more\"", connectionLines[1]);
+
+        var traceHeader = byTrace.Split("\r\n")[0].Split(',');
+        Assert.DoesNotContain("Connections", traceHeader);
+        Assert.DoesNotContain("Remote", traceHeader);
     }
 
     // ── Every formatter refuses null rather than throwing something unhelpful deep inside ──
@@ -430,7 +462,7 @@ public class CsvExportTests
         Assert.Throws<ArgumentNullException>(() => AppAlertService.ToCsv(null!, Invariant));
         Assert.Throws<ArgumentNullException>(() => FileLockService.ToCsv(null!, Invariant));
         Assert.Throws<ArgumentNullException>(() => ShortcutCleanerService.ToCsv(null!, Invariant));
-        Assert.Throws<ArgumentNullException>(() => BandwidthHistoryService.ToCsv(null!, Invariant));
+        Assert.Throws<ArgumentNullException>(() => BandwidthHistoryService.ToCsv(null!, Invariant, precise: false));
         Assert.Throws<ArgumentNullException>(() => Csv.AppendRow(null!, Invariant, "a"));
         Assert.Throws<ArgumentNullException>(() => Csv.AppendRow(new StringBuilder(), null!, "a"));
         Assert.Throws<ArgumentNullException>(() => ResourceHistoryService.ToCsv(null!, Invariant));
@@ -441,8 +473,8 @@ public class CsvExportTests
     /// Every export starts with a header row, so a file opened months later says what its columns are.
     /// </summary>
     /// <remarks>
-    /// Written as one test over all eight rather than eight assertions, because the thing being pinned is the
-    /// convention, and a ninth export added without a header should fail this rather than pass unnoticed.
+    /// Written as one test over every export rather than one assertion each, because the thing being pinned is the
+    /// convention, and an export added without a header should fail this rather than pass unnoticed.
     /// </remarks>
     [Fact]
     public void EveryExport_StartsWithAHeaderRow()
@@ -456,7 +488,8 @@ public class CsvExportTests
             ("AppAlerts", AppAlertService.ToCsv([], Invariant)),
             ("FileLocks", FileLockService.ToCsv([], Invariant)),
             ("BrokenShortcuts", ShortcutCleanerService.ToCsv([], Invariant)),
-            ("Bandwidth", BandwidthHistoryService.ToCsv([], Invariant)),
+            ("Bandwidth", BandwidthHistoryService.ToCsv([], Invariant, precise: false)),
+            ("BandwidthPrecise", BandwidthHistoryService.ToCsv([], Invariant, precise: true)),
         };
 
         foreach (var (name, csv) in empty)
@@ -517,7 +550,8 @@ public class CsvExportTests
             ("AppAlerts", AppAlertService.ToCsv([], Romanian)),
             ("FileLocks", FileLockService.ToCsv([], Romanian)),
             ("BrokenShortcuts", ShortcutCleanerService.ToCsv([], Romanian)),
-            ("Bandwidth", BandwidthHistoryService.ToCsv([], Romanian)),
+            ("Bandwidth", BandwidthHistoryService.ToCsv([], Romanian, precise: false)),
+            ("BandwidthPrecise", BandwidthHistoryService.ToCsv([], Romanian, precise: true)),
             ("Resources", ResourceHistoryService.ToCsv([], Romanian)),
             ("RecentChanges", ViewModels.RecentChangesViewModel.ToCsv([], Romanian)),
             ("Logs", ViewModels.LogsViewModel.ToCsv([], Romanian)),
@@ -530,15 +564,49 @@ public class CsvExportTests
         }
     }
 
+    /// <summary>
+    /// An export builds its CSV off the calling thread, from a copy of the rows taken before it starts, so a large one
+    /// no longer freezes the window (#3645, #3742).
+    /// </summary>
     [Fact]
-    public void AFile_IsWrittenWithTheMarkExcelReadsAsUtf8()
+    public async Task AnExport_BuildsTheCsvOffTheCallingThread_FromACopyOfTheRows()
     {
         var dir = Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
         {
             var path = Path.Combine(dir, "export.csv");
-            Csv.Write(path, "Café;—\r\n");
+            List<string> rows = ["a", "b"];
+            var caller = Environment.CurrentManagedThreadId;
+            var builtOn = caller;
+
+            var export = Csv.ExportAsync(path, rows, (copy, _) =>
+            {
+                builtOn = Environment.CurrentManagedThreadId;
+                return string.Join("\r\n", copy) + "\r\n";
+            });
+            rows.Add("added after the export started");
+            var written = await export;
+
+            Assert.NotEqual(caller, builtOn);
+            Assert.Equal(2, written);   // the rows written, which the tab reports, not the list as it is now
+            Assert.Equal("a\r\nb\r\n", Encoding.UTF8.GetString(File.ReadAllBytes(path)[3..]));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AFile_IsWrittenWithTheMarkExcelReadsAsUtf8()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SysManagerTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "export.csv");
+            await Csv.WriteAsync(path, "Café;—\r\n");
 
             var bytes = File.ReadAllBytes(path);
             Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);

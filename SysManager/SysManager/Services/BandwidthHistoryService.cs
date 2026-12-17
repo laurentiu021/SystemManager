@@ -182,33 +182,51 @@ public sealed class BandwidthHistoryService
         return result;
     }
 
-    /// <summary>Renders per-app network usage as CSV with a header row.</summary>
+    /// <summary>Renders per-app network usage as CSV with a header row, carrying only what the mode measures.</summary>
+    /// <param name="usage">The rows, as the tab shows them.</param>
+    /// <param name="culture">The culture the figures and the separator follow.</param>
+    /// <param name="precise">
+    /// True when the rows came from the live kernel trace, which measures bytes; false when they came from the
+    /// connection table, which measures connections and the ports they talk to.
+    /// </param>
     /// <remarks>
-    /// Rates are a snapshot and totals are cumulative, so both are exported with the raw numbers beside the
-    /// formatted ones. The remote summary is included because "which app is using the network" is usually
-    /// followed by "talking to what", and that column is the only place the tab answers it.
+    /// <para>Each mode measures something the other does not, and the source leaves the rest at 0. Written out,
+    /// those zeros read as measurements: every app idle in one mode, none holding a connection in the other
+    /// (#3631). So the file carries the columns the grid shows for the mode, and no others.</para>
+    /// <para>In precise mode, rates are a snapshot and totals are cumulative, so both go out with the raw numbers
+    /// beside the formatted ones. In connection mode the remote summary goes out, because "which app is using the
+    /// network" is usually followed by "talking to what", and that column is the only place the tab answers it.</para>
     /// </remarks>
-    public static string ToCsv(IEnumerable<ProcessNetworkUsage> usage, CultureInfo culture)
+    public static string ToCsv(IEnumerable<ProcessNetworkUsage> usage, CultureInfo culture, bool precise)
     {
         ArgumentNullException.ThrowIfNull(usage);
         ArgumentNullException.ThrowIfNull(culture);
 
         var sb = new StringBuilder();
-        Csv.AppendRow(sb, culture, "PID", "Process", "Connections", "Down", "Down (bytes/s)", "Up", "Up (bytes/s)",
-            "Total", "Total (bytes)", "Remote");
+        if (precise)
+            Csv.AppendRow(sb, culture, "PID", "Process", "Down", "Down (bytes/s)", "Up", "Up (bytes/s)",
+                "Total", "Total (bytes)");
+        else
+            Csv.AppendRow(sb, culture, "PID", "Process", "Connections", "Remote");
+
         foreach (var u in usage)
         {
-            Csv.AppendRow(sb, culture,
-                u.ProcessId.ToString(culture),
-                u.ProcessName,
-                u.ConnectionCount.ToString(culture),
-                u.DownDisplay,
-                u.DownBytesPerSec.ToString("F0", culture),
-                u.UpDisplay,
-                u.UpBytesPerSec.ToString("F0", culture),
-                u.TotalDisplay,
-                (u.TotalDownBytes + u.TotalUpBytes).ToString(culture),
-                u.RemoteSummary);
+            if (precise)
+                Csv.AppendRow(sb, culture,
+                    u.ProcessId.ToString(culture),
+                    u.ProcessName,
+                    u.DownDisplay,
+                    u.DownBytesPerSec.ToString("F0", culture),
+                    u.UpDisplay,
+                    u.UpBytesPerSec.ToString("F0", culture),
+                    u.TotalDisplay,
+                    (u.TotalDownBytes + u.TotalUpBytes).ToString(culture));
+            else
+                Csv.AppendRow(sb, culture,
+                    u.ProcessId.ToString(culture),
+                    u.ProcessName,
+                    u.ConnectionCount.ToString(culture),
+                    u.RemoteSummary);
         }
         return sb.ToString();
     }

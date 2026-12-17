@@ -1084,7 +1084,7 @@ public class LogsViewModelTests
     }
 
     [Fact]
-    public void ExportCsv_WhenAPathIsPicked_WritesTheCsvThere()
+    public async Task ExportCsv_WhenAPathIsPicked_WritesTheCsvThere()
     {
         var path = Path.Combine(Path.GetTempPath(), "smtest_logs_" + Guid.NewGuid().ToString("N") + ".csv");
         var dialog = Substitute.For<IDialogService>();
@@ -1094,9 +1094,10 @@ public class LogsViewModelTests
 
         try
         {
-            vm.ExportCsvCommand.Execute(null);
+            await vm.ExportCsvCommand.ExecuteAsync(null);
 
             Assert.True(File.Exists(path));
+            Assert.False(vm.IsBusy);
             Assert.Contains(path, vm.StatusMessage, StringComparison.Ordinal);
         }
         finally { File.Delete(path); }

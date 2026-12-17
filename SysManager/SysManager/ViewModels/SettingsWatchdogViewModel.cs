@@ -291,9 +291,8 @@ public sealed partial class SettingsWatchdogViewModel : ElevatedViewModelBase
 
         try
         {
-            var csv = SettingsWatchdogService.ToCsv(Drifts.Select(r => r.Drift), CultureInfo.CurrentCulture);
-            await Csv.WriteAsync(path, csv);
-            StatusMessage = $"Exported {Drifts.Count} change(s) to {Path.GetFileName(path)}.";
+            var written = await Csv.ExportAsync(path, Drifts.Select(r => r.Drift), SettingsWatchdogService.ToCsv);
+            StatusMessage = $"Exported {written} change(s) to {Path.GetFileName(path)}.";
             ToastService.Instance.Show("Settings drift exported", Path.GetFileName(path));
         }
         catch (IOException ex) { StatusMessage = $"Export failed: {ex.Message}"; }

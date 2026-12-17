@@ -943,7 +943,8 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
     /// Writes per-app network usage to a CSV the user picks a location for.
     /// </summary>
     /// <remarks>
-    /// Rates are a snapshot of the moment the button was pressed and totals are cumulative for the session, so the export carries both with raw numbers beside the formatted ones — a file whose only figures are "1.2 MB/s" cannot be sorted or added up.
+    /// The file carries the columns the current mode measures, as the grid does, rather than a 0 under every column the mode does not measure (#3631).
+    /// In precise mode, rates are a snapshot of the moment the button was pressed and totals are cumulative for the session, so the export carries both with raw numbers beside the formatted ones — a file whose only figures are "1.2 MB/s" cannot be sorted or added up.
     /// <para>The file goes only where the dialog is pointed — nothing is written to a default location and
     /// nothing leaves the machine.</para>
     /// </remarks>
@@ -954,11 +955,12 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
         var path = _dialog.PickSaveFile(fileName, "CSV file (*.csv)|*.csv|All files (*.*)|*.*");
         if (path is null) return;
 
+        // Read here, on the window's thread: the file carries the columns the grid showed when the button was pressed.
+        var precise = PreciseMode;
         try
         {
-            var csv = BandwidthHistoryService.ToCsv(Processes, CultureInfo.CurrentCulture);
-            await Csv.WriteAsync(path, csv);
-            StatusMessage = $"Exported {Processes.Count} app(s) to {Path.GetFileName(path)}.";
+            var written = await Csv.ExportAsync(path, Processes, (rows, culture) => BandwidthHistoryService.ToCsv(rows, culture, precise));
+            StatusMessage = $"Exported {written} app(s) to {Path.GetFileName(path)}.";
             ToastService.Instance.Show("Bandwidth usage exported", Path.GetFileName(path));
         }
         catch (IOException ex) { StatusMessage = $"Export failed: {ex.Message}"; }

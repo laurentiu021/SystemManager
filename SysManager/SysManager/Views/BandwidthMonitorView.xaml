@@ -191,8 +191,10 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <!-- Connections (both modes) -->
-                            <DataGridTextColumn Header="Connections" Binding="{Binding ConnectionCount}" Width="110"/>
+                            <!-- Connection-mode column: the kernel trace counts bytes, not connections, and left every app at 0
+                                 connections, which read as a measurement (#3631). -->
+                            <DataGridTextColumn Header="Connections" Binding="{Binding ConnectionCount}" Width="110"
+                                                Visibility="{Binding Data.PreciseMode, Source={StaticResource ViewContext}, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"/>
                             <!-- Precise-mode columns: shown only when ETW mode is active. A column is not in the visual tree,
                                  so it reads the mode through the proxy above; a RelativeSource binding never attached,
                                  and the columns showed every app at 0 bps without administrator rights (#2705). -->

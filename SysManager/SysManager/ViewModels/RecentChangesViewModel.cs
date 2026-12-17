@@ -227,8 +227,8 @@ public sealed partial class RecentChangesViewModel : ViewModelBase
         var shown = look.Changes.Where(c => c.When >= since && Matches(c, SelectedCategory)).ToList();
         try
         {
-            await Csv.WriteAsync(path, ToCsv(shown, CultureInfo.CurrentCulture));
-            StatusMessage = $"Exported {shown.Count} change(s) to {Path.GetFileName(path)}.";
+            var written = await Csv.ExportAsync(path, shown, ToCsv);
+            StatusMessage = $"Exported {written} change(s) to {Path.GetFileName(path)}.";
             ToastService.Instance.Show("Recent changes exported", Path.GetFileName(path));
         }
         catch (IOException ex) { StatusMessage = $"Export failed: {ex.Message}"; }

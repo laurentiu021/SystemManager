@@ -568,9 +568,8 @@ public sealed partial class DiskAnalyzerViewModel : ViewModelBase
 
         try
         {
-            var csv = DiskAnalyzerService.ToCsv(Entries, CultureInfo.CurrentCulture);
-            await Csv.WriteAsync(path, csv);
-            StatusMessage = $"Exported {Entries.Count} folder(s) to {Path.GetFileName(path)}.";
+            var written = await Csv.ExportAsync(path, Entries, DiskAnalyzerService.ToCsv);
+            StatusMessage = $"Exported {written} folder(s) to {Path.GetFileName(path)}.";
             ToastService.Instance.Show("Disk usage exported", Path.GetFileName(path));
         }
         catch (IOException ex) { StatusMessage = $"Export failed: {ex.Message}"; }

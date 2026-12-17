@@ -353,9 +353,8 @@ public sealed partial class AppAlertsViewModel : ViewModelBase
 
         try
         {
-            var csv = AppAlertService.ToCsv(Alerts, CultureInfo.CurrentCulture);
-            await Csv.WriteAsync(path, csv);
-            StatusMessage = $"Exported {Alerts.Count} alert(s) to {Path.GetFileName(path)}.";
+            var written = await Csv.ExportAsync(path, Alerts, AppAlertService.ToCsv);
+            StatusMessage = $"Exported {written} alert(s) to {Path.GetFileName(path)}.";
             ToastService.Instance.Show("App alerts exported", Path.GetFileName(path));
         }
         catch (IOException ex) { StatusMessage = $"Export failed: {ex.Message}"; }

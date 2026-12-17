@@ -518,7 +518,11 @@ public sealed partial class AboutViewModel : ViewModelBase
                     ? $"Update available: {LatestVersionLabel} ({LatestPublishedLabel}). This copy was installed "
                       + $"with winget — run \"winget upgrade {UpdateService.WingetPackageId}\" to update it. "
                       + "Winget sometimes takes longer than GitHub to offer a new release."
-                    : $"Update available: {LatestVersionLabel} ({LatestPublishedLabel}). Click Download to get it.";
+                    // Downloaded already, the card shows Install in Download's place, so the line names it (#3729).
+                    : string.IsNullOrEmpty(DownloadedPath)
+                        ? $"Update available: {LatestVersionLabel} ({LatestPublishedLabel}). Click Download to get it."
+                        : $"Update available: {LatestVersionLabel} ({LatestPublishedLabel}). It is downloaded — click "
+                          + "Install to install it.";
 
                 // In the card's warning row, which a check does not overwrite as it does the line above.
                 if (_failedUpdate is { } failed)

@@ -108,6 +108,24 @@ public sealed class AboutWinGetManagedCopyTests : IDisposable
         Assert.DoesNotContain("winget upgrade", vm.UpdateStatus, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Checked again with this release downloaded, the line said "Click Download", but the card shows Install in
+    /// Download's place then (#3729).
+    /// </summary>
+    [Fact]
+    public async Task CheckForUpdates_WithThisReleaseDownloaded_PointsAtInstall()
+    {
+        var vm = NewVm(OrdinaryExePath);
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+        vm.DownloadedPath = Path.Combine(_dir, "SysManager-update.exe");
+
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        Assert.False(vm.ShowDownloadButton);
+        Assert.Contains("click Install", vm.UpdateStatus, StringComparison.Ordinal);
+        Assert.DoesNotContain("Click Download", vm.UpdateStatus, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task DownloadAsync_OnAWinGetManagedCopy_IsANoOp()
     {

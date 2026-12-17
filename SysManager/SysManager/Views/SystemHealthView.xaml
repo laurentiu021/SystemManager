@@ -143,7 +143,8 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="Find BIOS update" Command="{Binding OpenBiosSupportCommand}"
-                                    AutomationProperties.Name="Find BIOS update — open manufacturer support page for BIOS updates"
+                                    AutomationProperties.Name="Find BIOS update — opens the board maker's support page, or a web search when SysManager does not know the maker"
+                                    ToolTip="Opens the board maker's support page. For a maker SysManager does not know, it opens a web search for your board instead."
                                     Style="{StaticResource PrimaryButton}" Padding="14,8" Margin="0,0,8,0"/>
                             <Button Content="Copy info" Command="{Binding CopyBiosInfoCommand}"
                                     AutomationProperties.Name="Copy info — BIOS and motherboard"

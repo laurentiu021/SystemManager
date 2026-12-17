@@ -88,6 +88,21 @@ public class NetworkSharedStateTests
         });
     }
 
+    /// <summary>Ping's Clear emptied Traceroute's hops and routes too, under a status still saying Done (#3718).</summary>
+    [Fact]
+    public void ClearHistory_LeavesTracerouteAsItWas()
+    {
+        var state = new NetworkSharedState(new Services.PingMonitorService(), new Services.TracerouteService(), new Services.TracerouteMonitorService(), new Services.SpeedTestService(new Services.PowerShellRunner()), new Services.NetworkRepairService(new Services.PowerShellRunner()));
+        var hop = new Models.TracerouteHop { HopNumber = 1, Address = "192.0.2.1", LatencyMs = 1 };
+        state.TracerouteHops.Add(hop);
+        state.LatestRoutes["example.test"] = [hop];
+
+        state.ClearHistory();
+
+        Assert.Same(hop, Assert.Single(state.TracerouteHops));
+        Assert.True(state.LatestRoutes.ContainsKey("example.test"));
+    }
+
     [Fact]
     public void ApplyPreset_SwitchesTargets()
     {

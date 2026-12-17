@@ -275,7 +275,7 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
         foreach (var entry in PathEntries)
         {
             var folder = FolderOf(entry.Directory);
-            entry.IsDuplicate = !seen.Add(folder.TrimEnd('\\', '/'));
+            entry.IsDuplicate = !seen.Add(EnvironmentVariableService.DuplicateKey(folder));
             // Not a full path, "." in CLASSPATH say, is read from a folder that is not known here, and is not called missing.
             if (!checkMissing || string.IsNullOrWhiteSpace(folder) || IsUnexpanded(folder)
                 || !Path.IsPathFullyQualified(folder) || IsOnTheNetwork(folder))
@@ -387,7 +387,7 @@ public sealed partial class EnvironmentVariablesViewModel : ElevatedViewModelBas
     private void RemoveDuplicateDirectories()
     {
         if (!IsPathSelected || SelectedVariable is null) return;
-        var deduped = EnvironmentVariableService.Deduplicate(PathEntries.Select(p => p.Directory));
+        var deduped = EnvironmentVariableService.Deduplicate(PathEntries.Select(p => p.Directory), FolderOf);
         if (deduped.Count == PathEntries.Count)
         {
             StatusMessage = "No duplicate directories found.";

@@ -109,24 +109,31 @@ public sealed class BiosService
             : "";
     }
 
+    /// <summary>The page Find BIOS update opens, and whether it is a web search rather than the maker's own page.</summary>
+    public sealed record SupportPage(string Url, bool IsWebSearch);
+
     /// <summary>
     /// Resolves the manufacturer's BIOS-update support page from the motherboard/system
     /// manufacturer. Falls back to a web search for the board model. Pure + unit-tested.
     /// </summary>
-    public static string SupportUrl(string manufacturer, string boardModel)
+    /// <remarks>
+    /// Says which of the two it is: the tab said it had opened the maker's support page when it had opened a web search,
+    /// with the board's name sent to the search engine (#3636).
+    /// </remarks>
+    public static SupportPage SupportUrl(string manufacturer, string boardModel)
     {
         var m = (manufacturer ?? "").ToLowerInvariant();
-        if (m.Contains("asus")) return "https://www.asus.com/support/";
-        if (m.Contains("msi") || m.Contains("micro-star")) return "https://www.msi.com/support";
-        if (m.Contains("gigabyte")) return "https://www.gigabyte.com/Support";
-        if (m.Contains("asrock")) return "https://www.asrock.com/support/";
-        if (m.Contains("dell")) return "https://www.dell.com/support/home";
-        if (m.Contains("hewlett") || m.Contains("hp")) return "https://support.hp.com";
-        if (m.Contains("lenovo")) return "https://pcsupport.lenovo.com";
-        if (m.Contains("acer")) return "https://www.acer.com/support";
-        if (m.Contains("biostar")) return "https://www.biostar.com.tw/app/en/support/";
+        if (m.Contains("asus")) return new("https://www.asus.com/support/", false);
+        if (m.Contains("msi") || m.Contains("micro-star")) return new("https://www.msi.com/support", false);
+        if (m.Contains("gigabyte")) return new("https://www.gigabyte.com/Support", false);
+        if (m.Contains("asrock")) return new("https://www.asrock.com/support/", false);
+        if (m.Contains("dell")) return new("https://www.dell.com/support/home", false);
+        if (m.Contains("hewlett") || m.Contains("hp")) return new("https://support.hp.com", false);
+        if (m.Contains("lenovo")) return new("https://pcsupport.lenovo.com", false);
+        if (m.Contains("acer")) return new("https://www.acer.com/support", false);
+        if (m.Contains("biostar")) return new("https://www.biostar.com.tw/app/en/support/", false);
 
         var query = Uri.EscapeDataString($"{manufacturer} {boardModel} BIOS update".Trim());
-        return $"https://www.google.com/search?q={query}";
+        return new($"https://www.google.com/search?q={query}", true);
     }
 }

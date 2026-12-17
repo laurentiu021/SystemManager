@@ -161,15 +161,20 @@ public sealed partial class SystemHealthViewModel : ElevatedViewModelBase
         finally { EndRead(); }
     }
 
+    /// <summary>What the status line says once the BIOS page is open: the maker's page, or a web search (#3636).</summary>
+    internal static string DescribeOpenedBiosPage(BiosService.SupportPage page) => page.IsWebSearch
+        ? "Opened a web search for your board's BIOS updates in your browser. SysManager does not know this board maker's support page."
+        : "Opened the manufacturer support page in your browser.";
+
     /// <summary>Opens the motherboard manufacturer's support page (or a web search) for BIOS updates.</summary>
     [RelayCommand]
     private void OpenBiosSupport()
     {
-        var url = BiosService.SupportUrl(Bios?.BoardManufacturer ?? "", Bios?.BoardProduct ?? "");
+        var page = BiosService.SupportUrl(Bios?.BoardManufacturer ?? "", Bios?.BoardProduct ?? "");
         try
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
-            StatusMessage = "Opened the manufacturer support page in your browser.";
+            Process.Start(new ProcessStartInfo(page.Url) { UseShellExecute = true })?.Dispose();
+            StatusMessage = DescribeOpenedBiosPage(page);
         }
         catch (System.ComponentModel.Win32Exception ex)
         {

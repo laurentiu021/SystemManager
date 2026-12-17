@@ -374,6 +374,19 @@ public class EnvironmentVariablesViewModelTests : IDisposable
         Assert.Equal([false, true], vm.PathEntries.Select(e => e.IsDuplicate));
     }
 
+    /// <summary>A drive's root and the bare drive are two folders, so neither is marked a duplicate (#3674).</summary>
+    [Fact]
+    public async Task ADrivesRoot_AndTheBareDrive_AreNotDuplicates()
+    {
+        using var env = new RedirectedEnvironment();
+        var vm = await WithUserPath(env, @"C:\;C:", _ => true);
+
+        vm.SelectedVariable = UserPath(vm);
+        await vm.FolderCheck.WaitAsync(Bound);
+
+        Assert.Equal([false, false], vm.PathEntries.Select(e => e.IsDuplicate));
+    }
+
     // ---------- list variables that name files, and Apply's wording (#3311) ----------
 
     [Fact]

@@ -10,6 +10,25 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.88] - 2026-12-17
+
+**Environment Variables' Remove duplicates no longer removes a bare drive as a copy of the drive's root, Find BIOS
+update says when it opened a web search, About points at Install for a downloaded update, and Ping's Clear leaves
+Traceroute's result alone.**
+
+### Fixed
+- Environment Variables keeps `C:\` and `C:` as two entries. `C:\` is the root of the drive and a bare `C:` is the
+  current folder on drive C, but both were compared as `C:`, so one was marked a duplicate and Remove duplicates took
+  it out of PATH (#3674). Remove duplicates now removes exactly the entries the list marks, which includes one
+  written with a variable such as `%SystemRoot%` that names a folder already listed. Present since 1.22.0.
+- System Health's Find BIOS update says when it opened a web search for the board rather than the maker's support
+  page, which it does for a maker SysManager does not know. It always said it had opened the maker's page (#3636).
+  The button's tooltip and its name for screen readers say so too. Present since 1.29.0.
+- About says to click Install when the update it finds is already downloaded. It said to click Download, a button
+  the card does not show once the update is downloaded (#3729). Present since 1.8.0.
+- Ping's Clear clears Ping's history only. It also emptied Traceroute's chart and hops table, which still said
+  "Done" with its number of hops (#3718). Present since 0.3.0.
+
 ## [1.137.87] - 2026-12-17
 
 **Each release's software bill of materials now lists the .NET and Windows Desktop runtimes the app carries, with

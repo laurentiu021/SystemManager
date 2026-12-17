@@ -621,6 +621,36 @@ jobs:
           if (-not $components) { throw "SBOM contains no components — refusing to publish an empty inventory." }
           Write-Host "SBOM written with $components components."
 
+      # The exe is self-contained, so it carries the .NET runtime and the Windows Desktop runtime, the parts that get
+      # security servicing most often. CycloneDX reads the package graph, and the runtime packs are restored as
+      # download dependencies outside it, so the SBOM left them out and no published file said which servicing level a
+      # release carries (#3705). They are read from the restore tools/ThirdPartyNotices.cs reads them from.
+      - name: Add the runtimes the exe carries to the SBOM
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $sbom = "publish/SysManager-v$($env:VERSION).sbom.json"
+          $bom = Get-Content $sbom -Raw | ConvertFrom-Json -Depth 100
+          $assets = Get-Content SysManager/SysManager/obj/project.assets.json -Raw | ConvertFrom-Json -Depth 100
+          $restored = $assets.project.frameworks.'net10.0-windows'
+          if (-not $restored) { throw "The restore has no net10.0-windows framework, so the runtimes cannot be read." }
+          foreach ($name in 'Microsoft.NETCore.App.Runtime.win-x64', 'Microsoft.WindowsDesktop.App.Runtime.win-x64') {
+            $pack = @($restored.downloadDependencies | Where-Object { $_.name -eq $name })[0]
+            if (-not $pack) { throw "$name is not in the restore, so the SBOM cannot say which runtime the exe carries." }
+            $version = ($pack.version.Trim('[', ']') -split ',')[0].Trim()
+            if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "$name has the version '$version', which is not one." }
+            $purl = "pkg:nuget/$name@$version"
+            $bom.components += [pscustomobject][ordered]@{
+              type = 'framework'; 'bom-ref' = $purl; name = $name; version = $version; purl = $purl
+            }
+            Write-Host "SBOM: $name $version"
+          }
+          $bom | ConvertTo-Json -Depth 100 | Set-Content $sbom -Encoding utf8NoBOM
+          $listed = (Get-Content $sbom -Raw | ConvertFrom-Json -Depth 100).components |
+            Where-Object { $_.type -eq 'framework' }
+          if (@($listed).Count -lt 2) { throw "The SBOM was written without the two runtimes." }
+
       - name: Extract release notes from CHANGELOG
         id: notes
         shell: pwsh
@@ -787,7 +817,8 @@ jobs:
           That proves which commit and workflow produced this exact binary, something the
           SHA256 file cannot show, since it is published alongside the exe it describes.
           Each release also ships `SysManager-__TAG__.sbom.json`, a CycloneDX inventory of
-          every dependency resolved for this build, and `THIRD-PARTY-NOTICES.txt`, the
+          every dependency resolved for this build and of the .NET and Windows Desktop
+          runtimes the exe carries, with their versions, and `THIRD-PARTY-NOTICES.txt`, the
           licenses and notices of the open-source components the exe carries, which About
           also opens from the exe itself.
           '@

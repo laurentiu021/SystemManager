@@ -125,6 +125,11 @@ public sealed class ThirdPartyNoticesTests : IDisposable
 
         Assert.Equal("MIT", Index(notices)[runtime]);
         Assert.Contains("\n" + runtime + "\n", notices, StringComparison.Ordinal);
+
+        // With the version the exe carries: nothing else published said which servicing level a release has (#3705).
+        var block = notices[notices.IndexOf("\n" + runtime + "\n", StringComparison.Ordinal)..];
+        block = block[..block.IndexOf("\n\n", StringComparison.Ordinal)];
+        Assert.Matches(@"\nVersion: \d+\.\d+\.\d+(\n|$)", block);
     }
 
     [Fact]

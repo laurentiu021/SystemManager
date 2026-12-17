@@ -10692,6 +10692,7 @@ END OF microsoft/segoe-fluent-icons-font NOTICES AND INFORMATION
 ================================================================================
 License: MIT License (MIT).
 Project: https://github.com/dotnet/runtime
+Version: 10.0.16
 
 The MIT License (MIT)
 
@@ -10727,6 +10728,7 @@ Windows Desktop runtime (Microsoft.WindowsDesktop.App)
 ================================================================================
 License: MIT License (MIT).
 Project: https://github.com/dotnet/wpf and https://github.com/dotnet/winforms
+Version: 10.0.16
 
 The MIT License (MIT)
 

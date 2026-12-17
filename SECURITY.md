@@ -586,7 +586,8 @@ reviews, and who approves a release for signing.
   build-time code (their MSBuild targets, analyzers and source generators) could read it.
 - Each release since 1.56.6 ships a CycloneDX SBOM (`SysManager-v<version>.sbom.json`) listing
   every NuGet package resolved for the published `win-x64` build, with version,
-  package URL, and hash, so the dependency set can be audited against a
+  package URL, and hash, and since 1.137.87 the .NET and Windows Desktop runtimes the
+  self-contained exe carries, with their versions, so the dependency set can be audited against a
   vulnerability feed without unpacking the single-file executable. It is a
   resolved-dependency inventory rather than a byte-level manifest: a handful of
   entries are RID-specific placeholders for other platforms or build-time-only

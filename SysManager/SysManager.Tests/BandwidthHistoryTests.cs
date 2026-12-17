@@ -114,6 +114,19 @@ public class BandwidthHistoryTests
         Assert.Equal(10, result.Count);
     }
 
+    /// <summary>The newest reading is in the chart's last point (#3741).</summary>
+    [Fact]
+    public void Downsample_KeepsTheNewestReading_InTheLastPoint()
+    {
+        var now = new DateTime(2026, 7, 22, 12, 0, 0);
+        var samples = Enumerable.Range(0, 402).Select(i => S(now.AddSeconds(i), i == 401 ? 100 : 0, 0)).ToList();
+
+        var result = BandwidthHistoryService.Downsample(samples, 400);
+
+        Assert.Equal(400, result.Count);
+        Assert.True(result[^1].DownBytesPerSec > 0, "the newest reading was left out of the last point");
+    }
+
     [Fact]
     public void Downsample_ReducesToCap_AndAveragesBuckets()
     {
@@ -192,7 +205,7 @@ public class BandwidthHistoryServiceDiskTests : IDisposable
         var service = new BandwidthHistoryService(_dir,
             new StoppedClock(new DateTimeOffset(2026, 10, 25, 3, 45, 0, TimeSpan.FromHours(2))));
 
-        var loaded = await service.LoadAsync(TimeSpan.FromHours(1));
+        var loaded = (await service.LoadAsync(TimeSpan.FromHours(1))).Samples;
 
         Assert.Equal([2d, 3d, 4d], loaded.Select(s => s.DownBytesPerSec));
     }
@@ -215,7 +228,7 @@ public class BandwidthHistoryServiceDiskTests : IDisposable
         head.Lock(0, TailLines.ChunkBytes);
         Assert.Throws<IOException>(() => File.ReadAllLines(DataPath));   // the lock holds
 
-        var loaded = await new BandwidthHistoryService(_dir).LoadAsync(TimeSpan.FromHours(1));
+        var loaded = (await new BandwidthHistoryService(_dir).LoadAsync(TimeSpan.FromHours(1))).Samples;
 
         Assert.Equal(6, loaded.Count);
     }

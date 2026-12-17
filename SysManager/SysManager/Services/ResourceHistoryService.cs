@@ -312,18 +312,21 @@ public sealed class ResourceHistoryService : IDisposable
 
     /// <summary>
     /// Loads samples newer than <paramref name="range"/> ago, and never older than the retention window, oldest-first.
-    /// Malformed lines are skipped. Returns an empty list when no history exists yet.
+    /// Malformed lines are skipped. <c>Readable</c> is false when the file is there but could not be read; no history
+    /// yet is a readable empty list.
     /// </summary>
     /// <remarks>
     /// The file runs up to <see cref="PruneSlackDays"/> past the window between prunes, and a range longer than the
-    /// window, 30 days while 7 are kept, showed that day too (#2853).
+    /// window, 30 days while 7 are kept, showed that day too (#2853). A file that could not be read came back as an
+    /// empty list, so the tab said there was no history yet while days of it were on disk (#3740).
     /// </remarks>
-    public async Task<IReadOnlyList<ResourceSample>> LoadAsync(TimeSpan range, CancellationToken ct = default)
+    public async Task<(bool Readable, IReadOnlyList<ResourceSample> Samples)> LoadAsync(
+        TimeSpan range, CancellationToken ct = default)
     {
         await _fileLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (!File.Exists(_dataPath)) return [];
+            if (!File.Exists(_dataPath)) return (true, []);
             var window = TimeSpan.FromDays(PruneWindowDays);
             var cutoff = _time.GetUtcNow() - (range < window ? range : window);
             // The file is append-only and time-ordered, so the requested range is a suffix: read from the END and stop
@@ -337,10 +340,10 @@ public sealed class ResourceHistoryService : IDisposable
                 samples.Add(s);
             }
             samples.Reverse(); // collected newest-first; callers expect oldest-first
-            return samples;
+            return (true, samples);
         }
-        catch (IOException ex) { Log.Debug("Resource history load failed: {Error}", ex.Message); return []; }
-        catch (UnauthorizedAccessException ex) { Log.Debug("Resource history load denied: {Error}", ex.Message); return []; }
+        catch (IOException ex) { Log.Debug("Resource history load failed: {Error}", ex.Message); return (false, []); }
+        catch (UnauthorizedAccessException ex) { Log.Debug("Resource history load denied: {Error}", ex.Message); return (false, []); }
         finally { if (!_disposed) _fileLock.Release(); }
     }
 
@@ -464,13 +467,10 @@ public sealed class ResourceHistoryService : IDisposable
 
         var result = new List<ResourceSample>(maxPoints);
         // Bucket by position so the time spacing stays uniform across the whole range.
-        double bucketSize = samples.Count / (double)maxPoints;
         for (int b = 0; b < maxPoints; b++)
         {
-            int start = (int)(b * bucketSize);
-            int end = (int)((b + 1) * bucketSize);
-            if (end <= start) end = start + 1;
-            if (end > samples.Count) end = samples.Count;
+            // In integers, so the newest sample is in the last bucket (#3741).
+            var (start, end) = ChartBuckets.Bounds(b, samples.Count, maxPoints);
 
             double cpu = 0, ram = 0, gpu = 0, ctemp = 0, gtemp = 0;
             int n = 0, gN = 0, ctN = 0, gtN = 0;

@@ -56,6 +56,22 @@ public sealed partial class ResourceHistoryViewModel : ViewModelBase
     // Set while a refused or unsaved Keep choice is put back, so putting it back is not taken for another choice.
     private bool _puttingRetentionBack;
     [ObservableProperty] private bool _hasData;
+
+    /// <summary>
+    /// Set when the last read of the saved history failed. The charts keep what an earlier read showed; with nothing
+    /// shown yet, the empty state says the history could not be read rather than that there is none (#3740).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyTitle), nameof(EmptyMessage))]
+    private bool _historyUnreadable;
+
+    /// <summary>The title of the charts' empty state: no history yet, or a history that could not be read.</summary>
+    public string EmptyTitle => HistoryUnreadable ? "The saved history could not be read" : "No history yet";
+
+    /// <summary>The message under <see cref="EmptyTitle"/>.</summary>
+    public string EmptyMessage => HistoryUnreadable
+        ? "Another program may be using the file just now. Press Refresh to try again."
+        : "Resource samples are recorded every 10 seconds while the app runs. Come back after a while to see your usage trend.";
     [ObservableProperty] private bool _hasTemperatureData;
     [ObservableProperty] private string _summary = "";
 
@@ -223,7 +239,7 @@ public sealed partial class ResourceHistoryViewModel : ViewModelBase
         IsProgressIndeterminate = true;
         try
         {
-            _loaded = await _service.LoadAsync(SelectedRange.Range);
+            var (readable, samples) = await _service.LoadAsync(SelectedRange.Range);
 
             // Re-check AFTER the load. Dispose releases every chart series, axis paint and SkiaSharp
             // typeface, so the ReplaceWith calls below would repaint through disposed native handles on
@@ -232,6 +248,17 @@ public sealed partial class ResourceHistoryViewModel : ViewModelBase
             // during any of them lands here. Same post-await guard as BandwidthMonitorViewModel's.
             if (_disposed) return;
 
+            // A read that failed is not a history with nothing in it: keep what the charts show and say so (#3740).
+            HistoryUnreadable = !readable;
+            if (!readable)
+            {
+                StatusMessage = HasData
+                    ? "The saved history could not be read just now, so the charts still show the last read. Press Refresh to try again."
+                    : "The saved history could not be read just now. Press Refresh to try again.";
+                return;
+            }
+
+            _loaded = samples;
             var points = ResourceHistoryService.Downsample(_loaded, MaxChartPoints);
 
             _cpuBuffer.ReplaceWith(points.Select(p => new DateTimePoint(p.Timestamp.UtcDateTime, p.CpuPercent)));

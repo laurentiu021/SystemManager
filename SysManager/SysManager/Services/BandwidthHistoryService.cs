@@ -66,15 +66,20 @@ public sealed class BandwidthHistoryService
 
     /// <summary>
     /// Loads samples newer than <paramref name="range"/> ago, oldest-first. Reads from the end (the file is
-    /// append-ordered), so the work is bounded by the range, not the whole file.
+    /// append-ordered), so the work is bounded by the range, not the whole file. <c>Readable</c> is false when the
+    /// file is there but could not be read; no history yet is a readable empty list.
     /// </summary>
-    /// <remarks>The whole file was read first, and only the walk was bounded (#2853).</remarks>
-    public async Task<IReadOnlyList<BandwidthSample>> LoadAsync(TimeSpan range, CancellationToken ct = default)
+    /// <remarks>
+    /// The whole file was read first, and only the walk was bounded (#2853). A file that could not be read came back
+    /// as an empty list, so the tab said nothing was recorded for the range (#3765).
+    /// </remarks>
+    public async Task<(bool Readable, IReadOnlyList<BandwidthSample> Samples)> LoadAsync(
+        TimeSpan range, CancellationToken ct = default)
     {
         await _fileLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (!File.Exists(_dataPath)) return [];
+            if (!File.Exists(_dataPath)) return (true, []);
             var cutoff = _time.GetUtcNow() - range;
             var samples = new List<BandwidthSample>();
             await foreach (var line in TailLines.ReadBackwardAsync(_dataPath, ct).ConfigureAwait(false))
@@ -84,10 +89,10 @@ public sealed class BandwidthHistoryService
                 samples.Add(s);
             }
             samples.Reverse();
-            return samples;
+            return (true, samples);
         }
-        catch (IOException ex) { Log.Debug("Bandwidth history load failed: {Error}", ex.Message); return []; }
-        catch (UnauthorizedAccessException ex) { Log.Debug("Bandwidth history load denied: {Error}", ex.Message); return []; }
+        catch (IOException ex) { Log.Debug("Bandwidth history load failed: {Error}", ex.Message); return (false, []); }
+        catch (UnauthorizedAccessException ex) { Log.Debug("Bandwidth history load denied: {Error}", ex.Message); return (false, []); }
         finally { _fileLock.Release(); }
     }
 
@@ -159,13 +164,10 @@ public sealed class BandwidthHistoryService
         if (samples.Count <= maxPoints) return samples;
 
         var result = new List<BandwidthSample>(maxPoints);
-        double bucketSize = samples.Count / (double)maxPoints;
         for (int b = 0; b < maxPoints; b++)
         {
-            int start = (int)(b * bucketSize);
-            int end = (int)((b + 1) * bucketSize);
-            if (end <= start) end = start + 1;
-            if (end > samples.Count) end = samples.Count;
+            // In integers, so the newest sample is in the last bucket (#3741).
+            var (start, end) = ChartBuckets.Bounds(b, samples.Count, maxPoints);
 
             double down = 0, up = 0;
             int n = 0;

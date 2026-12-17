@@ -330,6 +330,55 @@ public class ResourceHistoryViewModelReloadTests : IDisposable
         Assert.False(vm.IsBusy);   // the gate released, so the progress bar cleared
     }
 
+    /// <summary>
+    /// A read that failed after one that worked: the tab said there was no history yet and turned Export off, while the
+    /// samples were on disk (#3740). The file is held open with no sharing, as an antivirus or backup read holds it.
+    /// </summary>
+    [Fact]
+    public async Task AReadThatFails_KeepsTheChartsItShowed_AndSaysTheHistoryCouldNotBeRead()
+    {
+        var now = DateTime.Now;
+        using var service = SeededService(
+            new ResourceSample(now.AddMinutes(-20), 10, 20, null, null, null),
+            new ResourceSample(now.AddMinutes(-10), 20, 30, null, null, null));
+        using var vm = new ResourceHistoryViewModel(service);
+        await vm.InitializationComplete;
+        Assert.True(vm.HasData);
+        var summary = vm.Summary;
+
+        using (new FileStream(Path.Combine(_dir, "resource-history.ndjson"), FileMode.Open, FileAccess.Read, FileShare.None))
+            await vm.ReloadCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasData);
+        Assert.True(vm.HistoryUnreadable);
+        Assert.Equal(summary, vm.Summary);
+        Assert.DoesNotContain("No history yet", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.Contains("could not be read", vm.StatusMessage, StringComparison.Ordinal);
+
+        await vm.ReloadCommand.ExecuteAsync(null);   // the file is free again: Refresh reads it
+        Assert.False(vm.HistoryUnreadable);
+        Assert.Contains("Showing 2 sample(s)", vm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    /// <summary>With nothing read yet, the empty state says the history could not be read, not that there is none (#3740).</summary>
+    [Fact]
+    public async Task AFirstReadThatFails_SaysSoInTheEmptyState()
+    {
+        using var service = SeededService(new ResourceSample(DateTime.Now.AddMinutes(-10), 10, 20, null, null, null));
+        ResourceHistoryViewModel vm;
+        using (new FileStream(Path.Combine(_dir, "resource-history.ndjson"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            vm = new ResourceHistoryViewModel(service);
+            await vm.InitializationComplete;
+        }
+        using (vm)
+        {
+            Assert.False(vm.HasData);
+            Assert.Equal("The saved history could not be read", vm.EmptyTitle);
+            Assert.DoesNotContain("No history yet", vm.StatusMessage, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task ReloadWithNoHistory_ReportsTheEmptyStateRatherThanABlankChart()
     {
@@ -339,6 +388,7 @@ public class ResourceHistoryViewModelReloadTests : IDisposable
 
         Assert.False(vm.HasData);
         Assert.Contains("No history yet", vm.StatusMessage);
+        Assert.Equal("No history yet", vm.EmptyTitle);
     }
 
     // ── Dispose during an in-flight reload ──────────────────────────────────

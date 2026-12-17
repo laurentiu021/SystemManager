@@ -33,6 +33,7 @@ public sealed partial class PcVolumeViewModel : ObservableObject, IAdjustableVol
 
     // Reads the devices and the apps again once the user has moved the sound, so everything shows where it went.
     private readonly Func<Task> _refresh;
+    private readonly Func<ProcessStartInfo, Process?> _openSettings;
 
     // Set while applying values that came FROM the service, so the change handlers do not write them back.
     private bool _suppressPropagation;
@@ -47,13 +48,15 @@ public sealed partial class PcVolumeViewModel : ObservableObject, IAdjustableVol
     /// </param>
     /// <param name="report">Called with a finished, user-facing sentence: a refused write, or where the sound went.</param>
     /// <param name="refresh">Reads the devices and the apps again; awaited after every switch, refused or not.</param>
+    /// <param name="openSettings">Opens a Windows Settings page; <see cref="Process.Start(ProcessStartInfo)"/> unless a test passes its own.</param>
     public PcVolumeViewModel(IAudioMixerService service, IReadOnlyList<AudioDevice> outputDevices,
-        Action<string> report, Func<Task> refresh)
+        Action<string> report, Func<Task> refresh, Func<ProcessStartInfo, Process?>? openSettings = null)
     {
         _service = service;
         OutputDevices = outputDevices;
         _report = report;
         _refresh = refresh;
+        _openSettings = openSettings ?? Process.Start;
     }
 
     /// <summary>The output devices the picker offers.</summary>
@@ -208,14 +211,20 @@ public sealed partial class PcVolumeViewModel : ObservableObject, IAdjustableVol
     /// Shown instead of the picker where SysManager cannot switch the device: opens Windows' sound settings, where
     /// "Choose where to play sound" is. SysManager switches nothing in this mode.
     /// </summary>
+    /// <remarks>
+    /// Where Settings cannot be opened, the status line says so and where to go. It only wrote a log line, so the link
+    /// did nothing anyone could see (#3789).
+    /// </remarks>
     [RelayCommand]
     private void OpenOutputSettings()
     {
         try
         {
-            Process.Start(new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true })?.Dispose();
+            _openSettings(new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true })?.Dispose();
+            return;
         }
-        catch (System.ComponentModel.Win32Exception ex) { Log.Debug("Open sound settings failed: {Error}", ex.Message); }
-        catch (InvalidOperationException ex) { Log.Debug("Open sound settings failed: {Error}", ex.Message); }
+        catch (System.ComponentModel.Win32Exception ex) { Log.Warning("Open sound settings failed: {Error}", ex.Message); }
+        catch (InvalidOperationException ex) { Log.Warning("Open sound settings failed: {Error}", ex.Message); }
+        _report("Could not open Windows sound settings. Open Settings > System > Sound to choose where all sound plays.");
     }
 }

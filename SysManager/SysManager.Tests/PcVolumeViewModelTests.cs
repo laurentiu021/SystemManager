@@ -37,19 +37,52 @@ public class PcVolumeViewModelTests
         public int Refreshes { get; private set; }
         public PcVolumeViewModel Vm { get; }
 
-        public Card(bool canSwitch = true, params AudioDevice[] devices)
+        public Card(bool canSwitch = true, params AudioDevice[] devices) : this(null, canSwitch, devices) { }
+
+        public Card(Func<System.Diagnostics.ProcessStartInfo, System.Diagnostics.Process?>? openSettings, bool canSwitch = true,
+            params AudioDevice[] devices)
         {
             Devices.ReplaceWith(devices);
             Vm = new PcVolumeViewModel(Service, Devices, Reports.Add, () =>
             {
                 Refreshes++;
                 return Task.CompletedTask;
-            })
+            }, openSettings)
             {
                 CanSwitchOutput = canSwitch,
             };
             Vm.SetOutputFromService();
         }
+    }
+
+    // ── Windows' sound settings (#3789) ────────────────────────────────────
+
+    [Fact]
+    public void TheSettingsLink_WhenSettingsCannotBeOpened_SaysSo_AndWhereToGo()
+    {
+        string? asked = null;
+        var card = new Card(info =>
+        {
+            asked = info.FileName;
+            throw new System.ComponentModel.Win32Exception("The system cannot find the file specified.");
+        }, canSwitch: false);
+
+        card.Vm.OpenOutputSettingsCommand.Execute(null);
+
+        Assert.Equal("ms-settings:sound", asked);
+        Assert.Equal(
+            ["Could not open Windows sound settings. Open Settings > System > Sound to choose where all sound plays."],
+            card.Reports);
+    }
+
+    [Fact]
+    public void TheSettingsLink_ThatOpensSettings_SaysNothing()
+    {
+        var card = new Card(_ => null, canSwitch: false);
+
+        card.Vm.OpenOutputSettingsCommand.Execute(null);
+
+        Assert.Empty(card.Reports);
     }
 
     // ── Volume and mute ─────────────────────────────────────────────────────

@@ -1173,14 +1173,16 @@ Key services:
   cannot corrupt a refresh (#2855). A read sooner than `CpuWindow` (100 ms) after the last waits out the rest, and a
   read older than `CpuBaselineMaxAge` (3 s) is not measured from, since the Dashboard's "Why is it slow?" shares the
   service; without one, a read is taken and the window waited out. The list and the wait are constructor seams.
-  `KillProcess(pid, startTime)` ends that process alone, never its tree, and
+  `KillProcess(pid, startTime, name)` ends that process alone, never its tree, and
   returns a `KillOutcome` (`Ended`, `NotRunning`, `Refused`) so the tab can tell a process that had
   already closed from one Windows would not end. The start time is the listed one: a process ID
   reused while the confirmation was open names a different program, which is left alone.
   `StartedAsListed` is the one copy of that check, for this service, `CpuAffinityService` and
   `GamingProfileService`: a listed start time must match, and where the list has none, which is where
   Windows would not give one with these rights, the process must still not give one. Every check used to
-  skip the comparison then (#2719). `KillProcess(pid, startTime, name)` also compares the process name.
+  skip the comparison then (#2719). A name, where the list has one, is compared too; null compares none.
+  `KillProcessAsync(pid, startTime)` ends the process the same way and then waits up to `ExitWait` (5 s) for it to
+  be gone, since `Process.Kill` only starts the ending and the process keeps its handles until then (#3766).
   `VerifySignatures(entries, cache)` fills the Signature column from the
   running image's certificate, through the shared `Helpers/SignatureVerdict`.
   **Deliberately NOT called from `Snapshot`.** It was, and the cost was measured: ~25 ms per
@@ -1856,9 +1858,10 @@ Key services:
   with a recording stand-in.
 - `FileLockService` — Restart Manager (`rstrtmgr.dll`) wrapper that lists the processes
   using a file, or any of the files inside a folder, and can terminate one. Termination goes
-  through `ProcessManagerService.KillProcess` with the start time Restart Manager reported,
+  through `ProcessManagerService.KillProcessAsync` with the start time Restart Manager reported,
   which is the creation time `Process.StartTime` reads, so a process whose ID Windows has
-  given to another program is left alone (#2514). Restart Manager
+  given to another program is left alone (#2514), and returns once the ended process is gone, so the check of
+  the file that follows does not list it (#3766). Restart Manager
   tracks files only (`RmGetList` refuses a folder with `ERROR_ACCESS_DENIED`, elevated or
   not), so a folder is checked through its first `MaxFolderFiles` (1,000) files, found with
   `SafeFileWalk`, and the returned `FileLockScan` says how many were checked and whether

@@ -43,7 +43,7 @@ public class AppBlockerWarningTests
         // Re-read the list with the elevation state this test wants, so the recovery sentence is the one
         // being asserted rather than whichever the host happened to have.
         vm.IsElevated = elevated;
-        vm.RefreshListCommand.Execute(null);
+        vm.RefreshListCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         return vm;
     }
 
@@ -128,7 +128,7 @@ public class AppBlockerWarningTests
         Assert.True(vm.HasUnrecoverableBlock);
 
         blocker.GetBlockedApps().Returns([]);
-        vm.RefreshListCommand.Execute(null);
+        await vm.RefreshListCommand.ExecuteAsync(null);
 
         Assert.False(vm.HasUnrecoverableBlock);
         Assert.Equal("", vm.UnrecoverableWarning);

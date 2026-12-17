@@ -42,10 +42,14 @@ public sealed class FileLockKillTests : IDisposable
         using var child = await RunningChild.StartAsync(_file, bounded.Token);
         var locker = ListedLocker(child);
 
-        var outcome = new FileLockService().KillProcess(locker.ProcessId, locker.StartTime);
+        var outcome = await new FileLockService().KillProcessAsync(locker.ProcessId, locker.StartTime);
 
         Assert.Equal(ProcessManagerService.KillOutcome.Ended, outcome);
-        await child.Process.WaitForExitAsync(bounded.Token);
+        // Gone by the time the call returns, so the check File Lock Detector runs next does not find it (#3766).
+        Assert.True(child.Process.HasExited, "the call returned while the ended process was still exiting");
+        var scan = new FileLockService().FindLockers(_file);
+        Assert.NotNull(scan);
+        Assert.DoesNotContain(scan.Lockers, l => l.ProcessId == child.Id);
     }
 
     /// <summary>
@@ -61,7 +65,7 @@ public sealed class FileLockKillTests : IDisposable
         using var child = await RunningChild.StartAsync(_file, bounded.Token);
         var locker = ListedLocker(child);
 
-        var outcome = new FileLockService().KillProcess(locker.ProcessId, locker.StartTime!.Value.AddSeconds(-1));
+        var outcome = await new FileLockService().KillProcessAsync(locker.ProcessId, locker.StartTime!.Value.AddSeconds(-1));
 
         Assert.Equal(ProcessManagerService.KillOutcome.NotRunning, outcome);
         Assert.True(await child.AnswersAsync(bounded.Token), "a locker whose start time did not match was ended anyway");

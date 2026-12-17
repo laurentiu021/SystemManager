@@ -681,13 +681,45 @@ public sealed partial class ProcessManagerService
         Refused,
     }
 
+    /// <summary>How long <see cref="KillProcessAsync(int, DateTime)"/> waits for an ended process to be gone.</summary>
+    internal static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(5);
+
     /// <summary>
-    /// Ends the process with <paramref name="pid"/>, and only that process. <see cref="KillProcess(int, DateTime, string)"/>
-    /// with no name to compare, for a list that has none.
+    /// Ends the process with <paramref name="pid"/>, and only that process, as <see cref="KillProcess(int, DateTime, string)"/>
+    /// does with no name to compare, then waits up to <see cref="ExitWait"/> for it to be gone.
     /// </summary>
     /// <param name="pid">The process ID.</param>
     /// <param name="startTime">When the process started, as listed, or <c>default</c> when Windows would not say.</param>
-    public static KillOutcome KillProcess(int pid, DateTime startTime) => KillProcess(pid, startTime, name: null);
+    /// <remarks>
+    /// <see cref="Process.Kill()"/> only starts the ending, and a process keeps its handles until it is gone. File Lock
+    /// Detector checks the file again straight after, and that check could still find the process it had just ended,
+    /// under "Ended …" (#3766). The wait ends early once the process is gone; past <see cref="ExitWait"/> the caller
+    /// goes on without it.
+    /// </remarks>
+    public static async Task<KillOutcome> KillProcessAsync(int pid, DateTime startTime)
+    {
+        var outcome = Kill(pid, startTime, name: null, out var ended);
+        if (ended is null) return outcome;
+        using (ended)
+        {
+            using var wait = new CancellationTokenSource(ExitWait);
+            try { await ended.WaitForExitAsync(wait.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException)
+            {
+                Log.Debug("Process {Pid} was ended but had not exited after {Wait}", pid, ExitWait);
+            }
+            // Ended, but Windows would not let SysManager wait on it: the caller goes on, as after the wait.
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                Log.Debug("Could not wait for ended process {Pid} to exit: {Error}", pid, ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                Log.Debug("Could not wait for ended process {Pid} to exit: {Error}", pid, ex.Message);
+            }
+        }
+        return outcome;
+    }
 
     /// <summary>
     /// Ends the process with <paramref name="pid"/>, and only if it is still the process that was listed.
@@ -715,18 +747,33 @@ public sealed partial class ProcessManagerService
     /// </remarks>
     public static KillOutcome KillProcess(int pid, DateTime startTime, string? name)
     {
+        var outcome = Kill(pid, startTime, name, out var ended);
+        ended?.Dispose();
+        return outcome;
+    }
+
+    /// <summary>
+    /// The one way both <see cref="KillProcess(int, DateTime, string)"/> and <see cref="KillProcessAsync(int, DateTime)"/>
+    /// end a process, handing back the process it ended, for the caller to dispose, so the async one can wait on it.
+    /// </summary>
+    private static KillOutcome Kill(int pid, DateTime startTime, string? name, out Process? ended)
+    {
+        ended = null;
+        Process? p = null;
         try
         {
-            using var p = Process.GetProcessById(pid);
+            p = Process.GetProcessById(pid);
             if (name is not null && !string.Equals(p.ProcessName, name, StringComparison.OrdinalIgnoreCase))
                 return KillOutcome.NotRunning;
             if (!StartedAsListed(p, startTime)) return KillOutcome.NotRunning;
             p.Kill();
+            (ended, p) = (p, null);
             return KillOutcome.Ended;
         }
         catch (ArgumentException) { return KillOutcome.NotRunning; }
         catch (InvalidOperationException) { return KillOutcome.NotRunning; }
         catch (System.ComponentModel.Win32Exception) { return KillOutcome.Refused; }
+        finally { p?.Dispose(); }
     }
 
     /// <summary>

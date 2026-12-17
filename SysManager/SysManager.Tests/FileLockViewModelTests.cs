@@ -162,7 +162,7 @@ public class FileLockViewModelTests
 
             dialog.Received(1).Inform(Arg.Any<string>(), Arg.Any<string>());
             dialog.DidNotReceive().Confirm(Arg.Any<string>(), Arg.Any<string>());
-            service.DidNotReceiveWithAnyArgs().KillProcess(default, default);
+            _ = service.DidNotReceiveWithAnyArgs().KillProcessAsync(default, default);
         }
         finally
         {
@@ -211,7 +211,7 @@ public class FileLockViewModelTests
         Assert.Null(asked);
         Assert.NotNull(informed);
         Assert.Contains("Dnscache", informed, StringComparison.Ordinal);
-        service.DidNotReceiveWithAnyArgs().KillProcess(default, default);
+        _ = service.DidNotReceiveWithAnyArgs().KillProcessAsync(default, default);
     }
 
     [Fact]
@@ -262,7 +262,7 @@ public class FileLockViewModelTests
             vm.KillSelectedCommand.Execute(null);
 
             dialog.Received(1).Confirm(Arg.Any<string>(), Arg.Any<string>());
-            service.DidNotReceiveWithAnyArgs().KillProcess(default, default);
+            _ = service.DidNotReceiveWithAnyArgs().KillProcessAsync(default, default);
             Assert.Equal(statusBefore, vm.StatusMessage);
         }
         finally
@@ -293,7 +293,7 @@ public class FileLockViewModelTests
     private static IFileLockService ServiceThatAnswers(ProcessManagerService.KillOutcome outcome)
     {
         var service = Substitute.For<IFileLockService>();
-        service.KillProcess(Arg.Any<int>(), Arg.Any<DateTime?>()).Returns(outcome);
+        service.KillProcessAsync(Arg.Any<int>(), Arg.Any<DateTime?>()).Returns(outcome);
         service.FindLockers(Arg.Any<string>())
             .Returns(new FileLockScan([], IsFolder: false, FilesChecked: 1, CheckedOnlyPart: false));
         return service;
@@ -317,7 +317,7 @@ public class FileLockViewModelTests
 
         await vm.KillSelectedCommand.ExecuteAsync(null);
 
-        service.Received(1).KillProcess(Pid, Started);
+        await service.Received(1).KillProcessAsync(Pid, Started);
         service.Received(1).FindLockers(Arg.Any<string>());
         Assert.Empty(vm.Lockers);
         Assert.Equal("Ended target.exe (4242). No process is currently using that file.", vm.StatusMessage);
@@ -334,7 +334,7 @@ public class FileLockViewModelTests
 
         await vm.KillSelectedCommand.ExecuteAsync(null);
 
-        service.Received(1).KillProcess(Pid, Started);
+        await service.Received(1).KillProcessAsync(Pid, Started);
         service.Received(1).FindLockers(Arg.Any<string>());
         Assert.Equal(
             "target.exe (4242) had already closed, so nothing was ended. No process is currently using that file.",
@@ -352,9 +352,33 @@ public class FileLockViewModelTests
 
         await vm.KillSelectedCommand.ExecuteAsync(null);
 
-        service.Received(1).KillProcess(Pid, Started);
+        await service.Received(1).KillProcessAsync(Pid, Started);
         service.DidNotReceive().FindLockers(Arg.Any<string>());
         Assert.Equal("Couldn't end target.exe (4242) — it may need administrator rights.", vm.StatusMessage);
+    }
+
+    /// <summary>
+    /// The check after End process ran as soon as the process was told to end, while it could still be exiting and
+    /// holding the file, so it was listed under "Ended …" (#3766). Here the end is reported later: the file must not be
+    /// checked again before then.
+    /// </summary>
+    [Fact]
+    public async Task KillSelected_ChecksTheFileAgain_OnlyOnceTheProcessIsGone()
+    {
+        var service = ServiceThatAnswers(ProcessManagerService.KillOutcome.Ended);
+        var gone = new TaskCompletionSource<ProcessManagerService.KillOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.KillProcessAsync(Arg.Any<int>(), Arg.Any<DateTime?>()).Returns(gone.Task);
+        using var dialog = new DialogAnswer(confirm: true);
+        var vm = VmWithTheLockerSelected(service);
+
+        var kill = vm.KillSelectedCommand.ExecuteAsync(null);
+        var checkedBeforeItWasGone = service.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(IFileLockService.FindLockers));
+        gone.SetResult(ProcessManagerService.KillOutcome.Ended);
+        await kill.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(0, checkedBeforeItWasGone);
+        service.Received(1).FindLockers(Arg.Any<string>());
+        Assert.Equal("Ended target.exe (4242). No process is currently using that file.", vm.StatusMessage);
     }
 
     [Fact]
@@ -371,7 +395,7 @@ public class FileLockViewModelTests
 
         await vm.KillSelectedCommand.ExecuteAsync(null);
 
-        service.Received(1).KillProcess(Pid, null);
+        await service.Received(1).KillProcessAsync(Pid, null);
     }
 
     // ── Ending a process checks the listed path again (#3250) ─────────────
@@ -386,7 +410,7 @@ public class FileLockViewModelTests
     {
         var locker = new FileLocker(Pid, "target.exe", "RmMainWindow", Started);
         var service = Substitute.For<IFileLockService>();
-        service.KillProcess(Arg.Any<int>(), Arg.Any<DateTime?>()).Returns(ProcessManagerService.KillOutcome.Ended);
+        service.KillProcessAsync(Arg.Any<int>(), Arg.Any<DateTime?>()).Returns(ProcessManagerService.KillOutcome.Ended);
         service.FindLockers(Arg.Any<string>()).Returns(
             new FileLockScan([locker], IsFolder: false, FilesChecked: 1, CheckedOnlyPart: false),
             new FileLockScan([], IsFolder: false, FilesChecked: 1, CheckedOnlyPart: false));

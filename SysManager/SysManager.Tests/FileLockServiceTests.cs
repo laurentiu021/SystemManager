@@ -166,35 +166,35 @@ public sealed class FileLockServiceTests : IDisposable
     // Through the seam: the unit suite ends no process. The integration suite ends a real locker it started.
 
     [Fact]
-    public void KillProcess_PassesTheListedStartTime_AndReturnsWhatHappened()
+    public async Task KillProcess_PassesTheListedStartTime_AndReturnsWhatHappened()
     {
         var started = new DateTime(2026, 9, 30, 8, 15, 42, DateTimeKind.Local);
         var calls = new List<(int Pid, DateTime StartTime)>();
         var service = new FileLockService((pid, startTime) =>
         {
             calls.Add((pid, startTime));
-            return ProcessManagerService.KillOutcome.NotRunning;
+            return Task.FromResult(ProcessManagerService.KillOutcome.NotRunning);
         });
 
-        var outcome = service.KillProcess(4242, started);
+        var outcome = await service.KillProcessAsync(4242, started);
 
         Assert.Equal(ProcessManagerService.KillOutcome.NotRunning, outcome);
         Assert.Equal([(4242, started)], calls);
     }
 
     [Fact]
-    public void KillProcess_ForALockerWithNoStartTime_PassesNone()
+    public async Task KillProcess_ForALockerWithNoStartTime_PassesNone()
     {
-        // default is how ProcessManagerService.KillProcess is told there is no start time to compare. It then ends the
-        // process only while Windows still gives none for it, as for a Process Manager row (#2719).
+        // default is how ProcessManagerService.KillProcessAsync is told there is no start time to compare. It then ends
+        // the process only while Windows still gives none for it, as for a Process Manager row (#2719).
         var calls = new List<DateTime>();
         var service = new FileLockService((_, startTime) =>
         {
             calls.Add(startTime);
-            return ProcessManagerService.KillOutcome.Ended;
+            return Task.FromResult(ProcessManagerService.KillOutcome.Ended);
         });
 
-        service.KillProcess(4242, null);
+        await service.KillProcessAsync(4242, null);
 
         Assert.Equal([default(DateTime)], calls);
     }
@@ -209,19 +209,20 @@ public sealed class FileLockServiceTests : IDisposable
         using var provider = services.BuildServiceProvider();
         var service = Assert.IsType<FileLockService>(provider.GetRequiredService<IFileLockService>());
 
-        var kill = Assert.IsType<Func<int, DateTime, ProcessManagerService.KillOutcome>>(typeof(FileLockService)
+        var kill = Assert.IsType<Func<int, DateTime, Task<ProcessManagerService.KillOutcome>>>(typeof(FileLockService)
             .GetField("_killProcess", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(service));
 
         Assert.Equal(typeof(ProcessManagerService).GetMethod(
-            nameof(ProcessManagerService.KillProcess), [typeof(int), typeof(DateTime)]), kill.Method);
+            nameof(ProcessManagerService.KillProcessAsync), [typeof(int), typeof(DateTime)]), kill.Method);
     }
 
     [Fact]
-    public void KillProcess_ForAnIdNoProcessHas_ReportsNotRunning()
+    public async Task KillProcess_ForAnIdNoProcessHas_ReportsNotRunning()
     {
         // The real call, safely: int.MaxValue names no process, and Windows ignores the low two bits of an ID, so
         // a smaller made-up ID could name a real one (see ProcessManagerServiceTests).
-        Assert.Equal(ProcessManagerService.KillOutcome.NotRunning, new FileLockService().KillProcess(int.MaxValue, null));
+        Assert.Equal(ProcessManagerService.KillOutcome.NotRunning,
+            await new FileLockService().KillProcessAsync(int.MaxValue, null));
     }
 }

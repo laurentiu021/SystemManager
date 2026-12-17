@@ -35,5 +35,6 @@ public interface IFileLockService
     /// Windows gives a closed process's ID to the next one started, so an ID from a list can name a different
     /// program (#2514).
     /// </param>
-    ProcessManagerService.KillOutcome KillProcess(int processId, DateTime? startTime);
+    /// <returns>What happened, once a process that was ended is gone, or after a short wait for it.</returns>
+    Task<ProcessManagerService.KillOutcome> KillProcessAsync(int processId, DateTime? startTime);
 }

@@ -120,7 +120,7 @@ public class AppBlockerViewModelTests
     // trap AdminHelper.ForceElevation was added for one class over, in CleanupViewModelTests.
 
     [Fact]
-    public void BlockApp_WhenUserDeclinesConfirm_DoesNotBlock()
+    public async Task BlockApp_WhenUserDeclinesConfirm_DoesNotBlock()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -134,7 +134,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.BlockAppCommand.Execute(null);
+            await vm.BlockAppCommand.ExecuteAsync(null);
 
             dialog.Received(1).Confirm(Arg.Any<string>(), Arg.Any<string>());
             // Assert on both entry points: the view model calls TryBlockApp, and asserting only
@@ -149,7 +149,7 @@ public class AppBlockerViewModelTests
     }
 
     [Fact]
-    public void BlockApp_WhenUserConfirms_BlocksApp()
+    public async Task BlockApp_WhenUserConfirms_BlocksApp()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -166,7 +166,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.BlockAppCommand.Execute(null);
+            await vm.BlockAppCommand.ExecuteAsync(null);
 
             dialog.Received(1).Confirm(Arg.Any<string>(), Arg.Any<string>());
             blocker.Received(1).TryBlockApp("game.exe");
@@ -183,7 +183,7 @@ public class AppBlockerViewModelTests
     [InlineData(AppBlockerService.BlockResult.OwnExecutable, "SysManager itself")]
     [InlineData(AppBlockerService.BlockResult.ExternalDebuggerPresent, "already registered a debugger")]
     [InlineData(AppBlockerService.BlockResult.InvalidName, "not a valid executable name")]
-    public void BlockApp_SafetyRefusal_DoesNotBlameAdminRights(
+    public async Task BlockApp_SafetyRefusal_DoesNotBlameAdminRights(
         AppBlockerService.BlockResult refusal, string expectedFragment)
     {
         // Each of these is SysManager deliberately declining. Reporting them as a permissions
@@ -201,7 +201,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.BlockAppCommand.Execute(null);
+            await vm.BlockAppCommand.ExecuteAsync(null);
 
             Assert.Contains(expectedFragment, vm.BlockStatus);
             Assert.DoesNotContain("administrator", vm.BlockStatus, StringComparison.OrdinalIgnoreCase);
@@ -224,7 +224,7 @@ public class AppBlockerViewModelTests
     /// the assertion mean what its name says.
     /// </remarks>
     [Fact]
-    public void BlockApp_AccessDenied_IsTheOnlyCaseThatMentionsAdminRights()
+    public async Task BlockApp_AccessDenied_IsTheOnlyCaseThatMentionsAdminRights()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -239,7 +239,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.BlockAppCommand.Execute(null);
+            await vm.BlockAppCommand.ExecuteAsync(null);
 
             blocker.Received(1).TryBlockApp("something.exe");
             Assert.Contains("administrator", vm.BlockStatus, StringComparison.OrdinalIgnoreCase);
@@ -270,7 +270,7 @@ public class AppBlockerViewModelTests
     /// problem, filed separately.</para>
     /// </remarks>
     [Fact]
-    public void BlockApp_WhenNotElevated_SaysWhyAndNeverReachesTheService()
+    public async Task BlockApp_WhenNotElevated_SaysWhyAndNeverReachesTheService()
     {
         using var notElevated = AdminHelper.ForceElevation(false);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -284,7 +284,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.BlockAppCommand.Execute(null);
+            await vm.BlockAppCommand.ExecuteAsync(null);
 
             Assert.Contains("administrator", vm.BlockStatus, StringComparison.OrdinalIgnoreCase);
             dialog.DidNotReceive().Confirm(Arg.Any<string>(), Arg.Any<string>());
@@ -299,7 +299,7 @@ public class AppBlockerViewModelTests
     }
 
     [Fact]
-    public void UnblockSelected_WhenUserDeclinesConfirm_DoesNotUnblock()
+    public async Task UnblockSelected_WhenUserDeclinesConfirm_DoesNotUnblock()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -313,7 +313,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.UnblockSelectedCommand.Execute(null);
+            await vm.UnblockSelectedCommand.ExecuteAsync(null);
 
             dialog.Received(1).Confirm(Arg.Any<string>(), Arg.Any<string>());
             blocker.DidNotReceive().UnblockApp(Arg.Any<string>());
@@ -325,7 +325,7 @@ public class AppBlockerViewModelTests
     }
 
     [Fact]
-    public void UnblockSelected_WhenUserConfirms_UnblocksSelected()
+    public async Task UnblockSelected_WhenUserConfirms_UnblocksSelected()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -340,7 +340,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.UnblockSelectedCommand.Execute(null);
+            await vm.UnblockSelectedCommand.ExecuteAsync(null);
 
             dialog.Received(1).Confirm(Arg.Any<string>(), Arg.Any<string>());
             blocker.Received(1).UnblockApp("game.exe");
@@ -364,7 +364,7 @@ public class AppBlockerViewModelTests
     /// the same status text while still having asked, which is the defect rather than the fix.</para>
     /// </remarks>
     [Fact]
-    public void UnblockSelected_WhenNotElevated_SaysWhyAndNeverReachesTheService()
+    public async Task UnblockSelected_WhenNotElevated_SaysWhyAndNeverReachesTheService()
     {
         using var notElevated = AdminHelper.ForceElevation(false);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -378,7 +378,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.UnblockSelectedCommand.Execute(null);
+            await vm.UnblockSelectedCommand.ExecuteAsync(null);
 
             Assert.Contains("administrator", vm.BlockStatus, StringComparison.OrdinalIgnoreCase);
             dialog.DidNotReceive().Confirm(Arg.Any<string>(), Arg.Any<string>());
@@ -400,7 +400,7 @@ public class AppBlockerViewModelTests
     /// middle one refused by the service.
     /// </remarks>
     [Fact]
-    public void UnblockSelected_WhenSomeFail_ReportsHowManyDidNot()
+    public async Task UnblockSelected_WhenSomeFail_ReportsHowManyDidNot()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -418,7 +418,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.UnblockSelectedCommand.Execute(null);
+            await vm.UnblockSelectedCommand.ExecuteAsync(null);
 
             Assert.Contains("2 of 3", vm.BlockStatus);
             Assert.Contains("could not be changed", vm.BlockStatus);
@@ -439,6 +439,80 @@ public class AppBlockerViewModelTests
         var vm = new AppBlockerViewModel(blocker);
         await vm.InitializationComplete;
         return vm;
+    }
+
+    /// <summary>
+    /// Refresh read every Image File Execution Options key on the window's thread, so the window stopped responding
+    /// for the length of the read (#3734). Here the read is held: Refresh must hand the thread back while it runs, and
+    /// Block, Unblock and Refresh wait until it ends.
+    /// </summary>
+    [Fact]
+    public async Task Refresh_ReadsTheListOffTheWindowsThread_AndTheCommandsWaitForIt()
+    {
+        var blocker = Substitute.For<IAppBlockerService>();
+        var vm = await SettledVm(blocker);
+        using var reading = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        blocker.GetBlockedApps().Returns(_ =>
+        {
+            reading.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return [new BlockedApp { ExecutableName = "game.exe" }];
+        });
+
+        var refresh = vm.RefreshListCommand.ExecuteAsync(null);
+        var returnedWhileReading = !refresh.IsCompleted;
+        Assert.True(reading.Wait(TimeSpan.FromSeconds(5)), "the refresh never read the list");
+        var waited = (vm.IsBusy, vm.BlockAppCommand.CanExecute(null), vm.UnblockSelectedCommand.CanExecute(null),
+            vm.RefreshListCommand.CanExecute(null));
+        release.Set();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(returnedWhileReading, "Refresh read the list on the calling thread");
+        Assert.Equal((true, false, false, false), waited);
+        Assert.Equal("game.exe", Assert.Single(vm.BlockedApps).ExecutableName);
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.RefreshListCommand.CanExecute(null));
+    }
+
+    /// <summary>Unblock Selected changed each key on the window's thread too (#3734).</summary>
+    [Fact]
+    public async Task Unblock_ChangesTheKeysOffTheWindowsThread()
+    {
+        using var elevated = AdminHelper.ForceElevation(true);
+        var blocker = Substitute.For<IAppBlockerService>();
+        var vm = NewVm(blocker);
+        vm.BlockedApps.Add(new BlockedApp { ExecutableName = "game.exe", IsSelected = true });
+        using var writing = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        blocker.UnblockApp("game.exe").Returns(_ =>
+        {
+            writing.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return true;
+        });
+        var prevDialog = DialogService.Instance;
+        var dialog = Substitute.For<IDialogService>();
+        dialog.Confirm(Arg.Any<string>(), Arg.Any<string>()).Returns(true);
+        DialogService.Instance = dialog;
+        try
+        {
+            var unblock = vm.UnblockSelectedCommand.ExecuteAsync(null);
+            var returnedWhileWriting = !unblock.IsCompleted;
+            Assert.True(writing.Wait(TimeSpan.FromSeconds(5)), "Unblock never reached the service");
+            var busy = vm.IsBusy;
+            release.Set();
+            await unblock.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.True(returnedWhileWriting, "Unblock changed the keys on the calling thread");
+            Assert.True(busy);
+            Assert.Equal("Unblocked 1 application.", vm.BlockStatus);
+            Assert.False(vm.IsBusy);
+        }
+        finally
+        {
+            DialogService.Instance = prevDialog;
+        }
     }
 
     [Fact]
@@ -465,7 +539,7 @@ public class AppBlockerViewModelTests
         var vm = await SettledVm(blocker);
         Assert.True(vm.HasUnrecoverableBlock);   // the premise: the first read raised the warning
 
-        vm.RefreshListCommand.Execute(null);
+        await vm.RefreshListCommand.ExecuteAsync(null);
 
         Assert.Equal("consent.exe", Assert.Single(vm.BlockedApps).ExecutableName);
         Assert.True(vm.HasUnrecoverableBlock);
@@ -483,7 +557,7 @@ public class AppBlockerViewModelTests
         var vm = await SettledVm(blocker);
         Assert.True(vm.ListFailed);
 
-        vm.RefreshListCommand.Execute(null);
+        await vm.RefreshListCommand.ExecuteAsync(null);
 
         Assert.False(vm.ListFailed);
         Assert.Equal("No blocked applications", vm.EmptyTitle);
@@ -491,7 +565,7 @@ public class AppBlockerViewModelTests
     }
 
     [Fact]
-    public void BlockApp_WhenItCouldNotBeReadWhetherItIsBlocked_StillAsks_AndLetsTheWriteDecide()
+    public async Task BlockApp_WhenItCouldNotBeReadWhetherItIsBlocked_StillAsks_AndLetsTheWriteDecide()
     {
         // Not "already blocked", and not refused on a guess: TryBlockApp never overwrites a Debugger value
         // SysManager did not set, and reports its own failure when the key cannot be opened.
@@ -508,7 +582,7 @@ public class AppBlockerViewModelTests
         DialogService.Instance = dialog;
         try
         {
-            vm.BlockAppCommand.Execute(null);
+            await vm.BlockAppCommand.ExecuteAsync(null);
 
             dialog.Received(1).Confirm(Arg.Any<string>(), Arg.Any<string>());
             blocker.Received(1).TryBlockApp("game.exe");
@@ -523,7 +597,7 @@ public class AppBlockerViewModelTests
     // ---------- what the block confirmation says (#2505) ----------
 
     [Fact]
-    public void BlockApp_Confirmation_SaysItStopsEveryProgramWithThatName()
+    public async Task BlockApp_Confirmation_SaysItStopsEveryProgramWithThatName()
     {
         // An Image File Execution Options block applies to the file name for the whole PC, and the prompt
         // talked about "the application".
@@ -533,7 +607,7 @@ public class AppBlockerViewModelTests
         vm.NewExeName = "setup.exe";
         using var dialog = new DialogAnswer(confirm: false);
 
-        vm.BlockAppCommand.Execute(null);
+        await vm.BlockAppCommand.ExecuteAsync(null);
 
         var message = Assert.Single(dialog.Messages);
         Assert.Contains("every program named \"setup.exe\" on this PC, for every user", message, StringComparison.Ordinal);
@@ -553,7 +627,7 @@ public class AppBlockerViewModelTests
     [InlineData("a:b", "\"a:b.exe\" cannot be blocked: Windows does not allow a colon (:) in a file name")]
     [InlineData("a|b.exe", "a vertical bar (|)")]
     [InlineData(".exe", "Enter the program's file name before .exe, for example notepad.exe.")]
-    public void ANameNoFileCanHave_IsRefusedBeforeTheConfirmation_WithWhatIsWrong(string typed, string expected)
+    public async Task ANameNoFileCanHave_IsRefusedBeforeTheConfirmation_WithWhatIsWrong(string typed, string expected)
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -561,7 +635,7 @@ public class AppBlockerViewModelTests
         vm.NewExeName = typed;
         using var dialog = new DialogAnswer(confirm: true);
 
-        vm.BlockAppCommand.Execute(null);
+        await vm.BlockAppCommand.ExecuteAsync(null);
 
         Assert.Equal(0, dialog.Calls);
         blocker.DidNotReceive().TryBlockApp(Arg.Any<string>());
@@ -570,7 +644,7 @@ public class AppBlockerViewModelTests
     }
 
     [Fact]
-    public void ANameWithALineBreak_IsRefusedBeforeTheConfirmation_WithoutBeingRepeated()
+    public async Task ANameWithALineBreak_IsRefusedBeforeTheConfirmation_WithoutBeingRepeated()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -578,7 +652,7 @@ public class AppBlockerViewModelTests
         vm.NewExeName = "note\npad.exe";
         using var dialog = new DialogAnswer(confirm: true);
 
-        vm.BlockAppCommand.Execute(null);
+        await vm.BlockAppCommand.ExecuteAsync(null);
 
         Assert.Equal(0, dialog.Calls);
         blocker.DidNotReceive().TryBlockApp(Arg.Any<string>());
@@ -589,7 +663,7 @@ public class AppBlockerViewModelTests
     }
 
     [Fact]
-    public void ANameLongerThanAFileNameCanBe_IsRefusedBeforeTheConfirmation()
+    public async Task ANameLongerThanAFileNameCanBe_IsRefusedBeforeTheConfirmation()
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -597,7 +671,7 @@ public class AppBlockerViewModelTests
         vm.NewExeName = new string('a', 252) + ".exe";
         using var dialog = new DialogAnswer(confirm: true);
 
-        vm.BlockAppCommand.Execute(null);
+        await vm.BlockAppCommand.ExecuteAsync(null);
 
         Assert.Equal(0, dialog.Calls);
         blocker.DidNotReceive().TryBlockApp(Arg.Any<string>());
@@ -612,7 +686,7 @@ public class AppBlockerViewModelTests
     [InlineData("Setup (1).exe")]
     [InlineData("Größe.exe")]
     [InlineData("Tom & Jerry.exe")]
-    public void ANameAFileCanHave_IsAskedAbout_AndBlocked(string name)
+    public async Task ANameAFileCanHave_IsAskedAbout_AndBlocked(string name)
     {
         using var elevated = AdminHelper.ForceElevation(true);
         var blocker = Substitute.For<IAppBlockerService>();
@@ -621,7 +695,7 @@ public class AppBlockerViewModelTests
         vm.NewExeName = name;
         using var dialog = new DialogAnswer(confirm: true);
 
-        vm.BlockAppCommand.Execute(null);
+        await vm.BlockAppCommand.ExecuteAsync(null);
 
         Assert.Equal(1, dialog.Calls);
         blocker.Received(1).TryBlockApp(name);

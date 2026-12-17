@@ -66,20 +66,53 @@ public sealed partial class AppBlockerViewModel : ElevatedViewModelBase
     {
         _blocker = blocker;
         _dialog = dialog ?? DialogService.Instance;
+        // Block, Unblock and Refresh wait while the list is read or changed (#3734).
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(IsBusy)) return;
+            BlockAppCommand.NotifyCanExecuteChanged();
+            UnblockSelectedCommand.NotifyCanExecuteChanged();
+            RefreshListCommand.NotifyCanExecuteChanged();
+        };
         // Walk the IFEO registry tree off the UI thread so the eagerly-built VM doesn't
         // block startup; the UI update runs back on the UI thread (ConfigureAwait true).
         InitializeAsync(RefreshListAsync);
     }
 
+    private bool NotBusy => !IsBusy;
 
+    // Counts the reads of the list, so only the newest one is shown and ends the busy state.
+    private int _listRead;
+
+    /// <summary>
+    /// Reads the blocked list off the window's thread, the one read every path uses: the first load, Refresh, F5, and
+    /// the end of Block and Unblock.
+    /// </summary>
+    /// <remarks>
+    /// Only the first load was off it. Refresh, F5 and the end of Block and Unblock read every Image File Execution
+    /// Options key on the window's thread, so the window stopped responding for the length of the read (#3734).
+    /// </remarks>
+    [RelayCommand(CanExecute = nameof(NotBusy))]
     private async Task RefreshListAsync()
     {
-        var apps = await Task.Run(_blocker.GetBlockedApps).ConfigureAwait(true);
-        ApplyBlockedApps(apps);
+        var read = ++_listRead;
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        try
+        {
+            var apps = await Task.Run(_blocker.GetBlockedApps).ConfigureAwait(true);
+            if (read != _listRead) return;
+            ApplyBlockedApps(apps);
+        }
+        finally
+        {
+            if (read == _listRead)
+            {
+                IsBusy = false;
+                IsProgressIndeterminate = false;
+            }
+        }
     }
-
-    [RelayCommand]
-    private void RefreshList() => ApplyBlockedApps(_blocker.GetBlockedApps());
 
     private void ApplyBlockedApps(IReadOnlyList<BlockedApp>? apps)
     {
@@ -176,8 +209,8 @@ public sealed partial class AppBlockerViewModel : ElevatedViewModelBase
     private static string SelfExecutableName =>
         System.IO.Path.GetFileName(Environment.ProcessPath ?? "");
 
-    [RelayCommand]
-    private void BlockApp()
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task BlockAppAsync()
     {
         if (string.IsNullOrWhiteSpace(NewExeName))
         {
@@ -232,7 +265,7 @@ public sealed partial class AppBlockerViewModel : ElevatedViewModelBase
         if (result == AppBlockerService.BlockResult.Success)
         {
             NewExeName = "";
-            RefreshList();
+            await RefreshListAsync();
             BlockStatus = $"Blocked {exeName}.";
             Log.Information("User blocked application: {ExeName}", exeName);
             return;
@@ -313,8 +346,8 @@ public sealed partial class AppBlockerViewModel : ElevatedViewModelBase
         _ => $"the character {character}",
     };
 
-    [RelayCommand]
-    private void UnblockSelected()
+    [RelayCommand(CanExecute = nameof(NotBusy))]
+    private async Task UnblockSelectedAsync()
     {
         var selected = BlockedApps.Where(a => a.IsSelected).ToList();
         if (selected.Count == 0)
@@ -338,14 +371,22 @@ public sealed partial class AppBlockerViewModel : ElevatedViewModelBase
             $"Unblock {selected.Count} application{(selected.Count == 1 ? "" : "s")}?\n\nThey will be allowed to run again.",
             "Unblock Applications — Confirm")) return;
 
-        int unblocked = 0;
-        foreach (var app in selected)
+        // Off the window's thread, like the read after it: each one is a registry write (#3734).
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        int unblocked;
+        try
         {
-            if (_blocker.UnblockApp(app.ExecutableName))
-                unblocked++;
+            unblocked = await Task.Run(() => selected.Count(app => _blocker.UnblockApp(app.ExecutableName)))
+                .ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
+            IsProgressIndeterminate = false;
         }
 
-        RefreshList();
+        await RefreshListAsync();
         // Say so when some of them did not work. Elevated, a single write can still fail — the key
         // changed underneath, or the file is locked — and "Unblocked 2 applications" after selecting
         // three reads as complete success.

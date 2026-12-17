@@ -209,7 +209,9 @@ public sealed partial class FileLockViewModel : ElevatedViewModelBase
 
         // The start time goes with the ID. The list can be minutes old and the prompt can stay open, and Windows gives
         // a closed process's ID to the next one started, so the ID alone can name a different program (#2514).
-        var outcome = _service.KillProcess(locker.ProcessId, locker.StartTime);
+        // Waits for an ended process to be gone: one still exiting keeps its handles, and the check below listed it under
+        // "Ended …" (#3766).
+        var outcome = await _service.KillProcessAsync(locker.ProcessId, locker.StartTime);
         if (outcome == ProcessManagerService.KillOutcome.Refused)
         {
             StatusMessage = $"Couldn't end {locker.Display} — it may need administrator rights.";

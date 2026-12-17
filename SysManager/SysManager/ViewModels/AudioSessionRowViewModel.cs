@@ -139,11 +139,14 @@ public sealed partial class AudioSessionRowViewModel : ObservableObject, IAdjust
     /// delegate held by a row the parent owns needs no teardown.
     /// </param>
     /// <param name="resolveIcon">Finds an app's icon; <see cref="IconExtractorService"/> unless a test passes its own.</param>
+    /// <param name="openSettings">Opens a Windows Settings page; <see cref="Process.Start(ProcessStartInfo)"/> unless a test passes its own.</param>
     public AudioSessionRowViewModel(IAudioMixerService service, AudioSessionInfo info,
         IReadOnlyList<AudioDevice>? outputDevices = null, bool routingSupported = false,
-        Action<string>? reportFailure = null, Func<AudioSessionInfo, ImageSource?>? resolveIcon = null)
+        Action<string>? reportFailure = null, Func<AudioSessionInfo, ImageSource?>? resolveIcon = null,
+        Func<ProcessStartInfo, Process?>? openSettings = null)
     {
         _resolveIcon = resolveIcon ?? ResolveIcon;
+        _openSettings = openSettings ?? Process.Start;
         _service = service;
         _reportFailure = reportFailure;
         SessionId = info.SessionId;
@@ -164,6 +167,7 @@ public sealed partial class AudioSessionRowViewModel : ObservableObject, IAdjust
     }
 
     private readonly Func<AudioSessionInfo, ImageSource?> _resolveIcon;
+    private readonly Func<ProcessStartInfo, Process?> _openSettings;
 
     /// <summary>The search for the row's icon last started. Internal so a test can await it.</summary>
     internal Task IconLoaded { get; private set; } = Task.CompletedTask;
@@ -314,15 +318,22 @@ public sealed partial class AudioSessionRowViewModel : ObservableObject, IAdjust
     /// Guided fallback (shown when in-app routing isn't supported): open Windows' per-app volume &amp;
     /// device settings so the user can route this app there. SysManager never reroutes in this mode.
     /// </summary>
+    /// <remarks>
+    /// Where Settings cannot be opened, the status line says so and where to go. It only wrote a log line, so the
+    /// button did nothing anyone could see (#3789).
+    /// </remarks>
     [RelayCommand]
     private void OpenSoundSettings()
     {
         try
         {
-            Process.Start(new ProcessStartInfo("ms-settings:apps-volume") { UseShellExecute = true })?.Dispose();
+            _openSettings(new ProcessStartInfo("ms-settings:apps-volume") { UseShellExecute = true })?.Dispose();
+            return;
         }
-        catch (System.ComponentModel.Win32Exception ex) { Log.Debug("Open apps-volume settings failed: {Error}", ex.Message); }
-        catch (InvalidOperationException ex) { Log.Debug("Open apps-volume settings failed: {Error}", ex.Message); }
+        catch (System.ComponentModel.Win32Exception ex) { Log.Warning("Open apps-volume settings failed: {Error}", ex.Message); }
+        catch (InvalidOperationException ex) { Log.Warning("Open apps-volume settings failed: {Error}", ex.Message); }
+        _reportFailure?.Invoke(
+            $"Could not open Windows sound settings. Open Settings > System > Sound > Volume mixer to choose where {DisplayName} plays.");
     }
 
     /// <summary>

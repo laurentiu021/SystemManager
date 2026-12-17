@@ -37,16 +37,16 @@ public sealed class FileLockService : IFileLockService
     /// </remarks>
     internal const int MaxFolderFiles = 1000;
 
-    private readonly Func<int, DateTime, ProcessManagerService.KillOutcome> _killProcess;
+    private readonly Func<int, DateTime, Task<ProcessManagerService.KillOutcome>> _killProcess;
 
-    public FileLockService() : this(ProcessManagerService.KillProcess) { }
+    public FileLockService() : this(ProcessManagerService.KillProcessAsync) { }
 
     /// <summary>Test seam: the same service with the call that ends a process supplied.</summary>
     /// <param name="killProcess">
-    /// Ends a process by ID and listed start time. Injected so a test can see what <see cref="KillProcess"/> passes
+    /// Ends a process by ID and listed start time. Injected so a test can see what <see cref="KillProcessAsync"/> passes
     /// on without ending anything real.
     /// </param>
-    internal FileLockService(Func<int, DateTime, ProcessManagerService.KillOutcome> killProcess)
+    internal FileLockService(Func<int, DateTime, Task<ProcessManagerService.KillOutcome>> killProcess)
     {
         _killProcess = killProcess ?? throw new ArgumentNullException(nameof(killProcess));
     }
@@ -167,12 +167,13 @@ public sealed class FileLockService : IFileLockService
     /// compared: Restart Manager names a locker by its program's description, not its process name.
     /// </param>
     /// <remarks>
-    /// Process Manager's <see cref="ProcessManagerService.KillProcess(int, DateTime)"/> does the work, so the two tabs
-    /// end a process the same way: the process alone, not its tree, after the same start-time check.
+    /// Process Manager's <see cref="ProcessManagerService.KillProcessAsync(int, DateTime)"/> does the work, so the two
+    /// tabs end a process the same way: the process alone, not its tree, after the same start-time check. It returns
+    /// once the ended process is gone, so the check of the file that follows does not find it (#3766).
     /// </remarks>
-    public ProcessManagerService.KillOutcome KillProcess(int processId, DateTime? startTime)
+    public async Task<ProcessManagerService.KillOutcome> KillProcessAsync(int processId, DateTime? startTime)
     {
-        var outcome = _killProcess(processId, startTime ?? default);
+        var outcome = await _killProcess(processId, startTime ?? default).ConfigureAwait(false);
         if (outcome == ProcessManagerService.KillOutcome.Refused)
             Log.Debug("Kill process {Pid} refused: it may need administrator rights", processId);
         return outcome;

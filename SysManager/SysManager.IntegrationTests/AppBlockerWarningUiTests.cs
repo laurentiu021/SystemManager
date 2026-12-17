@@ -55,7 +55,7 @@ public class AppBlockerWarningUiTests
         var vm = new AppBlockerViewModel(blocker);
         vm.InitializationComplete.GetAwaiter().GetResult();
         vm.IsElevated = elevated;
-        vm.RefreshListCommand.Execute(null);
+        vm.RefreshListCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         return vm;
     }
 

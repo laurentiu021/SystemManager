@@ -65,6 +65,27 @@ public sealed class StartupScanTests : IDisposable
     private IReadOnlyList<StartupEntry> Scan()
         => StartupService.Scan(_ => true, _currentUser, _userFolder, _localMachine, _commonFolder).Entries;
 
+    /// <summary>
+    /// A Run key removed after it was opened, before its items are read, ends that key's read without an error, so the
+    /// scan goes on to the other sources (#3759).
+    /// </summary>
+    /// <remarks>
+    /// Reading a key Windows has marked for deletion throws <see cref="IOException"/>, which the read did not catch, so
+    /// the whole scan failed and the tab listed nothing. The key is opened, then deleted through another handle, as an
+    /// installer removing its key while the tab reads does.
+    /// </remarks>
+    [Fact]
+    public void ARunKeyRemovedAfterItWasOpened_IsReadAsEmpty_InsteadOfFailingTheScan()
+    {
+        using var open = _currentUser.OpenSubKey(Run, writable: false)!;
+        _currentUser.DeleteSubKeyTree(Run);
+        List<StartupEntry> results = [];
+
+        StartupService.ReadRunValues(open, "HKCU", Run, StartupSource.RegistryCurrentUser, results);
+
+        Assert.Empty(results);
+    }
+
     [Fact]
     public void TheScan_ListsOneItemOfEveryKindItReads_AndNothingElse()
     {

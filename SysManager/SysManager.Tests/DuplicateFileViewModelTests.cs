@@ -634,6 +634,19 @@ public class DuplicateFileViewModelTests
             DuplicateFileViewModel.Summarize(2, 5, 3072, onlineOnlySkipped: 1));
     }
 
+    /// <summary>The summary says how many files could not be read, so none is taken for a file with no copy (#3748).</summary>
+    [Fact]
+    public void TheSummary_SaysHowManyFilesCouldNotBeRead()
+    {
+        Assert.Equal("No duplicates found. 2 files could not be read, so they were not compared.",
+            DuplicateFileViewModel.Summarize(0, 0, 0, onlineOnlySkipped: 0, unreadable: 2));
+        Assert.Equal("2 groups · 5 files · 3.0 KB wasted · 1 file could not be read, so it was not compared",
+            DuplicateFileViewModel.Summarize(2, 5, 3072, onlineOnlySkipped: 0, unreadable: 1));
+        Assert.Equal("No duplicates found. 3 files stored online only were not checked, so nothing was downloaded. "
+            + "1 file could not be read, so it was not compared.",
+            DuplicateFileViewModel.Summarize(0, 0, 0, onlineOnlySkipped: 3, unreadable: 1));
+    }
+
     [Fact]
     public void TheSummary_IsUnchanged_WhenEveryFileWasChecked()
     {

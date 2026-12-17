@@ -10,6 +10,24 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.81] - 2026-12-17
+
+**Startup Manager keeps its list when a program's Run key goes away during the read and lists a shortcut to a Store app by its path, Duplicate Finder compares files other programs have open and says how many it could not read, and System Health says so when you decline the administrator prompt for the memory test.**
+
+### Fixed
+- Startup Manager lists the other items when a Run key is removed while the tab reads it, as an installer or an
+  uninstaller does. The read failed with an error and the tab listed nothing (#3759). Present since 0.6.0.
+- A Startup-folder shortcut to a Store app or a Control Panel item is listed with the shortcut's own path. Windows
+  gives such a shortcut no target file, so its row showed an empty command (#3757). Present since 0.12.2.
+- Duplicate Finder compares a file another program has open, such as a document open in its editor or a log being
+  written, and says how many files it could not read. It opened files in a way that a file open for writing
+  refuses, so such a file was in no group and nothing said it had been left out (#3748). A file a program holds
+  without letting anyone read it is counted in the summary instead. Present since 0.7.0.
+- System Health's Schedule memory test says Windows Memory Diagnostic was not opened because the administrator prompt
+  was declined, when you answer No to it. Both that and a real failure said "Failed to launch mdsched.exe.", which
+  named a file and read as the app's fault (#3784). A real failure now names Windows Memory Diagnostic. Present since
+  0.3.0.
+
 ## [1.137.80] - 2026-12-17
 
 **Deep Cleanup no longer deletes a file named NVIDIA, AMD or Intel at the root of the drive as driver leftovers, a memory reading Windows did not give no longer scores as perfect or prints as 0.0 GB, and Services keeps listing every other service when one cannot be read.**

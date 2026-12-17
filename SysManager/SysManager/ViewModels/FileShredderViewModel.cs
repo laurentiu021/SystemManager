@@ -56,23 +56,101 @@ public sealed partial class FileShredderViewModel : ViewModelBase
         Items.CollectionChanged += (_, _) => ShredAllCommand.NotifyCanExecuteChanged();
     }
 
+    /// <summary>Queues the picked files: each one not queued yet, and not inside a folder whose shred destroys it.</summary>
+    /// <remarks>
+    /// The files are read off the window's thread, against the queue as it was when they were picked, and added in one
+    /// change. Each file searched the whole queue twice and was read on the window's thread, and each row was its own
+    /// change, so a thousand files picked at once held the window for a million comparisons and a thousand reads
+    /// (#3703). The queue can change while they are read, so what is queued then is looked at again before they are
+    /// added: a file queued meanwhile is not added twice, and one inside a folder added meanwhile goes with it.
+    /// </remarks>
     [RelayCommand(CanExecute = nameof(CanEditQueue))]
-    private void AddFiles()
+    private async Task AddFilesAsync()
     {
         var files = _dialog.PickOpenFiles("Select files to shred", "All files (*.*)|*.*", multiselect: true);
         if (files.Count == 0) return;
 
+        var queued = Items.Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var folders = Items.Where(i => i.IsFolder).ToList();
+        var cloudRoots = _oneDriveRoots();
+
+        _readingFiles = true;
+        IsBusy = true;
+        IsProgressIndeterminate = true;
+        Picked picked;
+        try
+        {
+            picked = await Task.Run(() => ReadPicked(files, queued, folders, cloudRoots)).ConfigureAwait(true);
+        }
+        finally
+        {
+            // A folder being sized shows as busy on its own, and goes on after this.
+            _readingFiles = false;
+            IsBusy = IsShredding || IsSizing;
+            IsProgressIndeterminate = IsSizing;
+        }
+
+        var withTheirFolder = picked.WithTheirFolder;
+        var holderName = picked.HolderName;
+        var queuedNow = Items.Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var foldersThen = folders.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var foldersSince = Items.Where(i => i.IsFolder && !foldersThen.Contains(i.Path)).ToList();
+        List<ShredItem> added = [];
+        foreach (var row in picked.Rows)
+        {
+            if (!queuedNow.Add(row.Path)) continue;
+            if (foldersSince.FirstOrDefault(folder => ShreddedWith(row.Path, folder.Path)) is { } holder)
+            {
+                withTheirFolder.Add(row.Name);
+                holderName = holder.Name;
+                continue;
+            }
+            added.Add(row);
+        }
+        if (added.Count > 0) Items.ReplaceWith(Items.Concat(added));
+
+        StatusMessage = string.Join(" ",
+            new[]
+            {
+                DescribeSkipped(picked.Skipped),
+                DescribeInsideQueuedFolder(withTheirFolder, holderName),
+                QueueInOneDrive(),
+            }.Where(s => s.Length > 0));
+    }
+
+    // Whether picked files are being read, so a folder's sizing that ends meanwhile leaves the tab busy.
+    private bool _readingFiles;
+
+    /// <summary>What reading the picked files found: the rows to queue, and the files left out and why.</summary>
+    private sealed record Picked(List<ShredItem> Rows, List<string> Skipped, List<string> WithTheirFolder, string? HolderName);
+
+    /// <summary>
+    /// Reads the picked files against the queue as it was when they were picked: off the window's thread, since each
+    /// one is a file-system read and the folder checks read links (#3703).
+    /// </summary>
+    /// <remarks>
+    /// Whether a queued folder's shred is reached through a link, and whether the shred takes it at all, is decided
+    /// once per folder rather than once per file, as <see cref="ShreddedWith"/> decides it for one.
+    /// </remarks>
+    private Picked ReadPicked(IReadOnlyList<string> files, HashSet<string> queued, List<ShredItem> folders,
+        string?[] cloudRoots)
+    {
+        var shreddable = folders
+            .Where(folder => !SafeFileWalk.IsReachedThroughLink(folder.Path) && ShredTakes(folder.Path))
+            .ToList();
+        var rows = new List<ShredItem>();
         var skipped = new List<string>();
         var withTheirFolder = new List<string>();
         string? holderName = null;
-        var cloudRoots = _oneDriveRoots();
 
         foreach (var filePath in files)
         {
-            if (Items.Any(i => i.Path.Equals(filePath, StringComparison.OrdinalIgnoreCase)))
+            if (!queued.Add(filePath))
                 continue;
 
-            if (QueuedFolderHolding(filePath) is { } holder)
+            if (shreddable.FirstOrDefault(folder => !filePath.Equals(folder.Path, StringComparison.OrdinalIgnoreCase)
+                    && SystemPaths.IsInsideSubtree(filePath, folder.Path)) is { } holder
+                && !SafeFileWalk.IsReachedThroughLink(filePath))
             {
                 withTheirFolder.Add(Path.GetFileName(filePath));
                 holderName = holder.Name;
@@ -82,7 +160,7 @@ public sealed partial class FileShredderViewModel : ViewModelBase
             try
             {
                 var info = new FileInfo(filePath);
-                Items.Add(new ShredItem
+                rows.Add(new ShredItem
                 {
                     Path = filePath,
                     Name = info.Name,
@@ -109,13 +187,7 @@ public sealed partial class FileShredderViewModel : ViewModelBase
             }
         }
 
-        StatusMessage = string.Join(" ",
-            new[]
-            {
-                DescribeSkipped(skipped),
-                DescribeInsideQueuedFolder(withTheirFolder, holderName),
-                QueueInOneDrive(),
-            }.Where(s => s.Length > 0));
+        return new Picked(rows, skipped, withTheirFolder, holderName);
     }
 
     /// <summary>The status line's sentence for the items in the queue now that are marked as in OneDrive.</summary>
@@ -335,10 +407,11 @@ public sealed partial class FileShredderViewModel : ViewModelBase
             }
             finally
             {
-                // A shred can start while a folder is sized, and its bar is its own once this ends.
+                // A shred can start while a folder is sized, and its bar is its own once this ends. Picked files can
+                // still be being read (#3703).
                 IsSizing = false;
-                IsBusy = IsShredding;
-                IsProgressIndeterminate = false;
+                IsBusy = IsShredding || _readingFiles;
+                IsProgressIndeterminate = _readingFiles;
             }
 
             // Read against the queue as it is now, after the sizing: the queue can change while it runs.

@@ -307,8 +307,8 @@ public class FileShredderServiceTests
             await File.WriteAllTextAsync(Path.Combine(dir, $"f{i}.dat"), $"contents of file {i}");
 
         using var cts = new CancellationTokenSource();
-        // Folder progress reports once per file, so cancelling on the first report stops the walk at the
-        // boundary after file one — deterministically, with no timing assumption.
+        // The first report is file one's only pass (Quick), and a pass that has begun is always finished, so
+        // cancelling on it stops the walk at the boundary after file one — deterministically, with no timing assumption.
         var progress = new SyncProgress<int>(_ => cts.Cancel());
 
         try
@@ -324,6 +324,34 @@ public class FileShredderServiceTests
             Assert.True(Directory.Exists(dir), "A cancelled folder shred removed the folder anyway");
             Assert.NotNull(report.Notice);
             Assert.Contains("1 file inside had already been destroyed", report.Notice);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A folder's bar moves with each pass of each file (#3699). It took no report from its files, so a folder of one
+    /// large file sat at 0% through every pass and jumped to 100% at the end.
+    /// </summary>
+    [Fact]
+    public async Task ShredFolderAsync_ReportsEachPassOfEachFile_AsItsShareOfTheFolder()
+    {
+        var svc = NewService();
+        var dir = Path.Combine(Path.GetTempPath(), "smtest_folderprogress_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        for (var i = 0; i < 2; i++)
+            await File.WriteAllTextAsync(Path.Combine(dir, $"f{i}.dat"), $"contents of file {i}");
+        var progress = new SyncProgress<int>();
+
+        try
+        {
+            var report = await svc.ShredFolderAsync(dir, ShredMethod.Standard, progress, CancellationToken.None);
+
+            Assert.Equal(2, report.FilesShredded);
+            // Three passes a file, each a sixth of the folder, and the end of each file again.
+            Assert.Equal([16, 33, 50, 50, 66, 83, 100, 100], progress.Reports);
         }
         finally
         {

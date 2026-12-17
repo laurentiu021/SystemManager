@@ -935,6 +935,10 @@ Key services:
   them at Debug without changing what a collision does, and `DuplicateKeys` is public so a service
   can assert the invariant over its own scan output — the only way to catch a duplicate that comes
   from the DATA rather than from the choice of key (#2405).
+- `Helpers/ChartBuckets` — the readings each point of a long chart stands for, shared by Resource History's and
+  Bandwidth Monitor's `Downsample`. Point `b` of `n` over `count` readings covers `[b·count/n, (b+1)·count/n)` in
+  whole-number arithmetic, so every reading is in exactly one point and the last point ends on the newest one. Worked
+  out in floating point, the last point could end a reading short, leaving the newest reading off (#3741).
 - `Helpers/UnappliedChanges` — what a tab that keeps changes until Apply or Save asks before Refresh
   reads its list again, and what it says when the user keeps them, defined once for the four tabs that
   do: Privacy & Telemetry, Notification Blocker, Environment Variables and the hosts file on DNS & Hosts.

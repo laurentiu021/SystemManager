@@ -194,6 +194,9 @@ public sealed partial class AudioMixerViewModel : ViewModelBase
         {
             // The PC's volume rides the same worker hop: it is one more read on the endpoint the sessions come from.
             var (snapshot, pc) = await Task.Run(() => (_service.GetSessions(), _service.GetPcVolume())).ConfigureAwait(true);
+            // The tab can close while the sessions are read. Merging them then would make rows on a disposed tab,
+            // each looking up its icon and asking the service for its output device (#3770).
+            if (IsDisposed) return;
             MergeInto(snapshot);
             Pc.ApplyUpdate(pc);
 
@@ -204,6 +207,7 @@ public sealed partial class AudioMixerViewModel : ViewModelBase
             {
                 _passesSinceDeviceRefresh = 0;
                 await RefreshDevicesAsync().ConfigureAwait(true);
+                if (IsDisposed) return;
             }
 
             HasSessions = Sessions.Count > 0;
@@ -350,6 +354,9 @@ public sealed partial class AudioMixerViewModel : ViewModelBase
         // Defensive: a substituted/edge-case service could return null; treat it as "no devices"
         // rather than letting ReplaceWith's null-guard throw into the fire-and-forget init.
         var devices = await Task.Run(_service.GetRenderDevices).ConfigureAwait(true);
+        // Closed while the devices were read: nothing is left to show them, and each row would ask the service
+        // where its app plays (#3770).
+        if (IsDisposed) return;
 
         // string?, carrying all three states. Collapsing an unknown route to string.Empty here undid the fix
         // that introduced the placeholder: empty means "read succeeded, no override", which

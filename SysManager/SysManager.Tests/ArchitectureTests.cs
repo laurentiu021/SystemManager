@@ -1956,7 +1956,7 @@ public partial class ArchitectureTests
         var bodies = MethodBodiesByName(viewModelSource);
         foreach (var member in Regex.Matches(
                      viewModelSource,
-                     @"\n    (?:\[[^\]]*\]\s*\n\s*)*(?:public|private|internal|protected)[^\n=;{]*?\b(\w+)\s*\([^)]*\)\s*=>([^;]*);")
+                     @"\n    (?:\[[^\]]*\]\s*\n\s*)*(?:public|private|internal|protected)[^\n=;{]*?\b(\w+)\s*\((?>[^()]+|\((?<d>)|\)(?<-d>))*(?(d)(?!))\)\s*=>([^;]*);")
                      .Cast<Match>())
         {
             if (!bodies.TryGetValue(member.Groups[1].Value, out var expressions))
@@ -2028,7 +2028,7 @@ public partial class ArchitectureTests
     {
         foreach (var m in Regex.Matches(
                      source,
-                     @"\n    (?:\[[^\]]*\]\s*\n\s*)*(?:public|private|internal|protected)[^\n=;]*?\b(\w+)\s*\([^)]*\)\s*\n?\s*\{")
+                     @"\n    (?:\[[^\]]*\]\s*\n\s*)*(?:public|private|internal|protected)[^\n=;]*?\b(\w+)\s*\((?>[^()]+|\((?<d>)|\)(?<-d>))*(?(d)(?!))\)\s*\n?\s*\{")
                      .Cast<Match>())
         {
             var open = source.IndexOf('{', m.Index + m.Length - 1);
@@ -12334,6 +12334,12 @@ public partial class ArchitectureTests
 
                 scanned++;
 
+                // A hash sidecar is not a store: it holds one value worked out from the file beside it, so two
+                // overlapping writes write the same value and no change is lost. The write guard above exempts the
+                // same sidecars. UpdateService.DownloadAsync reads and writes only its .sha256, and was out of this
+                // guard's sight until the signature match read a tuple in its parameters.
+                if (OnlyTouchesAHashSidecar(body)) continue;
+
                 if (body.Contains("lock (", StringComparison.Ordinal)) continue;
                 if (gates.Any(g => body.Contains(g + ".Wait", StringComparison.Ordinal))) continue;
 
@@ -12370,6 +12376,21 @@ public partial class ArchitectureTests
     // one must not go blind if one ever reappears — a raw write pairs with a read just the same.
     [GeneratedRegex(@"\b(?:Atomic)?File\.Write\w*\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex AnyFileWrite();
+
+    /// <summary>
+    /// True when every file read and write in <paramref name="body"/> names a hash sidecar as its file, read from the
+    /// first argument of each call.
+    /// </summary>
+    private static bool OnlyTouchesAHashSidecar(string body)
+    {
+        var calls = FileRead().Matches(body).Concat(AnyFileWrite().Matches(body)).ToList();
+        return calls.Count > 0 && calls.All(call =>
+        {
+            var rest = body[(call.Index + call.Length)..];
+            var end = rest.IndexOfAny([',', ')']);
+            return HashSidecarTarget().IsMatch(end < 0 ? rest : rest[..end]);
+        });
+    }
 
     [GeneratedRegex(@"(?:SemaphoreSlim|Lock)\s+(?<field>_\w+)", RegexOptions.CultureInvariant)]
     private static partial Regex GateField();
@@ -20701,7 +20722,7 @@ public partial class ArchitectureTests
     private static partial Regex TickSubscription();
 
     /// <summary>A member with an expression body: its name and the expression, to the end of the statement.</summary>
-    [GeneratedRegex(@"\n    (?:public|private|internal|protected)[^\n=;{]*?\b(?<name>\w+)\s*\([^)]*\)"
+    [GeneratedRegex(@"\n    (?:public|private|internal|protected)[^\n=;{]*?\b(?<name>\w+)\s*\((?>[^()]+|\((?<d>)|\)(?<-d>))*(?(d)(?!))\)"
                     + @"\s*=>(?<body>[^;]*);", RegexOptions.CultureInvariant)]
     private static partial Regex ExpressionBodiedMember();
 

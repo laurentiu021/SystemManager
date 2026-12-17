@@ -61,7 +61,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
         Func<IBandwidthMonitorService>? connFactory = null,
         Func<IBandwidthMonitorService>? etwFactory = null,
         BandwidthHistoryService? history = null,
-        Func<TimeSpan, CancellationToken, Task<IReadOnlyList<BandwidthSample>>>? loadHistory = null,
+        Func<TimeSpan, CancellationToken, Task<(bool Readable, IReadOnlyList<BandwidthSample> Samples)>>? loadHistory = null,
         TimeProvider? timeProvider = null,
         Services.IDialogService? dialog = null,
         Func<string, System.Windows.Media.ImageSource?>? processIcon = null)
@@ -651,7 +651,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
 
         await PollOnceAsync(vm);
 
-        var saved = await new BandwidthHistoryService(_dir).LoadAsync(TimeSpan.FromDays(1), CancellationToken.None);
+        var saved = (await new BandwidthHistoryService(_dir).LoadAsync(TimeSpan.FromDays(1), CancellationToken.None)).Samples;
         Assert.Single(saved);
     }
 
@@ -665,7 +665,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
         clock.Advance(TimeSpan.FromSeconds(3)); // under the 5-second interval
         await PollOnceAsync(vm);
 
-        var saved = await new BandwidthHistoryService(_dir).LoadAsync(TimeSpan.FromDays(1), CancellationToken.None);
+        var saved = (await new BandwidthHistoryService(_dir).LoadAsync(TimeSpan.FromDays(1), CancellationToken.None)).Samples;
         Assert.Single(saved);
     }
 
@@ -679,7 +679,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
         clock.Advance(TimeSpan.FromSeconds(6)); // past the 5-second interval
         await PollOnceAsync(vm);
 
-        var saved = await new BandwidthHistoryService(_dir).LoadAsync(TimeSpan.FromDays(1), CancellationToken.None);
+        var saved = (await new BandwidthHistoryService(_dir).LoadAsync(TimeSpan.FromDays(1), CancellationToken.None)).Samples;
         Assert.Equal(2, saved.Count);
     }
 
@@ -1259,18 +1259,66 @@ public class BandwidthMonitorViewModelTests : IDisposable
     /// <summary>A history load that finishes only when the test says so, counting how often it was asked.</summary>
     private sealed class GatedLoad
     {
-        private readonly TaskCompletionSource<IReadOnlyList<BandwidthSample>> _result = new();
+        private readonly TaskCompletionSource<(bool Readable, IReadOnlyList<BandwidthSample> Samples)> _result = new();
         private int _calls;
 
         public int Calls => Volatile.Read(ref _calls);
 
-        public Task<IReadOnlyList<BandwidthSample>> Load(TimeSpan range, CancellationToken ct)
+        public Task<(bool Readable, IReadOnlyList<BandwidthSample> Samples)> Load(TimeSpan range, CancellationToken ct)
         {
             Interlocked.Increment(ref _calls);
             return _result.Task;
         }
 
-        public void Finish(params BandwidthSample[] samples) => _result.SetResult(samples);
+        public void Finish(params BandwidthSample[] samples) => _result.SetResult((true, samples));
+
+        /// <summary>Ends the load as a read of the history file that failed.</summary>
+        public void FailRead() => _result.SetResult((false, []));
+    }
+
+    /// <summary>
+    /// A history file that could not be read was loaded as an empty list, so the tab said nothing was recorded for the
+    /// range and that keeping the tab open would fill it (#3765).
+    /// </summary>
+    [Fact]
+    public async Task AHistoryThatCouldNotBeRead_IsNotShownAsAnEmptyRange()
+    {
+        await Task.Run(() =>
+        {
+            var load = new GatedLoad();
+            var vm = NewVm(loadHistory: load.Load);
+            vm.SelectedRange = vm.RangeOptions.First(r => r.Range == TimeSpan.FromHours(1));
+
+            load.FailRead();
+
+            Assert.False(vm.HistoryIsEmpty);
+            Assert.True(vm.HistoryUnreadable);
+            Assert.True(vm.ShowsHistoryNotice);
+            Assert.Equal("The saved history could not be read", vm.HistoryNoticeTitle);
+            Assert.Equal("The saved history could not be read, so this range cannot be shown.", vm.StatusMessage);
+            Assert.Equal("", vm.HistorySummary);
+            vm.Dispose();
+        });
+    }
+
+    /// <summary>The control for the test above: a read that found nothing in the range is still an empty range.</summary>
+    [Fact]
+    public async Task AHistoryReadWithNothingInTheRange_IsAnEmptyRange()
+    {
+        await Task.Run(() =>
+        {
+            var load = new GatedLoad();
+            var vm = NewVm(loadHistory: load.Load);
+            vm.SelectedRange = vm.RangeOptions.First(r => r.Range == TimeSpan.FromHours(1));
+
+            load.Finish();
+
+            Assert.True(vm.HistoryIsEmpty);
+            Assert.False(vm.HistoryUnreadable);
+            Assert.True(vm.ShowsHistoryNotice);
+            Assert.Equal("No history for this range", vm.HistoryNoticeTitle);
+            vm.Dispose();
+        });
     }
 
     [Fact]
@@ -1340,11 +1388,11 @@ public class BandwidthMonitorViewModelTests : IDisposable
 
         await PollOnceAsync(vm);
         Assert.Equal(0, vm.TotalDownBytesPerSec);
-        Assert.Empty(await history.LoadAsync(TimeSpan.FromHours(1)));
+        Assert.Empty((await history.LoadAsync(TimeSpan.FromHours(1))).Samples);
 
         await PollOnceAsync(vm);
         Assert.Equal(5_000_000, vm.TotalDownBytesPerSec);
-        Assert.Single(await history.LoadAsync(TimeSpan.FromHours(1)));
+        Assert.Single((await history.LoadAsync(TimeSpan.FromHours(1))).Samples);
     }
 
     /// <summary>
@@ -1369,7 +1417,7 @@ public class BandwidthMonitorViewModelTests : IDisposable
         await PollOnceAsync(vm);   // the first sample after the return
 
         Assert.Equal(0, vm.TotalDownBytesPerSec);
-        Assert.Empty(await history.LoadAsync(TimeSpan.FromHours(1)));
+        Assert.Empty((await history.LoadAsync(TimeSpan.FromHours(1))).Samples);
     }
 
     [Fact]

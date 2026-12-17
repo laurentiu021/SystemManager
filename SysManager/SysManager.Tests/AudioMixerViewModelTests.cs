@@ -1014,6 +1014,71 @@ public class AudioMixerViewModelTests
         Assert.True(await entered.WaitAsync(TimeSpan.FromSeconds(5)), "the second pass never ran once the first ended");
     }
 
+    /// <summary>
+    /// The tab closed while the sessions were being read. The read still returned a new app, and the pass merged it,
+    /// so a row was made on the disposed tab and asked the service where that app plays (#3770). The read here waits
+    /// until the view model is disposed, so the pass always resumes on a closed tab.
+    /// </summary>
+    [Fact]
+    public async Task ASessionReadThatEndsAfterTheTabCloses_MakesNoRows()
+    {
+        var service = ServiceWith(Session("s1"));
+        service.IsRoutingSupported.Returns(true);
+        var vm = NewVm(service);
+        using var reading = new SemaphoreSlim(0);
+        using var disposed = new ManualResetEventSlim();
+        service.GetSessions().Returns(_ =>
+        {
+            reading.Release();
+            disposed.Wait(TimeSpan.FromSeconds(10));
+            return new List<AudioSessionInfo> { Session("s1"), Session("s2", pid: 11, name: "Spotify") };
+        });
+        service.ClearReceivedCalls();
+
+        var pass = vm.ReconcileAsync();
+        Assert.True(await reading.WaitAsync(TimeSpan.FromSeconds(5)), "the pass never read the sessions");
+        vm.Dispose();
+        disposed.Set();
+        await pass.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(["s1"], vm.Sessions.Select(r => r.SessionId));
+        service.DidNotReceive().GetSessionOutputDevice("s2");
+    }
+
+    /// <summary>
+    /// The same for the device list: a read of the output devices that ends after the tab closed still replaced the
+    /// list and asked the service where every app plays (#3770). The switch of the output device reads it at once.
+    /// </summary>
+    [Fact]
+    public async Task ADeviceReadThatEndsAfterTheTabCloses_LeavesTheListAlone()
+    {
+        var service = ServiceWith(Session("s1"));
+        service.IsRoutingSupported.Returns(true);
+        service.IsDefaultOutputSwitchSupported.Returns(true);
+        service.GetRenderDevices().Returns(new List<AudioDevice> { Speakers, Headset });
+        var vm = NewVm(service);
+        using var reading = new SemaphoreSlim(0);
+        using var disposed = new ManualResetEventSlim();
+        service.GetRenderDevices().Returns(_ =>
+        {
+            reading.Release();
+            disposed.Wait(TimeSpan.FromSeconds(10));
+            return new List<AudioDevice> { Speakers with { IsDefault = false }, Headset with { IsDefault = true } };
+        });
+        service.ClearReceivedCalls();
+
+        vm.Pc.SelectedOutput = vm.OutputDevices.Single(d => d.Id == "{hdst}");
+        var refresh = vm.Pc.OutputSwitch;
+        Assert.NotNull(refresh);
+        Assert.True(await reading.WaitAsync(TimeSpan.FromSeconds(5)), "the switch never read the devices");
+        vm.Dispose();
+        disposed.Set();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal([true, false], vm.OutputDevices.Select(d => d.IsDefault));
+        service.DidNotReceive().GetSessionOutputDevice(Arg.Any<string>());
+    }
+
     // ── Contract at the seam: system-sounds flagged, expired never surfaces ─
 
     /// <summary>

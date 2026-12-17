@@ -135,7 +135,7 @@
                                    Visibility="{Binding HistorySummary, Converter={StaticResource FlexVis}}"/>
                     </DockPanel>
                     <lvc:CartesianChart Grid.Row="1" Background="Transparent" MinHeight="104"
-                                        Visibility="{Binding HistoryIsEmpty, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"
+                                        Visibility="{Binding ShowsHistoryNotice, Converter={StaticResource FlexVis}, ConverterParameter=Inverse}"
                                         Series="{Binding ThroughputSeries}"
                                         XAxes="{Binding ThroughputXAxes}" YAxes="{Binding ThroughputYAxes}"
                                         LegendPosition="Bottom"
@@ -143,11 +143,12 @@
                                         LegendBackgroundPaint="{Binding LegendBackgroundPaint}"
                                         TooltipTextPaint="{Binding TooltipTextPaint}"
                                         TooltipBackgroundPaint="{Binding TooltipBackgroundPaint}"/>
-                    <!-- A chosen range with nothing recorded in it would otherwise render as a blank chart -->
+                    <!-- A chosen range with nothing recorded in it, or a history that could not be read, would otherwise
+                         render as a blank chart (#3765) -->
                     <v:EmptyState Grid.Row="1" Glyph="&#xE9D9;"
-                                  Title="No history for this range" Compact="True"
-                                  Message="Throughput is recorded while this tab is open, and kept for 7 days. Leave the tab open for a while, then pick a range again."
-                                  Visibility="{Binding HistoryIsEmpty, Converter={StaticResource FlexVis}}"/>
+                                  Title="{Binding HistoryNoticeTitle}" Compact="True"
+                                  Message="{Binding HistoryNoticeMessage}"
+                                  Visibility="{Binding ShowsHistoryNotice, Converter={StaticResource FlexVis}}"/>
                 </Grid>
             </Border>
 

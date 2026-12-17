@@ -184,6 +184,40 @@ public class ResourceHistoryServiceTests
         Assert.Same(input, result);
     }
 
+    /// <summary>
+    /// The newest reading is in the chart's last point: every sample is in exactly one bucket (#3741).
+    /// </summary>
+    /// <remarks>
+    /// The bounds were worked out in floating point, and with 402 samples in 400 points the last bucket ended one short,
+    /// so the final reading was left out. Here it is the only one above zero.
+    /// </remarks>
+    [Fact]
+    public void Downsample_KeepsTheNewestReading_InTheLastPoint()
+    {
+        var now = new DateTime(2026, 6, 29);
+        var input = Enumerable.Range(0, 402).Select(i => Sample(now.AddSeconds(i), cpu: i == 401 ? 100 : 0)).ToList();
+
+        var result = ResourceHistoryService.Downsample(input, 400);
+
+        Assert.Equal(400, result.Count);
+        Assert.True(result[^1].CpuPercent > 0, "the newest reading was left out of the last point");
+    }
+
+    [Fact]
+    public void ChartBuckets_PutEverySampleInExactlyOneBucket()
+    {
+        foreach (var (count, buckets) in new[] { (402, 400), (1000, 100), (7, 3), (100_003, 400) })
+        {
+            var bounds = Enumerable.Range(0, buckets).Select(b => SysManager.Helpers.ChartBuckets.Bounds(b, count, buckets)).ToList();
+
+            Assert.Equal(0, bounds[0].Start);
+            Assert.Equal(count, bounds[^1].End);
+            Assert.All(bounds, x => Assert.True(x.End > x.Start));
+            Assert.Equal(count, bounds.Sum(x => x.End - x.Start));
+            for (var i = 1; i < bounds.Count; i++) Assert.Equal(bounds[i - 1].End, bounds[i].Start);
+        }
+    }
+
     [Fact]
     public void Downsample_MaxPointsZero_ClampsToOne()
     {
@@ -382,7 +416,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
             new SystemInfoService(), new TemperatureService(new DiskHealthService(), skipHardwareInit: true), _dir,
             time: new StoppedClock(new DateTimeOffset(2026, 10, 25, 3, 45, 0, TimeSpan.FromHours(2))));
 
-        var loaded = await service.LoadAsync(TimeSpan.FromHours(1));
+        var loaded = (await service.LoadAsync(TimeSpan.FromHours(1))).Samples;
 
         // The first pass's 03:50 and the whole second pass, which the seed runs on to 03:50.
         Assert.Equal(7, loaded.Count);
@@ -393,7 +427,10 @@ public class ResourceHistoryServiceDiskTests : IDisposable
     public async Task LoadAsync_WithNoFile_ReturnsEmpty()
     {
         using var service = NewService();
-        Assert.Empty(await service.LoadAsync(TimeSpan.FromDays(7)));
+        var (readable, samples) = await service.LoadAsync(TimeSpan.FromDays(7));
+        Assert.Empty(samples);
+        // Readable: no file is no history yet, not a read that failed (#3740).
+        Assert.True(readable);
     }
 
     [Fact]
@@ -403,7 +440,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         Seed(At(now.AddMinutes(-1)));
 
         using var mine = NewService();
-        Assert.Single(await mine.LoadAsync(TimeSpan.FromHours(1)));
+        Assert.Single((await mine.LoadAsync(TimeSpan.FromHours(1))).Samples);
 
         // A different directory must be independently empty — proof the path is genuinely injected
         // and not silently falling back to the shared profile location.
@@ -413,7 +450,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
             new SystemInfoService(),
             new TemperatureService(new DiskHealthService(), skipHardwareInit: true),
             other);
-        Assert.Empty(await elsewhere.LoadAsync(TimeSpan.FromDays(30)));
+        Assert.Empty((await elsewhere.LoadAsync(TimeSpan.FromDays(30))).Samples);
     }
 
     // ── Load: range filtering and ordering ──────────────────────────────────
@@ -428,7 +465,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
             At(now.AddMinutes(-5)));  // inside
 
         using var service = NewService();
-        var loaded = await service.LoadAsync(TimeSpan.FromHours(1));
+        var loaded = (await service.LoadAsync(TimeSpan.FromHours(1))).Samples;
 
         Assert.Equal(2, loaded.Count);
     }
@@ -442,7 +479,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         Seed(At(now.AddMinutes(-30), cpu: 1), At(now.AddMinutes(-20), cpu: 2), At(now.AddMinutes(-10), cpu: 3));
 
         using var service = NewService();
-        var loaded = await service.LoadAsync(TimeSpan.FromHours(1));
+        var loaded = (await service.LoadAsync(TimeSpan.FromHours(1))).Samples;
 
         Assert.Equal([1d, 2d, 3d], loaded.Select(s => s.CpuPercent));
     }
@@ -459,7 +496,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         ]);
 
         using var service = NewService();
-        var loaded = await service.LoadAsync(TimeSpan.FromHours(1));
+        var loaded = (await service.LoadAsync(TimeSpan.FromHours(1))).Samples;
 
         Assert.Single(loaded);
     }
@@ -489,7 +526,10 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         try
         {
             using var service = NewService();
-            Assert.Empty(await service.LoadAsync(TimeSpan.FromDays(7)));
+            var (readable, samples) = await service.LoadAsync(TimeSpan.FromDays(7));
+            Assert.Empty(samples);
+            // Told apart from a history with nothing in it, which the tab says it has none of (#3740).
+            Assert.False(readable);
         }
         finally
         {
@@ -658,7 +698,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         head.Lock(0, TailLines.ChunkBytes);
         Assert.Throws<IOException>(() => File.ReadAllLines(DataPath));   // the lock holds
 
-        var loaded = await service.LoadAsync(TimeSpan.FromHours(1));
+        var loaded = (await service.LoadAsync(TimeSpan.FromHours(1))).Samples;
 
         Assert.Equal(6, loaded.Count);
     }
@@ -676,7 +716,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         Assert.Equal(2, text.Split("\r\n").Length - 1);   // the prune's two lines end in CRLF
         Assert.Equal(4, text.Split('\n').Length - 1);     // and the appended two in LF
 
-        var loaded = await service.LoadAsync(TimeSpan.FromHours(1));
+        var loaded = (await service.LoadAsync(TimeSpan.FromHours(1))).Samples;
 
         Assert.Equal([Noon.AddMinutes(-40), Noon.AddMinutes(-30), Noon.AddMinutes(-20), Noon.AddMinutes(-10)],
             loaded.Select(s => s.Timestamp));
@@ -692,7 +732,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
         Seed(Stamped(Noon.AddDays(-7.5)), Stamped(Noon.AddHours(-1)));
         using var service = ServiceAt(Noon);
 
-        var loaded = await service.LoadAsync(TimeSpan.FromDays(30));
+        var loaded = (await service.LoadAsync(TimeSpan.FromDays(30))).Samples;
 
         Assert.Equal([Noon.AddHours(-1)], loaded.Select(s => s.Timestamp));
     }
@@ -758,7 +798,7 @@ public class ResourceHistoryServiceDiskTests : IDisposable
 
         await service.AppendAsync(Stamped(Noon.AddMinutes(-5)), default);
 
-        var loaded = await service.LoadAsync(TimeSpan.FromHours(1));
+        var loaded = (await service.LoadAsync(TimeSpan.FromHours(1))).Samples;
         Assert.Equal([Noon.AddMinutes(-30), Noon.AddMinutes(-5)], loaded.Select(s => s.Timestamp));
     }
 

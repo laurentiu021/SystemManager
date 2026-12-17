@@ -54,7 +54,7 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
     private const double MaxCreditedGapSeconds = HistoryWriteIntervalSeconds * 4;
 
     private readonly BandwidthHistoryService _history;
-    private readonly Func<TimeSpan, CancellationToken, Task<IReadOnlyList<BandwidthSample>>> _loadHistory;
+    private readonly Func<TimeSpan, CancellationToken, Task<(bool Readable, IReadOnlyList<BandwidthSample> Samples)>> _loadHistory;
     private readonly Func<IBandwidthMonitorService> _connectionSourceFactory;
     private readonly Func<IBandwidthMonitorService>? _etwSourceFactory;
     private readonly TimeProvider _time;
@@ -93,7 +93,30 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
     private bool _showingHistory;
 
     /// <summary>Set when a stored range was selected but no samples fall inside it.</summary>
-    [ObservableProperty] private bool _historyIsEmpty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsHistoryNotice), nameof(HistoryNoticeTitle), nameof(HistoryNoticeMessage))]
+    private bool _historyIsEmpty;
+
+    /// <summary>
+    /// Set when a stored range was selected but the saved history could not be read. That is not a range with nothing
+    /// recorded in it, so <see cref="HistoryIsEmpty"/> stays false (#3765).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsHistoryNotice), nameof(HistoryNoticeTitle), nameof(HistoryNoticeMessage))]
+    private bool _historyUnreadable;
+
+    /// <summary>True when the chart gives way to a notice: nothing recorded in the range, or a history not read.</summary>
+    public bool ShowsHistoryNotice => HistoryIsEmpty || HistoryUnreadable;
+
+    /// <summary>The title of the notice shown in the chart's place.</summary>
+    public string HistoryNoticeTitle => HistoryUnreadable
+        ? "The saved history could not be read"
+        : "No history for this range";
+
+    /// <summary>The message under <see cref="HistoryNoticeTitle"/>.</summary>
+    public string HistoryNoticeMessage => HistoryUnreadable
+        ? "Another program may be using the file just now. Pick the range again to try again."
+        : "Throughput is recorded while this tab is open, and kept for 7 days. Leave the tab open for a while, then pick a range again.";
 
     /// <summary>Totals for the loaded range, e.g. "Downloaded 4.2 GB · Uploaded 380 MB" — empty in live mode.</summary>
     [ObservableProperty] private string _historySummary = "";
@@ -224,7 +247,7 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
         BandwidthHistoryService history,
         Func<IBandwidthMonitorService> connectionSourceFactory,
         Func<IBandwidthMonitorService>? etwSourceFactory,
-        Func<TimeSpan, CancellationToken, Task<IReadOnlyList<BandwidthSample>>> loadHistory,
+        Func<TimeSpan, CancellationToken, Task<(bool Readable, IReadOnlyList<BandwidthSample> Samples)>> loadHistory,
         TimeProvider? timeProvider = null,
         IDialogService? dialog = null,
         Func<string, ImageSource?>? processIcon = null)
@@ -607,6 +630,7 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
                 _historyOwnsChart = false;
                 ShowingHistory = false;
                 HistoryIsEmpty = false;
+                HistoryUnreadable = false;
                 HistorySummary = "";
                 // The line may still describe the range just left, which is no longer shown.
                 LetRefreshReplaceStatus();
@@ -625,12 +649,25 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
             IsProgressIndeterminate = true;
             try
             {
-                var loaded = await _loadHistory(range.Range, _pollCts?.Token ?? default).ConfigureAwait(true);
+                var (readable, loaded) = await _loadHistory(range.Range, _pollCts?.Token ?? default).ConfigureAwait(true);
 
                 // Re-check AFTER the await, as the poll does. Dispose cancels the load's token, but a load that had
                 // already finished resumes here anyway. It would rebuild the chart buffers and repaint through the
                 // paints and typefaces Dispose released, which the check at the top is there to prevent (#2522).
                 if (IsDisposed) return;
+
+                // A read that failed says nothing about what was recorded, so it is not shown as an empty range (#3765).
+                ShowingHistory = true;
+                HistoryUnreadable = !readable;
+                if (!readable)
+                {
+                    _downBuffer.Clear();
+                    _upBuffer.Clear();
+                    HistoryIsEmpty = false;
+                    HistorySummary = "";
+                    StatusMessage = "The saved history could not be read, so this range cannot be shown.";
+                    return;
+                }
 
                 var points = BandwidthHistoryService.Downsample(loaded, MaxHistoryPoints);
 
@@ -639,7 +676,6 @@ public sealed partial class BandwidthMonitorViewModel : ElevatedViewModelBase
                     points.Select(p => new DateTimePoint(p.Timestamp.UtcDateTime, p.DownBytesPerSec)));
                 _upBuffer.ReplaceWith(points.Select(p => new DateTimePoint(p.Timestamp.UtcDateTime, p.UpBytesPerSec)));
 
-                ShowingHistory = true;
                 HistoryIsEmpty = loaded.Count == 0;
                 HistorySummary = BuildHistorySummary(loaded);
                 StatusMessage = loaded.Count > 0

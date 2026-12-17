@@ -10,6 +10,29 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.83] - 2026-12-17
+
+**Resource History's and Bandwidth Monitor's charts no longer leave out the newest reading, both tabs say so when the
+saved history could not be read instead of saying there is none, and Volume Control no longer adds apps to a closed
+tab.**
+
+### Fixed
+- The Resource History and Bandwidth Monitor charts include the newest reading. A long range is drawn as one point
+  per group of readings, and the groups were worked out in a way that could end the last one a reading short, so
+  the newest reading was left off, for example with 402 readings drawn as 400 points (#3741). Every reading is now
+  in exactly one point. Present since 1.47.0.
+- Resource History says when the saved history could not be read, for example while another program holds the file.
+  A read that failed came back as no samples, so the charts emptied, Export CSV turned off and the tab said there was
+  no history yet, while days of it were on disk (#3740). The charts now keep what the last read showed, the status
+  line says the history could not be read and that Refresh tries again, and with nothing shown yet the empty chart
+  says the same. Present since 1.47.0.
+- Bandwidth Monitor says when the saved history could not be read. It said nothing was recorded for the range and that
+  keeping the tab open would fill it, which it would not (#3765). The chart now gives way to a notice that the saved
+  history could not be read. Present since 1.57.0.
+- Volume Control does nothing with a read of the playing apps or the output devices that ends after the tab closed.
+  It still made rows for new apps, asked Windows where each of them plays and replaced the device list on the closed
+  tab (#3770). Present since 1.52.38.
+
 ## [1.137.82] - 2026-12-17
 
 **Gaming Profile no longer asks twice about a game mode session left on, its process list and CPU Core Affinity's no longer go back to an older reading, DNS & Hosts no longer takes a switch flipped during Save for saved, and a PC with two processors shows the cores and threads of both.**

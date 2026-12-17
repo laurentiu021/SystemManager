@@ -10,6 +10,26 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.84] - 2026-12-17
+
+**System Health keeps each disk's health, media and bus when Windows' storage details fail to load for a moment, the
+diagnostics bundle names a log it could not read instead of saying it found no errors, and Windows Features lists
+Message Queue Server, Internet Explorer and Internet Printing under the right groups.**
+
+### Fixed
+- System Health and the notification area's disk check keep each disk's health, media and bus when Windows' storage
+  details fail to load during the check every five minutes. The simpler disk list Windows gives instead was put in
+  their place, so every disk showed Unknown media and bus and "OK" health until the next check (#3779). That list
+  now replaces only a list of its own kind. Present since 1.136.51.
+- The diagnostics bundle's errors.txt names each log it could not read, for example one another program held open.
+  Such a log was skipped without a word, so errors.txt could say no error lines were found in any log while one was
+  never read, and older logs are not in the bundle to check by hand (#3771). With no errors in the other logs, it
+  now says only the logs that could be read were searched. Present since 1.135.0.
+- Windows Features lists Message Queue Server's container feature under Networking rather than Virtualization,
+  Internet Explorer under Legacy and Internet Printing under Media & Print rather than Networking. A feature went to
+  the first group with a word anywhere in its name, such as "Container" or "Internet" (#3775). Present since
+  0.46.0.
+
 ## [1.137.83] - 2026-12-17
 
 **Resource History's and Bandwidth Monitor's charts no longer leave out the newest reading, both tabs say so when the

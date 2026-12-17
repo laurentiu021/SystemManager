@@ -261,6 +261,43 @@ public sealed class DiagnosticsBundleServiceTests : IDisposable
         Assert.Contains("The oldest failure", text, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A log that could not be read was skipped without a word, so errors.txt said no error lines were found in any
+    /// retained log (#3771). The log is held open with no sharing, as another program can hold it.
+    /// </summary>
+    [Fact]
+    public void BuildErrorsText_WithALogItCannotRead_NamesIt_AndSaysOnlyTheOthersWereSearched()
+    {
+        NewLog("20260918", "2026-09-18 09:00:00.000 [INF] Started\n");
+        var held = NewLog("20260917", "2026-09-17 09:00:01.000 [ERR] A failure in the held log\n");
+
+        string text;
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+            text = DiagnosticsBundleService.BuildErrorsText(_logDir);
+
+        Assert.Equal(
+            "No [ERR] or [FTL] lines were found in the logs that could be read; 1 could not be read: sysmanager-20260917.log.",
+            text);
+    }
+
+    /// <summary>With errors from the logs that were read, the log that was not is named above them (#3771).</summary>
+    [Fact]
+    public void BuildErrorsText_WithErrorsAndALogItCannotRead_ListsTheErrors_AndNamesTheLog()
+    {
+        NewLog("20260918", "2026-09-18 09:00:01.000 [ERR] A failure in the readable log\n");
+        var held = NewLog("20260917", "2026-09-17 09:00:01.000 [ERR] A failure in the held log\n");
+
+        string text;
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+            text = DiagnosticsBundleService.BuildErrorsText(_logDir);
+
+        Assert.StartsWith(
+            "[SysManager: 1 log(s) could not be read, so any errors in them are not listed here: sysmanager-20260917.log.]",
+            text, StringComparison.Ordinal);
+        Assert.Contains("A failure in the readable log", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("No [ERR] or [FTL]", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void BuildErrorsText_WithNoErrors_SaysSoRatherThanAnEmptyFile()
     {

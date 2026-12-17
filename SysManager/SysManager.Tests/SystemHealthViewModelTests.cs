@@ -36,7 +36,7 @@ public class SystemHealthViewModelTests
             () => 1234,
             queryOsStatic: () => new OsInfo("Windows 11", "10.0", "22631", TimeSpan.Zero, "64-bit"),
             queryCpuStatic: () => null,
-            queryDisks: () => null,
+            queryDisks: () => (null, false),
             queryMemoryModules: () => []);
         var vm = new SystemHealthViewModel(sys, new DiskHealthService(), new MemoryTestService(), new FixedDriveService(),
             new PowerShellRunner(), new BiosService());

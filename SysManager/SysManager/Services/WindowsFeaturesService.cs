@@ -218,8 +218,8 @@ public sealed partial class WindowsFeaturesService
     }
 
     /// <summary>
-    /// Converts PascalCase feature names to human-readable form.
-    /// e.g. "Microsoft-Hyper-V-All" → "Microsoft Hyper-V All"
+    /// Replaces the <c>-</c> and <c>_</c> separators in a feature name with spaces and leaves the rest as it is, PascalCase
+    /// included: "Microsoft-Hyper-V-All" becomes "Microsoft Hyper V All", and "TelnetClient" stays "TelnetClient" (#3793).
     /// </summary>
     internal static string HumanizeName(string featureName)
     {

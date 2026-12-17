@@ -135,7 +135,7 @@ public class SystemInfoServiceTests
         () => 1234,
         queryOsStatic: () => new OsInfo("Windows 11", "10.0", "22631", TimeSpan.Zero, "64-bit"),
         queryCpuStatic: () => new CpuInfo("Test CPU", 8, 16, 3600, 0),
-        queryDisks: () => [],
+        queryDisks: () => ([], true),
         queryMemoryModules: () => []);
 
     /// <summary>
@@ -349,7 +349,7 @@ public class SystemInfoServiceTests
             {
                 diskQueryStarted.Set();
                 diskGate.Wait(); // released only after the assertions below — simulates a stalled provider
-                return [];
+                return ([], true);
             },
             queryMemoryModules: () => []);
 
@@ -396,7 +396,7 @@ public class SystemInfoServiceTests
                 Interlocked.Increment(ref diskQueryCount);
                 diskQueryStarted.Set();
                 diskGate.Wait();
-                return [];
+                return ([], true);
             },
             queryMemoryModules: () => []);
 
@@ -432,24 +432,27 @@ public class SystemInfoServiceTests
     [Fact]
     public void AStorageReadThatFaultsPartWay_ListsNoDiskTwice()
     {
-        var disks = SystemInfoService.QueryDisksFrom(
+        var (disks, fromStorage) = SystemInfoService.QueryDisksFrom(
             ListsThenFaults(NamedDisk("Samsung SSD")),
             Lists(NamedDisk("Samsung SSD", "OK"), NamedDisk("WD External", "OK")));
 
         Assert.NotNull(disks);
         Assert.Equal(["Samsung SSD", "WD External"], disks.Select(d => d.FriendlyName));
+        Assert.False(fromStorage);
     }
 
     [Fact]
     public void AStorageReadThatFaultsPartWay_KeepsWhatItRead_WhenTheFallbackListsNoMore()
     {
-        var disks = SystemInfoService.QueryDisksFrom(
+        var (disks, fromStorage) = SystemInfoService.QueryDisksFrom(
             ListsThenFaults(NamedDisk("Samsung SSD"), NamedDisk("WD External")),
             Lists(NamedDisk("Samsung SSD", "OK")));
 
         Assert.NotNull(disks);
         Assert.Equal(["Samsung SSD", "WD External"], disks.Select(d => d.FriendlyName));
         Assert.All(disks, d => Assert.Equal("Healthy", d.HealthStatus));
+        // A read that faulted part-way is not a full Storage answer (#3779).
+        Assert.False(fromStorage);
     }
 
     [Fact]
@@ -458,8 +461,9 @@ public class SystemInfoServiceTests
         var fallback = SystemInfoService.QueryDisksFrom(ListsThenFaults(), Lists(NamedDisk("WD External", "OK")));
         var none = SystemInfoService.QueryDisksFrom(ListsThenFaults(), ListsThenFaults());
 
-        Assert.Equal(["WD External"], fallback!.Select(d => d.FriendlyName));
-        Assert.Null(none);
+        Assert.Equal(["WD External"], fallback.Disks!.Select(d => d.FriendlyName));
+        Assert.False(fallback.FromStorage);
+        Assert.Null(none.Disks);
     }
 
     /// <summary>
@@ -474,17 +478,19 @@ public class SystemInfoServiceTests
         var fallback = SystemInfoService.QueryDisksFrom(Refused, Lists(NamedDisk("WD External", "OK")));
         var none = SystemInfoService.QueryDisksFrom(Refused, Refused);
 
-        Assert.Equal(["WD External"], fallback!.Select(d => d.FriendlyName));
-        Assert.Null(none);
+        Assert.Equal(["WD External"], fallback.Disks!.Select(d => d.FriendlyName));
+        Assert.False(fallback.FromStorage);
+        Assert.Null(none.Disks);
     }
 
     [Fact]
     public void AStorageReadThatAnswers_IsTheList_AndTheFallbackIsNotRead()
     {
         var fallbackRead = false;
-        var disks = SystemInfoService.QueryDisksFrom(Lists(NamedDisk("Samsung SSD")), _ => fallbackRead = true);
+        var (disks, fromStorage) = SystemInfoService.QueryDisksFrom(Lists(NamedDisk("Samsung SSD")), _ => fallbackRead = true);
 
         Assert.Equal(["Samsung SSD"], disks!.Select(d => d.FriendlyName));
+        Assert.True(fromStorage);
         Assert.False(fallbackRead);
     }
 
@@ -498,7 +504,7 @@ public class SystemInfoServiceTests
         () => 1234,
         queryOsStatic: () => new OsInfo("Windows 11", "10.0", "22631", TimeSpan.Zero, "64-bit"),
         queryCpuStatic: cpu,
-        queryDisks: disks,
+        queryDisks: () => (disks(), true),
         queryMemoryModules: () => []);
 
     [Fact]
@@ -556,7 +562,11 @@ public class SystemInfoServiceTests
 
     private static DiskInfo Disk(string health) => new("Disk 0", "SSD", "NVMe", 512, health, "OK", null, null);
 
-    private static SystemInfoService ServiceOverDisks(Func<List<DiskInfo>?> queryDisks, TimeProvider time) => new(
+    private static SystemInfoService ServiceOverDisks(Func<List<DiskInfo>?> queryDisks, TimeProvider time) =>
+        ServiceOverDiskReads(() => (queryDisks(), true), time);
+
+    private static SystemInfoService ServiceOverDiskReads(
+        Func<(List<DiskInfo>? Disks, bool FromStorage)> queryDisks, TimeProvider time) => new(
         Times(At(0, 0, 0)),
         () => new SystemInfoService.PhysicalMemory(8UL * 1024 * 1024 * 1024, 2UL * 1024 * 1024 * 1024),
         () => 1234,
@@ -565,6 +575,52 @@ public class SystemInfoServiceTests
         queryDisks: queryDisks,
         queryMemoryModules: () => [],
         time: time);
+
+    /// <summary>
+    /// A refresh whose Storage read faulted wrote the fallback's list over the Storage read's, so every disk showed
+    /// Unknown media and bus and "OK" health for five minutes (#3779). The next full Storage answer replaces it.
+    /// </summary>
+    [Fact]
+    public async Task ARefreshThatOnlyTheFallbackAnswered_KeepsTheStorageRead()
+    {
+        var queries = 0;
+        var clock = new ManualClock();
+        var fallbackDisk = new DiskInfo("Disk 0", "Unknown", "Unknown", 512, "OK", "Unknown", null, null);
+        var service = ServiceOverDiskReads(() => ++queries switch
+        {
+            1 => ([Disk("Healthy")], true),
+            2 => ([fallbackDisk], false),
+            _ => ([Disk("Warning")], true),
+        }, clock);
+        await service.CaptureAsync();
+
+        clock.Advance(SystemInfoService.DiskRefreshInterval);
+        var afterTheFault = Assert.Single((await service.CaptureAsync()).Disks);
+        clock.Advance(SystemInfoService.DiskRefreshInterval);
+        var afterTheNextRead = Assert.Single((await service.CaptureAsync()).Disks);
+
+        Assert.Equal(3, queries);
+        Assert.Equal(("Healthy", "SSD", "NVMe"), (afterTheFault.HealthStatus, afterTheFault.MediaType, afterTheFault.BusType));
+        Assert.Equal("Warning", afterTheNextRead.HealthStatus);
+    }
+
+    /// <summary>A fallback list read first is replaced by the next fallback list: nothing better was cached (#3779).</summary>
+    [Fact]
+    public async Task ARefreshOfAFallbackList_TakesTheNextFallbackList()
+    {
+        var queries = 0;
+        var clock = new ManualClock();
+        var service = ServiceOverDiskReads(() => ++queries switch
+        {
+            1 => ([new DiskInfo("Disk 0", "Unknown", "Unknown", 512, "OK", "Unknown", null, null)], false),
+            _ => ([new DiskInfo("Disk 0", "Unknown", "Unknown", 512, "Pred Fail", "Unknown", null, null)], false),
+        }, clock);
+        await service.CaptureAsync();
+
+        clock.Advance(SystemInfoService.DiskRefreshInterval);
+
+        Assert.Equal("Pred Fail", Assert.Single((await service.CaptureAsync()).Disks).HealthStatus);
+    }
 
     [Fact]
     public async Task ADiskThatTurnsUnhealthy_IsSeen_OnceTheRefreshIntervalHasPassed()
@@ -635,7 +691,7 @@ public class SystemInfoServiceTests
         () => 1234,
         queryOsStatic: () => new OsInfo("Windows 11", "10.0", "22631", TimeSpan.Zero, "64-bit"),
         queryCpuStatic: cpu,
-        queryDisks: () => [],
+        queryDisks: () => ([], true),
         queryMemoryModules: () => [],
         time: time);
 

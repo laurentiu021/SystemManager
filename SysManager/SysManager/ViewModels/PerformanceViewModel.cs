@@ -1107,7 +1107,7 @@ public sealed partial class PerformanceViewModel : ElevatedViewModelBase
             "Restore ALL settings to the state before any changes were made?\n\n"
             + $"Snapshot captured: {capturedAt}\n\n"
             + $"• Power plan → {powerPlan}\n"
-            + $"• Visual effects → {(onDisk.UiEffectsEnabled ? "Normal" : "Reduced")}\n"
+            + $"• Visual effects → {onDisk.UiEffectsEnabled switch { true => "Normal", false => "Reduced", null => "unchanged" }}\n"
             + $"• Game Mode → {(onDisk.GameModeEnabled ? "ON" : "OFF")}\n"
             + $"• Xbox Game Bar → {(onDisk.XboxGameBarEnabled ? "ON" : "OFF")}\n"
             + $"• Game DVR → {(onDisk.XboxGameDvrEnabled ? "ON" : "OFF")}\n"

@@ -42,6 +42,7 @@ public sealed partial class PerformanceService : IDisposable
     private readonly Func<IReadOnlySet<Guid>?> _plansOnThePc;
     private readonly Func<bool, (bool Found, bool Ok)> _writeGpu;
     private readonly Action<bool> _setUiEffects;
+    private readonly Func<bool?> _readUiEffects;
     private readonly Action<bool> _setGameMode;
     private readonly Action<bool, bool> _setXboxGameBar;
     private readonly Func<string, bool, bool> _restoreGpu;
@@ -98,8 +99,9 @@ public sealed partial class PerformanceService : IDisposable
 
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    // pvParam is PVOID, pointer-sized. Declared as int it was right on x64 only because the value is widened with zeros.
     private static partial bool SystemParametersInfoSet(
-        uint uiAction, uint uiParam, int pvParam, uint fWinIni);
+        uint uiAction, uint uiParam, nint pvParam, uint fWinIni);
 
     /// <summary>The service over the machine, with its record in <paramref name="configDir"/>.</summary>
     /// <param name="configDir">
@@ -114,6 +116,7 @@ public sealed partial class PerformanceService : IDisposable
             System.Diagnostics.Process.GetProcesses,
             writeGpu: WriteGpuToRegistry,
             setUiEffects: SetUiEffects,
+            readUiEffects: ReadUiEffectsEnabled,
             setGameMode: SetGameMode,
             setXboxGameBar: SetXboxGameBar,
             restoreGpu: SetGpuMaxPerformance,
@@ -147,6 +150,10 @@ public sealed partial class PerformanceService : IDisposable
     /// The visual-effects write a restore makes. It defaults to nothing for the same reason: the public constructor
     /// passes <see cref="SetUiEffects"/>, and a test that leaves it out restores nothing on the PC running the suite.
     /// </param>
+    /// <param name="readUiEffects">
+    /// Whether the visual effects are on now, null when Windows would not say; <see cref="ReadUiEffectsEnabled"/> unless a
+    /// test passes its own. Only a read, so it is the real one when left out.
+    /// </param>
     /// <param name="setGameMode">The Game Mode write a restore makes; nothing unless given, as above.</param>
     /// <param name="setXboxGameBar">The Game Bar and Game DVR write a restore makes; nothing unless given.</param>
     /// <param name="presentAdapters">
@@ -178,6 +185,7 @@ public sealed partial class PerformanceService : IDisposable
         Func<string, RecordedAdapter>? findAdapter = null,
         Func<bool, (bool Found, bool Ok)>? writeGpu = null,
         Action<bool>? setUiEffects = null,
+        Func<bool?>? readUiEffects = null,
         Action<bool>? setGameMode = null,
         Action<bool, bool>? setXboxGameBar = null,
         Func<string, bool, bool>? restoreGpu = null,
@@ -199,6 +207,7 @@ public sealed partial class PerformanceService : IDisposable
         _findAdapter = findAdapter ?? (subKey => FindRecordedAdapter(subKey, ReadAdapterNames, _presentAdapters));
         _writeGpu = writeGpu ?? (_ => (Found: false, Ok: false));
         _setUiEffects = setUiEffects ?? (_ => { });
+        _readUiEffects = readUiEffects ?? ReadUiEffectsEnabled;
         _setGameMode = setGameMode ?? (_ => { });
         _setXboxGameBar = setXboxGameBar ?? ((_, _) => { });
         _restoreGpu = restoreGpu ?? ((_, _) => false);
@@ -221,7 +230,7 @@ public sealed partial class PerformanceService : IDisposable
     public sealed record OriginalSnapshot(
         [property: JsonRequired] string PowerPlanGuid,
         [property: JsonRequired] string PowerPlanName,
-        [property: JsonRequired] bool UiEffectsEnabled,
+        [property: JsonRequired] bool? UiEffectsEnabled,         // null = couldn't read (don't restore rather than guess)
         [property: JsonRequired] bool GameModeEnabled,
         [property: JsonRequired] bool XboxGameBarEnabled,
         [property: JsonRequired] bool XboxGameDvrEnabled,
@@ -248,7 +257,7 @@ public sealed partial class PerformanceService : IDisposable
         return new OriginalSnapshot(
             PowerPlanGuid: guid,
             PowerPlanName: name,
-            UiEffectsEnabled: GetUiEffectsEnabled(),
+            UiEffectsEnabled: _readUiEffects(),
             GameModeEnabled: ReadGameMode(),
             XboxGameBarEnabled: ReadXboxGameBarEnabled(),
             XboxGameDvrEnabled: ReadXboxGameDvrEnabled(),
@@ -441,7 +450,7 @@ public sealed partial class PerformanceService : IDisposable
         profile.ActivePlanGuid = guid;
         profile.IsUltimateCopy = guid.Length > 0 && string.Equals(ReadUltimateCopy(), guid, StringComparison.OrdinalIgnoreCase);
 
-        profile.VisualEffectsReduced = !GetUiEffectsEnabled();
+        profile.VisualEffectsReduced = _readUiEffects() is false;
         profile.GameModeEnabled = ReadGameMode();
         profile.XboxGameBarOn = ReadXboxGameBarEnabled();
         profile.XboxGameDvrOn = ReadXboxGameDvrEnabled();
@@ -759,12 +768,17 @@ public sealed partial class PerformanceService : IDisposable
     //  VISUAL EFFECTS — via P/Invoke (instant, no logout needed)
     // ═══════════════════════════════════════════════════════════════
 
-    /// <summary>Read whether UI effects are currently enabled.</summary>
-    internal static bool GetUiEffectsEnabled()
+    /// <summary>Whether UI effects are enabled now, or null when Windows would not say.</summary>
+    /// <remarks>
+    /// The read started from "on" and ignored what Windows answered, so a read that failed was taken for effects on, and
+    /// a record made then had Restore All turn them on (#3781).
+    /// </remarks>
+    internal static bool? ReadUiEffectsEnabled()
     {
-        int enabled = 1;
-        SystemParametersInfoGet(SPI_GETUIEFFECTS, 0, ref enabled, 0);
-        return enabled != 0;
+        int enabled = 0;
+        if (SystemParametersInfoGet(SPI_GETUIEFFECTS, 0, ref enabled, 0)) return enabled != 0;
+        Log.Debug("System: visual effects could not be read: {Error}", Marshal.GetPInvokeErrorMessage(Marshal.GetLastPInvokeError()));
+        return null;
     }
 
     /// <summary>
@@ -773,10 +787,15 @@ public sealed partial class PerformanceService : IDisposable
     /// logout or registry-only hack needed — and keeps the change in the profile, so it lasts past a sign-out.
     /// Reversible: call with true to re-enable.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Windows refused the change, with its reason.</exception>
+    /// <remarks>
+    /// What Windows answered was not looked at, so a refused change was logged and shown as made (#3781).
+    /// </remarks>
     public static void SetUiEffects(bool enabled)
     {
         var asAnotherUser = AdminHelper.IsElevatedAsAnotherUser();
-        SystemParametersInfoSet(SPI_SETUIEFFECTS, 0, enabled ? 1 : 0, UiEffectsWriteFor(asAnotherUser));
+        if (!SystemParametersInfoSet(SPI_SETUIEFFECTS, 0, enabled ? 1 : 0, UiEffectsWriteFor(asAnotherUser)))
+            throw UiEffectsRefused(Marshal.GetLastPInvokeError());
         if (asAnotherUser)
         {
             // Disposed: elevated as another account it is a real HKEY_USERS handle (see ReadGameMode).
@@ -788,6 +807,10 @@ public sealed partial class PerformanceService : IDisposable
         }
         Log.Information("System: Visual effects {Action}", enabled ? "enabled" : "reduced");
     }
+
+    /// <summary>The error a refused visual-effects change raises, with the reason Windows gave as <paramref name="error"/>.</summary>
+    internal static InvalidOperationException UiEffectsRefused(int error) =>
+        new($"Windows did not change the visual effects: {Marshal.GetPInvokeErrorMessage(error)}");
 
     /// <summary>How the visual-effects write is made by a SysManager <paramref name="elevatedAsAnotherUser"/> or not.</summary>
     /// <remarks>
@@ -1497,8 +1520,18 @@ public sealed partial class PerformanceService : IDisposable
 
         // Visual effects, off the caller's thread: Windows tells every open window of the change before the write
         // returns, and with the power plan left out above, nothing has left the window's thread yet (the class of
-        // #2750).
-        await Task.Run(() => _setUiEffects(snapshot.UiEffectsEnabled)).ConfigureAwait(false);
+        // #2750). Only a value the record could read is put back, and a change Windows refuses does not stop the rest:
+        // the restore goes on, then says so, and the record stays for another try (#3781).
+        string? effectsRefused = null;
+        if (snapshot.UiEffectsEnabled is bool effects)
+        {
+            try { await Task.Run(() => _setUiEffects(effects)).ConfigureAwait(false); }
+            catch (InvalidOperationException ex)
+            {
+                Log.Warning("Performance restore: the visual effects were not put back: {Error}", ex.Message);
+                effectsRefused = ex.Message;
+            }
+        }
 
         // Game Mode
         _setGameMode(snapshot.GameModeEnabled);
@@ -1516,6 +1549,10 @@ public sealed partial class PerformanceService : IDisposable
 
         // GPU last, so a write that fails leaves nothing else undone; the write checks the card again.
         RestoreGraphics(snapshot, graphics, _restoreGpu);
+
+        if (effectsRefused is not null)
+            throw new InvalidOperationException(
+                $"every other setting was put back, but not the visual effects. {effectsRefused}");
     }
 
     /// <summary>What a restore does with the graphics setting a record names.</summary>

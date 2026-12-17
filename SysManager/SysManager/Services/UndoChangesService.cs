@@ -439,8 +439,10 @@ public sealed class UndoChangesService : IUndoChangesService
                 now.PowerPlanGuid.Length > 0 ? now.PowerPlanName : "could not be read", original.PowerPlanName));
         }
 
-        if (original.UiEffectsEnabled != now.UiEffectsEnabled)
-            found.Add(new("Visual effects", "visual effects", Effects(now.UiEffectsEnabled), Effects(original.UiEffectsEnabled)));
+        // A record that could not read them puts nothing back, so there is nothing to list (#3781).
+        if (original.UiEffectsEnabled is bool effectsBefore && now.UiEffectsEnabled != effectsBefore)
+            found.Add(new("Visual effects", "visual effects",
+                now.UiEffectsEnabled is bool effectsNow ? Effects(effectsNow) : "could not be read", Effects(effectsBefore)));
 
         if (original.GameModeEnabled != now.GameModeEnabled)
             found.Add(new("Game Mode", "Game Mode", OnOff(now.GameModeEnabled), OnOff(original.GameModeEnabled)));

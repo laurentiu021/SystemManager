@@ -240,6 +240,101 @@ public sealed class PerformanceSnapshotRestartTests
         }
     }
 
+    // ---------- visual effects Windows would not read or change (#3781) ----------
+    // A read that failed was taken for effects on, so a record made then turned them on at Restore All, and a change
+    // Windows refused was not noticed. Made to throw, the write would have stopped the restore before Game Mode.
+
+    [Fact]
+    public async Task RestoreOriginal_WhenWindowsRefusesTheVisualEffects_PutsTheRestBack_SaysSo_AndKeepsTheRecord()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            var runner = NewRunner();
+            var gameMode = new List<bool>();
+            var xbox = new List<(bool Bar, bool Dvr)>();
+            using var service = new PerformanceService(runner, new RestorePointService(runner), dir,
+                setUiEffects: _ => throw PerformanceService.UiEffectsRefused(5),
+                setGameMode: gameMode.Add,
+                setXboxGameBar: (bar, dvr) => xbox.Add((bar, dvr)));
+            Assert.True(service.SaveSnapshot(ValidSnapshot()));
+
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => service.RestoreOriginalAsync(ValidSnapshot(), card: null));
+
+            Assert.StartsWith("every other setting was put back, but not the visual effects. "
+                + "Windows did not change the visual effects: ", refused.Message, StringComparison.Ordinal);
+            Assert.Equal([true], gameMode);
+            Assert.Equal([(true, true)], xbox);
+            Assert.NotNull(service.LoadSnapshot());   // kept, so Restore All can try again
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RestoreOriginal_OfARecordThatCouldNotReadTheVisualEffects_LeavesThemAlone()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            var runner = NewRunner();
+            var uiEffects = new List<bool>();
+            var gameMode = new List<bool>();
+            using var service = new PerformanceService(runner, new RestorePointService(runner), dir,
+                setUiEffects: uiEffects.Add, setGameMode: gameMode.Add);
+
+            await service.RestoreOriginalAsync(ValidSnapshot() with { UiEffectsEnabled = null }, card: null);
+
+            Assert.Empty(uiEffects);
+            Assert.Equal([true], gameMode);   // the restore still ran past it
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ASnapshot_TakenWhileTheVisualEffectsCannotBeRead_RecordsThemAsUnknown()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            var runner = NewRunner();
+            using var service = new PerformanceService(runner, new RestorePointService(runner), dir,
+                readUiEffects: () => null);
+
+            var snapshot = await service.TakeSnapshotAsync();
+
+            Assert.Null(snapshot.UiEffectsEnabled);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ASnapshot_TakenWhileTheVisualEffectsAreRead_RecordsWhatWasRead()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            var runner = NewRunner();
+            using var service = new PerformanceService(runner, new RestorePointService(runner), dir,
+                readUiEffects: () => false);
+
+            Assert.False((await service.TakeSnapshotAsync()).UiEffectsEnabled);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     // ---------- a power plan that is gone (#2716) ----------
     // The restore switched the recorded plan on first, and powercfg failed for one that was deleted, or whose plans an OEM
     // tool or powercfg -restoredefaultschemes had reset: the restore stopped there, before every other setting, and

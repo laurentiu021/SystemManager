@@ -2,6 +2,10 @@
 // Author: laurentiu021 · https://github.com/laurentiu021/SystemManager
 // License: MIT
 
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.NetworkInformation;
+using SysManager.Models;
 using SysManager.Services;
 
 namespace SysManager.Tests;
@@ -196,6 +200,107 @@ public class PingMonitorServiceLifecycleTests
 
         Assert.Equal(PingMonitorService.MinimumInterval, await clock.NextRequestedDelayAsync());
         svc.Stop();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Where a sample goes, and what Stop does to one in flight (#3651). Each sample passed the host name to Ping,
+    // which looked it up on every send, and was awaited through WaitAsync, which on Stop only stopped waiting.
+    // ---------------------------------------------------------------------------------------------
+
+    private static readonly IPAddress First = IPAddress.Parse("192.0.2.1");
+    private static readonly IPAddress Second = IPAddress.Parse("192.0.2.2");
+
+    /// <summary>A monitor over one enabled target named by host, with the lookup and the send given by the test.</summary>
+    private static PingMonitorService Monitor(ManualDelayProvider clock,
+        Func<string, CancellationToken, Task<IPAddress>> resolve,
+        Func<IPAddress, TimeSpan, CancellationToken, Task<(IPStatus Status, long RoundtripTime)>> send)
+    {
+        var svc = new PingMonitorService(clock, run: null, resolve, send) { Interval = TimeSpan.FromSeconds(1) };
+        svc.AddOrUpdate(new PingTarget("Example", "example.test", "#FFFFFF"));
+        return svc;
+    }
+
+    /// <summary>Lets the pump through <paramref name="ticks"/> ticks, each one's sample sent before its delay.</summary>
+    private static async Task RunTicksAsync(ManualDelayProvider clock, int ticks)
+    {
+        for (var i = 0; i < ticks; i++)
+        {
+            await clock.NextRequestedDelayAsync();
+            clock.CompleteOldestDelay();
+        }
+        await clock.NextRequestedDelayAsync();
+    }
+
+    [Fact]
+    public async Task AHostName_IsLookedUpOnce_AndEverySampleGoesToThatAddress()
+    {
+        var clock = new ManualDelayProvider();
+        var lookups = 0;
+        var sentTo = new ConcurrentQueue<IPAddress>();
+        using var svc = Monitor(clock,
+            (_, _) => Task.FromResult(Interlocked.Increment(ref lookups) == 1 ? First : Second),
+            (address, _, _) => { sentTo.Enqueue(address); return Task.FromResult((IPStatus.Success, 7L)); });
+
+        svc.Start();
+        await RunTicksAsync(clock, ticks: 3);
+        svc.Stop();
+
+        Assert.Equal(1, lookups);
+        Assert.Equal([First, First, First, First], sentTo);
+    }
+
+    [Fact]
+    public async Task ASampleThatFails_HasTheNameLookedUpAgain_ForTheNext()
+    {
+        var clock = new ManualDelayProvider();
+        var lookups = 0;
+        var sentTo = new ConcurrentQueue<IPAddress>();
+        using var svc = Monitor(clock,
+            (_, _) => Task.FromResult(Interlocked.Increment(ref lookups) == 1 ? First : Second),
+            (address, _, _) =>
+            {
+                sentTo.Enqueue(address);
+                return Task.FromResult(address.Equals(First) ? (IPStatus.TimedOut, 0L) : (IPStatus.Success, 7L));
+            });
+
+        svc.Start();
+        await RunTicksAsync(clock, ticks: 2);
+        svc.Stop();
+
+        Assert.Equal(2, lookups);
+        Assert.Equal([First, Second, Second], sentTo);
+    }
+
+    [Fact]
+    public async Task Stop_CancelsTheSendStillWaitingForAnAnswer()
+    {
+        var clock = new ManualDelayProvider();
+        using var sending = new SemaphoreSlim(0);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var svc = Monitor(clock,
+            (_, _) => Task.FromResult(First),
+            (_, _, ct) =>
+            {
+                // A ping that is never answered: it ends only when its token is cancelled.
+                var unanswered = new TaskCompletionSource<(IPStatus Status, long RoundtripTime)>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+                ct.Register(() =>
+                {
+                    cancelled.TrySetResult();
+                    unanswered.TrySetCanceled(ct);
+                });
+                sending.Release();
+                return unanswered.Task;
+            });
+        var samples = 0;
+        svc.SampleReceived += _ => Interlocked.Increment(ref samples);
+
+        svc.Start();
+        Assert.True(await sending.WaitAsync(TimeSpan.FromSeconds(10)), "the pump never sent a ping");
+        svc.Stop();
+
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(0, samples);
     }
 
     /// <summary>

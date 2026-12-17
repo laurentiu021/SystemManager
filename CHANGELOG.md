@@ -10,6 +10,13 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.95] - 2026-12-17
+
+**Ping sends each host's samples to one address instead of looking the name up for every sample, and Stop ends the pings still waiting for an answer.**
+
+### Fixed
+- **Ping: a host name was looked up again for every sample, and a stopped ping kept running** (#3651). Each sample passed the host name to Windows, which looked it up each time, so a name that answers with several addresses could send successive samples to different servers and mix their latency, jitter and loss in one card. Stopping only stopped waiting for the replies: each request ran on until it timed out, and a failure after that was logged as an unobserved error. Each name is now looked up once per run, and again only after a sample to its address fails, which is also how a change of network is picked up, and Stop cancels the requests themselves. Speed Test's ping phase looks its server up once for its four pings, too. Present since 0.3.0.
+
 ## [1.137.94] - 2026-12-17
 
 **Profile Export / Import no longer freezes the window when you refresh the list or import a profile, and the copy an import keeps of your settings is always your own.**

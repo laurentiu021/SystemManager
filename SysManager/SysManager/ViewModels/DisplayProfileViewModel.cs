@@ -97,10 +97,15 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
     /// for them. A dispatcher timer counted them down, which ticks only in the running app, so no test reached the
     /// revert the countdown ends in (#2741).
     /// </summary>
-    internal DisplayProfileViewModel(IDisplayProfileService service, TimeProvider clock)
+    /// <param name="waitForApply">
+    /// Waits, as SysManager closes, for a mode change still being made; a bounded wait unless a test passes its own.
+    /// </param>
+    internal DisplayProfileViewModel(IDisplayProfileService service, TimeProvider clock,
+        Func<Task, bool>? waitForApply = null)
     {
         _service = service;
         _clock = clock;
+        _waitForApply = waitForApply ?? (applying => applying.Wait(ApplyWaitAtClose));
         StatusMessage = "Reading displays…";
         _service.DisplaysChanged += OnDisplaysChanged;
         InitializeAsync(() => LoadDisplaysAsync(announce: true));
@@ -279,6 +284,8 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
         {
             _previousDevice = display;
             _previousMode = await Task.Run(() => _service.GetCurrentMode(display.DeviceName)).ConfigureAwait(true);
+            // Closed meanwhile: nothing has changed yet, so nothing is started (#3709).
+            if (IsDisposed) return;
 
             // Without the mode to go back to, the countdown promised a way back, took none, and then said it had
             // reverted, while the display stayed on the new mode (#3708). Nothing is changed instead.
@@ -289,11 +296,15 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
                 return;
             }
 
-            var (ok, error) = await Task.Run(() =>
+            _applying = Task.Run(() =>
             {
                 bool applied = _service.TryApplyMode(display.DeviceName, mode.Width, mode.Height, mode.RefreshHz, out string err);
                 return (applied, err);
-            }).ConfigureAwait(true);
+            });
+            var (ok, error) = await _applying.ConfigureAwait(true);
+            // Closed while the panel re-trained: Dispose has put the previous mode back, and no countdown is wanted
+            // on a closed tab (#3709).
+            if (IsDisposed) return;
             if (!ok)
             {
                 StatusMessage = error;
@@ -302,6 +313,7 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
 
             Log.Information("Applied display mode {Mode} to {Device}", mode.Display, display.DeviceName);
             var now = await Task.Run(() => _service.GetCurrentMode(display.DeviceName)).ConfigureAwait(true);
+            if (IsDisposed) return;
             _appliedMode = now ?? mode;
 
             // Only for the display still selected, as the revert does: the picker can move while the panel re-trains,
@@ -311,12 +323,13 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
         }
         finally
         {
+            _applying = null;
             IsBusy = false;
             IsProgressIndeterminate = false;
             ChangingMode = false;
 
             // A change Windows refused starts no countdown, so a display change it reported meanwhile is read now.
-            if (!changed)
+            if (!changed && !IsDisposed)
             {
                 EndModeChange();
                 ReadDisplaysChangedMeanwhile();
@@ -451,6 +464,47 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
         ReadDisplaysChangedMeanwhile();
     }
 
+    /// <summary>How long SysManager, closing, waits for a mode change still being made before it puts the previous back.</summary>
+    internal static readonly TimeSpan ApplyWaitAtClose = TimeSpan.FromSeconds(10);
+
+    // The mode change running on the thread pool, while it runs; null otherwise.
+    private Task<(bool Applied, string Error)>? _applying;
+    private readonly Func<Task, bool> _waitForApply;
+
+    /// <summary>
+    /// Puts back the mode a change replaced when SysManager closes while that change is still being made.
+    /// </summary>
+    /// <remarks>
+    /// The previous mode is recorded before the change starts, but only a change waiting to be kept was put back, so
+    /// "Exit anyway" during a panel's re-train left the new mode on until the next sign-out or restart (#3709). The
+    /// change is waited for, within <see cref="ApplyWaitAtClose"/>, so the previous mode is not written under it; past
+    /// that, it is put back anyway.
+    /// </remarks>
+    private void PutBackAModeStillBeingMade()
+    {
+        if (_applying is not { IsCompleted: false } applying
+            || _previousDevice is not { } device || _previousMode is not { } previous) return;
+
+        var made = true;
+        try
+        {
+            if (_waitForApply(applying)) made = applying.Result.Applied;
+        }
+        catch (AggregateException ex)
+        {
+            Log.Warning("The display mode change SysManager was closed during ended in an error: {Error}", ex.InnerException?.Message);
+        }
+        if (!made) return;   // Windows refused it: the display is on the previous mode already
+
+        if (_service.TryApplyMode(device.DeviceName, previous.Width, previous.Height, previous.RefreshHz, out var error))
+            Log.Information("Put back display mode {Mode} on {Device} as SysManager closed during a change", previous.Display, device.DeviceName);
+        else
+            Log.Warning("Could not put back display mode {Mode} on {Device} as SysManager closed during a change: {Error}",
+                previous.Display, device.DeviceName, error);
+        _previousMode = null;
+        _previousDevice = null;
+    }
+
     /// <summary>
     /// Puts back the mode a change replaced when SysManager closes while that change waits to be kept.
     /// </summary>
@@ -482,6 +536,7 @@ public sealed partial class DisplayProfileViewModel : ViewModelBase
         if (disposing)
         {
             StopRevertTimer();
+            PutBackAModeStillBeingMade();
             PutBackAModeNotKept();
             EndModeChange();
 

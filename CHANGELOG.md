@@ -10,6 +10,17 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.92] - 2026-12-17
+
+**Display Profiles puts the previous display mode back when SysManager is closed while a new one is still being
+applied.**
+
+### Fixed
+- Display Profiles puts the previous display mode back when SysManager is closed while a new mode is still being
+  applied, which can take seconds while the screen adjusts. Only a mode already waiting for Keep was put back, so
+  choosing to exit anyway during the change left the new mode on until the next sign-out or restart (#3709).
+  SysManager now waits up to ten seconds for the change and then puts the previous mode back. Present since 1.37.0.
+
 ## [1.137.91] - 2026-12-17
 
 **Settings Watchdog no longer pauses the window each time the tab is shown.**

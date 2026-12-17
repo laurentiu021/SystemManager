@@ -974,6 +974,24 @@ public class PerformanceViewModelTests
         Assert.Equal(gameModeOff, vm.WantGameModeOff);
     }
 
+    /// <summary>
+    /// A visual-effects change Windows refused was shown as made: "Visual effects reduced." (#3781). The write now raises
+    /// the refusal, with Windows' reason, and the tab shows that instead.
+    /// </summary>
+    [Fact]
+    public async Task AVisualEffectsChangeWindowsRefuses_IsShownAsFailed()
+    {
+        using var vm = NewVm(completeInitialization: true, setUiEffects: _ => throw PerformanceService.UiEffectsRefused(5));
+        await vm.InitializationComplete;
+        vm.WantVisualEffectsReduced = !vm.Profile.VisualEffectsReduced;
+        using var dialog = new DialogAnswer(confirm: true);
+
+        await vm.ApplyVisualEffectsCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("Visual effects change failed: Windows did not change the visual effects: ", vm.StatusMessage,
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ADeclinedApply_PutsBackOnlyItsOwnSwitch()
     {

@@ -510,7 +510,8 @@ public sealed class GamingProfileService : IGamingProfileService, IDisposable
         return new GamingSnapshot
         {
             OriginalPowerPlanGuid = planGuid,
-            OriginalUiEffectsEnabled = profile.DisableVisualEffects && PerformanceService.GetUiEffectsEnabled(),
+            // Unread is taken for "already off": the session then changes nothing it could not put back (#3781).
+            OriginalUiEffectsEnabled = profile.DisableVisualEffects && PerformanceService.ReadUiEffectsEnabled() is true,
             SearchWasRunning = profile.PauseSearchIndexing ? IsSearchRunning() : null,
             SearchDependentsRunning = profile.PauseSearchIndexing ? SearchIndexingTweak.RunningDependents() : null,
             OriginalToastEnabled = profile.SilenceNotifications ? NotificationsTweak.ReadToastEnabled() : null,

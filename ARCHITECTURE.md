@@ -1305,7 +1305,10 @@ Key services:
   (#2618). Performance Mode's own NVIDIA Apply goes through
   `WriteGpuMaxPerformance`, a constructor seam the public constructor fills with the registry write and the test
   constructor leaves finding no card (#2607). Visual effects are written with `UiEffectsWrite`, into the profile
-  as well as the session, and Game Mode is read by `GameModeOn`, from the Settings switch's
+  as well as the session. `SetUiEffects` raises `UiEffectsRefused`, with Windows' reason, when Windows refuses the
+  change, and `ReadUiEffectsEnabled`, a constructor seam, answers null when Windows will not say; a record made then
+  holds null, which the restore leaves alone. A refused write does not stop the restore: the rest goes back, and the
+  restore then fails naming it, so the record stays for another try (#3781). Game Mode is read by `GameModeOn`, from the Settings switch's
   `AutoGameModeEnabled` before the older `AllowAutoGameMode` (#2716). The power plan a record names is found the way
   its card is: `PlanOf` looks for it among `PlansOnThePc`, the power API's list (`PowerEnumerate`), a constructor
   seam the test constructor leaves not known. It is read that way rather than through powercfg because a powercfg

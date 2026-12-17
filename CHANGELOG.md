@@ -10,6 +10,19 @@ That paragraph is not decoration: the release workflow copies each entry verbati
 the GitHub release body and the announcement discussion, so it is the first thing a
 prospective user reads. CI fails a pull request whose newest entry is missing it.
 
+## [1.137.86] - 2026-12-17
+
+**Performance Mode says so when Windows refuses a visual-effects change, and no longer records unread visual effects
+as on.**
+
+### Fixed
+- Performance Mode shows a visual-effects change Windows refused as failed, with Windows' reason. What Windows
+  answered was not looked at, so a refused change said "Visual effects reduced." (#3781). Present since 0.12.0.
+- Performance Mode records visual effects it could not read as unknown, and Restore All and Undo Changes leave them
+  as they are. A read that failed was taken for effects on, so a record made then turned them on at the restore.
+  When Windows refuses to put the visual effects back, every other setting still goes back, and the restore says
+  the visual effects did not, so it can be tried again (#3781). Present since 0.12.0.
+
 ## [1.137.85] - 2026-12-17
 
 **App Blocker no longer freezes the window while it reads or changes the blocked list, File Lock Detector no longer

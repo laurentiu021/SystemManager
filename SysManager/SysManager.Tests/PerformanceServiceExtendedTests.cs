@@ -132,6 +132,7 @@ public class PerformanceServiceExtendedTests
     [InlineData("_restoreGpu", typeof(PerformanceService), "SetGpuMaxPerformance")]
     [InlineData("_readGpu", typeof(PerformanceService), "ReadGpuSetting")]
     [InlineData("_setUiEffects", typeof(PerformanceService), nameof(PerformanceService.SetUiEffects))]
+    [InlineData("_readUiEffects", typeof(PerformanceService), "ReadUiEffectsEnabled")]
     [InlineData("_setGameMode", typeof(PerformanceService), nameof(PerformanceService.SetGameMode))]
     [InlineData("_setXboxGameBar", typeof(PerformanceService), nameof(PerformanceService.SetXboxGameBar))]
     [InlineData("_presentAdapters", typeof(PerformanceService), "PresentAdapterKeys")]

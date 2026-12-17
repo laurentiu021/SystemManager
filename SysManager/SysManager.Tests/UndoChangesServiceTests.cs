@@ -382,6 +382,23 @@ public sealed class UndoChangesServiceTests
         Assert.Empty(UndoChangesService.PerformanceDifferences(original, now, graphics: null));
     }
 
+    /// <summary>
+    /// Visual effects the record could not read are not put back, so they are not listed; effects that cannot be read
+    /// now are listed as that, since the restore still writes what was recorded (#3781).
+    /// </summary>
+    [Fact]
+    public void PerformanceDifferences_ListTheVisualEffects_OnlyWhereTheRecordReadThem()
+    {
+        var unrecorded = Original() with { UiEffectsEnabled = null };
+        var recorded = Original() with { UiEffectsEnabled = true };
+
+        Assert.Empty(UndoChangesService.PerformanceDifferences(unrecorded, unrecorded with { UiEffectsEnabled = false },
+            graphics: null));
+        Assert.Equal(["Visual effects: could not be read → normal"],
+            UndoChangesService.PerformanceDifferences(recorded, recorded with { UiEffectsEnabled = null }, graphics: null)
+                .Select(d => d.Line));
+    }
+
     [Fact]
     public void PerformanceDifferences_LeaveOutAGraphicsCardThatIsGone()
     {
